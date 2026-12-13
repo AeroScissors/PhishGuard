@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-Trigger = Literal["click", "auxclick", "keyboard", "navigation", "address_bar", "redirect", "popup", "manual", "unknown"]
+Trigger = Literal["click", "auxclick", "keyboard", "navigation", "address_bar", "redirect", "popup", "manual", "blocking_rule", "unknown"]
 
 
 class StrictModel(BaseModel):

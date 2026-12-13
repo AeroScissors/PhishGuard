@@ -18,6 +18,7 @@ from ..schemas import CheckRequest, EnrollRequest, FeedbackRequest
 from ..security import keyed_hash, new_api_key, normalise_enrollment_code
 from ..services.checker import check_and_record
 from ..services.model_registry import provider_manager
+from ..services.policy import list_cache, policy_version
 from ..services.settings_service import get_runtime_settings
 
 router = APIRouter(prefix="/api/v1")
@@ -52,15 +53,18 @@ def _extension_config(db: Session) -> dict:
         "offline_behaviour": rs.offline_behaviour,
         "timeout_ms": rs.extension_timeout_ms,
         "cache_ttl_seconds": rs.extension_cache_ttl_seconds,
-        "blocking_rules_version": _rules_version(),
+        "blocking_rules_version": _rules_version(db),
+        "policy_version": policy_version(db),
         "detection": provider_manager.status(db),
         "server_time": utcnow().isoformat(),
     }
 
 
-def _rules_version() -> str:
+def _rules_version(db: Session) -> str:
+    # The expiry marker changes when a temporary rule expires, so browsers drop
+    # an expired block rule at their next sync instead of keeping it forever.
     r = get_redis()
-    return f"{r.generation('lists')}.{r.generation('dnr')}"
+    return f"{r.generation('lists')}.{r.generation('dnr')}.{list_cache.expiry_marker(db)}"
 
 
 @router.post("/enroll", tags=["extension"])
@@ -164,7 +168,7 @@ def blocking_rules(ctx: DeviceContext = Depends(device_context), db: Session = D
             if "[redacted]" in url or url.endswith("...") or (rs.allowlist_overrides_threat_intel and host in allow_hosts):
                 continue
             rules.append({"kind": "url", "value": url, "source": "threat_intel"})
-    return {"version": _rules_version(), "generated_at": now.isoformat(), "rules": rules[:MAX_DNR_RULES]}
+    return {"version": _rules_version(db), "generated_at": now.isoformat(), "rules": rules[:MAX_DNR_RULES]}
 
 
 @router.post("/devices/self/rotate", tags=["extension"])

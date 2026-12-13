@@ -15,7 +15,7 @@ from ..config import get_settings
 from ..models import Device, Verdict
 from ..redis_client import get_redis
 from .model_registry import provider_manager
-from .policy import PRECEDENCE_TEXT, list_cache, match_rules
+from .policy import PRECEDENCE_TEXT, list_cache, match_rules, policy_version
 from .settings_service import RuntimeSettings, get_runtime_settings
 from .threat_intel import lookup
 
@@ -61,6 +61,11 @@ def evaluate(db: Session, raw_url: str) -> dict:
     result = provider.predict(features, _thresholds(rs, mode))
 
     rules = list_cache.rules(db)
+    # A cached decision must not outlive a temporary allow or block rule.
+    ttl = rs.cache_ttl_seconds
+    next_expiry = list_cache.seconds_until_next_expiry(db)
+    if next_expiry is not None:
+        ttl = min(ttl, next_expiry)
     allow_hits, block_hits = match_rules(rules, parsed, fingerprint)
     ti = lookup(db, fingerprint, parsed.host)
 
@@ -122,13 +127,13 @@ def evaluate(db: Session, raw_url: str) -> dict:
             "conflicts": conflicts,
             "precedence": PRECEDENCE_TEXT,
         },
-        "cache": {"hit": False, "ttl_seconds": rs.cache_ttl_seconds},
+        "cache": {"hit": False, "ttl_seconds": ttl},
         "_internal": {
             "fingerprint": fingerprint,
             "features": features.values if rs.store_feature_values else None,
         },
     }
-    redis.set_json(cache_key, decision, rs.cache_ttl_seconds)
+    redis.set_json(cache_key, decision, ttl)
     return decision
 
 
@@ -186,5 +191,6 @@ def check_and_record(db: Session, raw_url: str, device: Device | None, trigger: 
     decision["verdict_id"] = verdict.id
     decision["checked_at"] = verdict.created_at.isoformat()
     decision["latency_ms"] = verdict.latency_ms
+    decision["policy_version"] = policy_version(db)
     decision["low_risk_notice"] = "A low-risk result is not a guarantee that a website is safe." if decision["risk_level"] == "low" else None
     return decision

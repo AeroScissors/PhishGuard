@@ -70,12 +70,12 @@ class SklearnDetectionProvider(DetectionProvider):
             row = values[self._phish_index][0] if isinstance(values, list) else values[0]
             if getattr(row, "ndim", 1) > 1:
                 row = row[:, self._phish_index]
-            contributions = [(n, float(c), v) for n, c, v in zip(FEATURE_NAMES, row, vector)]
+            contributions = [(n, float(c), v) for n, c, v in zip(FEATURE_NAMES, row, vector, strict=True)]
         elif self._explainer_kind == "linear_contribution":
             coef = self._model.coef_[0]
-            contributions = [(n, float(c) * v, v) for n, c, v in zip(FEATURE_NAMES, coef, vector)]
+            contributions = [(n, float(c) * v, v) for n, c, v in zip(FEATURE_NAMES, coef, vector, strict=True)]
         elif self._explainer_kind == "global_importance":
-            contributions = [(n, float(c), v) for n, c, v in zip(FEATURE_NAMES, self._model.feature_importances_, vector)]
+            contributions = [(n, float(c), v) for n, c, v in zip(FEATURE_NAMES, self._model.feature_importances_, vector, strict=True)]
         contributions.sort(key=lambda t: -abs(t[1]))
         out = []
         for name, contrib, value in contributions[:TOP_EXPLANATIONS]:

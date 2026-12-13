@@ -27,7 +27,8 @@ export const MATCH_LABEL: Record<string, string> = {
 };
 
 export const TRIGGER_LABEL: Record<string, string> = {
-  click: "Link click", navigation: "Address bar or navigation", redirect: "Redirect", manual: "Manual check", prefetch: "Prefetch", unknown: "Unknown",
+  click: "Link click", auxclick: "Middle-click", keyboard: "Keyboard", navigation: "Address bar or navigation", address_bar: "Address bar",
+  redirect: "Redirect", popup: "Pop-up", manual: "Manual check", blocking_rule: "Blocked in the browser by a rule", unknown: "Unknown",
 };
 
 export function riskOf(v: string | null | undefined): Risk {

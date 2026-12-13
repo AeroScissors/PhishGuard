@@ -14,11 +14,12 @@ conflict is reported in the verdict and in the console.
 
 from __future__ import annotations
 
+import math
 import threading
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from phishguard_detection.sanitize import sanitize_url, url_fingerprint
@@ -88,31 +89,59 @@ def _host_covered(rule_type: str, rule_host: str, host: str) -> bool:
 
 
 class ListCache:
+    """Per-process copy of the allow and block lists.
+
+    The copy is refreshed whenever the ``lists`` generation changes. Rules with
+    an expiry time are filtered at read time, so an expired rule stops applying
+    immediately. Because an expiry changes the effective policy without any
+    write, :meth:`expiry_marker` exposes the latest expiry that has passed, and
+    :meth:`seconds_until_next_expiry` lets caches end no later than the next one.
+    """
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._gen = -1
-        self._rules: list[RuleView] = []
+        self._rows: list[RuleView] = []  # includes expired, not deleted, rules
 
-    def rules(self, db: Session) -> list[RuleView]:
+    def _load(self, db: Session) -> list[RuleView]:
         gen = get_redis().generation("lists")
         with self._lock:
             if gen == self._gen:
-                now = utcnow()
-                return [r for r in self._rules if r.expires_at is None or r.expires_at > now]
-        now = utcnow()
-        rows = db.execute(
-            select(ListEntry).where(ListEntry.deleted_at.is_(None), or_(ListEntry.expires_at.is_(None), ListEntry.expires_at > now))
-        ).scalars().all()
-        rules = [RuleView(r.id, r.list_type, r.match_type, r.value, r.url_fingerprint, r.reason, r.expires_at) for r in rows]
+                return self._rows
+        rows = db.execute(select(ListEntry).where(ListEntry.deleted_at.is_(None))).scalars().all()
+        views = [RuleView(r.id, r.list_type, r.match_type, r.value, r.url_fingerprint, r.reason, r.expires_at) for r in rows]
         with self._lock:
-            self._gen, self._rules = gen, rules
-        return rules
+            self._gen, self._rows = gen, views
+        return views
+
+    def rules(self, db: Session) -> list[RuleView]:
+        now = utcnow()
+        return [r for r in self._load(db) if r.expires_at is None or r.expires_at > now]
+
+    def expiry_marker(self, db: Session) -> int:
+        """Unix time of the most recent rule expiry that has already passed (0 if none)."""
+        now = utcnow()
+        passed = [r.expires_at for r in self._load(db) if r.expires_at is not None and r.expires_at <= now]
+        return int(max(passed).timestamp()) if passed else 0
+
+    def seconds_until_next_expiry(self, db: Session) -> int | None:
+        now = utcnow()
+        future = [r.expires_at for r in self._load(db) if r.expires_at is not None and r.expires_at > now]
+        if not future:
+            return None
+        return max(1, math.ceil((min(future) - now).total_seconds()))
 
     def invalidate(self) -> None:
         get_redis().bump_generation("lists")
         get_redis().bump_generation("verdicts")
         with self._lock:
             self._gen = -1
+
+
+def policy_version(db: Session) -> str:
+    """Changes whenever any decision could change: list, settings, model or feed
+    changes (the ``verdicts`` generation) and list rules expiring."""
+    return f"{get_redis().generation('verdicts')}.{list_cache.expiry_marker(db)}"
 
 
 list_cache = ListCache()

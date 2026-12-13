@@ -63,7 +63,7 @@ def test_unknown_user_same_error(client):
 
 
 def test_login_rate_limited(client):
-    for i in range(20):
+    for _ in range(20):
         client.post("/api/v1/auth/login", json={"email": "x@example.com", "password": "nope-nope-nope"})
     r = client.post("/api/v1/auth/login", json={"email": "x@example.com", "password": "nope-nope-nope"})
     assert r.status_code == 429
