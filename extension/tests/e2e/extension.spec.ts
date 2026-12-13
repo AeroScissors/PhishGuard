@@ -1,0 +1,235 @@
+import { test, expect, chromium, request as pwRequest, type BrowserContext, type Page, type APIRequestContext } from "@playwright/test";
+import path from "node:path";
+import os from "node:os";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+// @ts-ignore plain ESM helper
+import { startSite, startProxy } from "./harness.mjs";
+
+// Real Chromium + the real unpacked extension + the real PhishGuard API.
+// Every hostname is under the reserved .test TLD and resolves to this machine.
+const here = path.dirname(fileURLToPath(import.meta.url));
+const DIST = path.resolve(here, "../../dist");
+const API = `http://localhost:${process.env.E2E_API_PORT ?? "8099"}`;
+const PROXY_PORT = Number(process.env.E2E_PROXY_PORT ?? "8098");
+const SITE_PORT = Number(process.env.E2E_SITE_PORT ?? "80");
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "e2e-admin@phishguard.test";
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
+
+const LINKS = "http://links.example.test/";
+const HIGH = "http://paypal-secure-login.account-verify.test/signin/verify.php?session=1";
+
+let context: BrowserContext;
+let extId: string;
+let admin: APIRequestContext;
+let csrf = "";
+let site: any;
+let proxy: any;
+
+async function adminPost(p: string, data: unknown) {
+  const r = await admin.post(p, { data, headers: { "X-CSRF-Token": csrf } });
+  expect(r.ok(), `${p} -> ${r.status()} ${await r.text()}`).toBeTruthy();
+  return r.json();
+}
+
+async function freshPage(): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(LINKS);
+  await expect(page.locator("#safe")).toBeVisible();
+  return page;
+}
+
+function isWarning(u: string) { return u.startsWith(`chrome-extension://${extId}/warning.html`); }
+
+test.beforeAll(async () => {
+  expect(ADMIN_PASSWORD.length, "E2E_ADMIN_PASSWORD must be set").toBeGreaterThanOrEqual(12);
+  site = await startSite(SITE_PORT);
+  proxy = await startProxy(PROXY_PORT, Number(new URL(API).port));
+
+  admin = await pwRequest.newContext({ baseURL: API });
+  const login = await admin.post("/api/v1/auth/login", { data: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } });
+  expect(login.ok(), await login.text()).toBeTruthy();
+  csrf = (await login.json()).csrf_token;
+  const block = await admin.post("/api/v1/blocklist", { data: { match_type: "host_and_subdomains", value: "blocked-by-admin.test", reason: "E2E synthetic block rule" }, headers: { "X-CSRF-Token": csrf } });
+  expect([200, 409], await block.text()).toContain(block.status()); // 409: already added by an earlier run
+  const code = (await adminPost("/api/v1/enrollment-codes", { label: "e2e", max_uses: 1, expires_in_hours: 1 })).code;
+
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pg-e2e-"));
+  context = await chromium.launchPersistentContext(userDataDir, {
+    channel: "chromium",
+    headless: process.env.E2E_HEADED ? false : true,
+    args: [
+      `--disable-extensions-except=${DIST}`,
+      `--load-extension=${DIST}`,
+      `--host-resolver-rules=MAP *.test 127.0.0.1:${SITE_PORT}, EXCLUDE localhost`,
+    ],
+  });
+  let [sw] = context.serviceWorkers();
+  if (!sw) sw = await context.waitForEvent("serviceworker");
+  extId = new URL(sw.url()).host;
+
+  const opts = await context.newPage();
+  await opts.goto(`chrome-extension://${extId}/options.html`);
+  await opts.fill("#server", `http://localhost:${PROXY_PORT}`);
+  await opts.fill("#code", code);
+  await opts.fill("#name", "E2E Chromium");
+  await opts.click("#submit");
+  await expect(opts.locator("#enrolled")).toBeVisible();
+  await expect(opts.locator("#e-detection")).toContainText("heuristic", { ignoreCase: true });
+  await opts.click("#sync");
+  await expect(opts.locator("#e-msg")).not.toHaveText("");
+  await opts.close();
+  for (const p of context.pages()) if (p.url().startsWith(`chrome-extension://${extId}/options`)) await p.close();
+});
+
+test.afterAll(async () => {
+  await context?.close();
+  await admin?.dispose();
+  await proxy?.close();
+  await new Promise((r) => site?.close(r));
+});
+
+test("a low-risk link opens normally", async () => {
+  const page = await freshPage();
+  await page.click("#safe");
+  await expect(page.locator("#landing")).toHaveText("Landing page on news.example.test");
+  await page.close();
+});
+
+test("a high-risk link is stopped before the page loads and cannot be continued", async () => {
+  const page = await freshPage();
+  let reachedTarget = false;
+  page.on("request", (r) => { if (r.url().includes("paypal-secure-login") && r.isNavigationRequest()) reachedTarget = true; });
+  await page.click("#high");
+  await page.waitForURL((u) => isWarning(u.toString()));
+  await expect(page.locator("#title")).toHaveText("PhishGuard blocked this website");
+  await expect(page.locator("#host")).toHaveText("paypal-secure-login.account-verify.test");
+  await expect(page.locator("#risk")).toHaveText("High risk");
+  await expect(page.locator("#source")).toContainText("rule-based");
+  await expect(page.locator("#mode")).toContainText("not a probability");
+  await expect(page.locator("#reasons li").first()).not.toBeEmpty();
+  await expect(page.locator("#continue")).toBeHidden();
+  await expect(page.locator("#nocontinue")).toBeVisible();
+  expect(reachedTarget, "the risky page must not have been requested").toBe(false);
+  await page.click("#back");
+  await page.waitForURL(LINKS);
+  await page.close();
+});
+
+test("a suspicious link shows a warning, and continue opens the site once without a loop", async () => {
+  const page = await freshPage();
+  await page.click("#suspicious");
+  await page.waitForURL((u) => isWarning(u.toString()));
+  await expect(page.locator("#title")).toHaveText("This website may be unsafe");
+  await expect(page.locator("#risk")).toHaveText("Suspicious");
+  await expect(page.locator("#continue")).toBeVisible();
+  await page.click("#continue");
+  await expect(page.locator("#landing")).toHaveText("Landing page on login-verify-account.example.test");
+  await page.waitForTimeout(1500); // a loop would bounce back to the warning page here
+  expect(isWarning(page.url())).toBe(false);
+  await page.close();
+});
+
+test("a target=_blank link shows the warning in the new tab", async () => {
+  const page = await freshPage();
+  const popup = context.waitForEvent("page");
+  await page.click("#high-blank");
+  const tab = await popup;
+  await tab.waitForURL((u) => isWarning(u.toString()));
+  await expect(tab.locator("#title")).toHaveText("PhishGuard blocked this website");
+  expect(page.url()).toBe(LINKS);
+  await tab.close();
+  await page.close();
+});
+
+test("Ctrl-click and middle-click are checked too", async () => {
+  const page = await freshPage();
+  for (const how of ["ctrl", "middle"] as const) {
+    const next = context.waitForEvent("page");
+    if (how === "ctrl") await page.click("#high", { modifiers: ["ControlOrMeta"] });
+    else await page.click("#high", { button: "middle" });
+    const tab = await next;
+    await tab.waitForURL((u) => isWarning(u.toString()));
+    await expect(tab.locator("#title")).toHaveText("PhishGuard blocked this website");
+    await tab.close();
+    expect(page.url()).toBe(LINKS);
+  }
+  await page.close();
+});
+
+test("a link added to the page after load is checked", async () => {
+  const page = await freshPage();
+  await page.locator("#dyn-high").click();
+  await page.waitForURL((u) => isWarning(u.toString()));
+  await page.close();
+});
+
+test("typing a high-risk address in the address bar ends on the warning page", async () => {
+  const page = await context.newPage();
+  await page.goto("http://paypal-secure-login.account-verify.test/signin/verify.php?session=typed").catch(() => {});
+  await page.waitForURL((u) => isWarning(u.toString()));
+  await expect(page.locator("#title")).toHaveText("PhishGuard blocked this website");
+  await page.close();
+});
+
+test("an administrator block rule is enforced by the browser itself", async () => {
+  const [sw] = context.serviceWorkers();
+  const rules = await sw!.evaluate(() => chrome.declarativeNetRequest.getDynamicRules());
+  expect(rules.some((r: any) => r.condition.requestDomains?.includes("blocked-by-admin.test"))).toBe(true);
+  // Watch the first navigation: with a DNR redirect the warning page is reached via ?rule=, not via the
+  // service worker's ?t= token, which proves the browser (not the fallback check) stopped it.
+  const page = await context.newPage();
+  const seen: string[] = [];
+  page.on("framenavigated", (f) => { if (f === page.mainFrame()) seen.push(f.url()); });
+  await page.goto("http://www.blocked-by-admin.test/page").catch(() => {});
+  await page.waitForURL((u) => isWarning(u.toString()));
+  await expect(page.locator("#source")).toHaveText("Your administrator's block list");
+  await expect(page.locator("#host")).toHaveText("www.blocked-by-admin.test");
+  await expect(page.locator("#continue")).toBeHidden();
+  expect(seen.some((u) => isWarning(u) && u.includes("?rule="))).toBe(true);
+  await page.close();
+});
+
+test("a safe link that redirects to a high-risk page is caught after the redirect", async () => {
+  const page = await freshPage();
+  await page.click("#redirect");
+  await page.waitForURL((u) => isWarning(u.toString()));
+  await expect(page.locator("#host")).toHaveText("paypal-secure-login.account-verify.test");
+  await page.close();
+});
+
+test("a false-positive report reaches the console's review queue", async () => {
+  const page = await freshPage();
+  await page.click("#suspicious");
+  await page.waitForURL((u) => isWarning(u.toString()));
+  await page.locator("#report-box summary").click();
+  await page.fill("#comment", "E2E: this is our own login page");
+  await page.click("#report");
+  await expect(page.locator("#report-msg")).toContainText("administrator will review");
+  const fb = await (await admin.get("/api/v1/feedback")).json();
+  expect(fb.items.some((i: any) => i.comment === "E2E: this is our own login page" && i.status === "pending")).toBe(true);
+  await page.close();
+});
+
+test("when the server is unreachable the link is labelled as not checked", async () => {
+  const page = await freshPage();
+  proxy.setUp(false);
+  try {
+    await page.click("#wrapped");
+    await page.waitForURL((u) => isWarning(u.toString()), { timeout: 15_000 });
+    await expect(page.locator("#title")).toHaveText("PhishGuard could not check this link");
+    await expect(page.locator("#risk")).toHaveText("Unknown");
+    await expect(page.locator("#mode")).toContainText("not a safety verdict");
+    await expect(page.locator("#continue")).toHaveText("Continue without a check");
+  } finally {
+    proxy.setUp(true);
+  }
+  await page.close();
+});
+
+test("checks are recorded in the verdict history", async () => {
+  const res = await (await admin.get("/api/v1/verdicts?page_size=200")).json();
+  const hosts = new Set(res.items.map((v: any) => v.hostname));
+  expect(hosts.has("paypal-secure-login.account-verify.test")).toBe(true);
+  expect(hosts.has("news.example.test")).toBe(true);
+});

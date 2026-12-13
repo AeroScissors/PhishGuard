@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>PhishGuard E2E links</title></head>
+<body>
+  <h1>Synthetic link page</h1>
+  <ul>
+    <li><a id="safe" href="http://news.example.test/articles/1">Safe article</a></li>
+    <li><a id="high" href="http://paypal-secure-login.account-verify.test/signin/verify.php?session=1">High-risk link</a></li>
+    <li><a id="suspicious" href="http://login-verify-account.example.test/signin.php">Suspicious link</a></li>
+    <li><a id="high-blank" target="_blank" href="http://paypal-secure-login.account-verify.test/signin/verify.php?session=2">High-risk link, new tab</a></li>
+    <li><a id="blocked" href="http://www.blocked-by-admin.test/page">Admin-blocked link</a></li>
+    <li><a id="redirect" href="http://links.example.test/redirect-to-high">Safe-looking link that redirects</a></li>
+    <li><a id="wrapped" href="http://news.example.test/out?u=1">Plain safe link two</a></li>
+  </ul>
+  <div id="dynamic"></div>
+  <script>
+    setTimeout(() => {
+      const a = document.createElement("a");
+      a.id = "dyn-high";
+      a.href = "http://paypal-secure-login.account-verify.test/signin/verify.php?session=3";
+      a.textContent = "Dynamically added high-risk link";
+      document.getElementById("dynamic").appendChild(a);
+    }, 50);
+    // A single-page-app style handler that navigates itself.
+    document.addEventListener("click", (e) => {
+      const t = e.target;
+      if (t && t.id === "spa") { e.preventDefault(); history.pushState({}, "", "/spa-route"); }
+    });
+  </script>
+  <a id="spa" href="/spa-route">SPA route</a>
+</body>
+</html>

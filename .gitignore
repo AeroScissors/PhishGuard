@@ -18,3 +18,5 @@ data/
 *.skops
 !detection/tests/fixtures/*.skops
 .DS_Store
+extension/test-results/
+extension/playwright-report/
