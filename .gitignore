@@ -20,3 +20,7 @@ extension/*.zip
 .DS_Store
 extension/test-results/
 extension/playwright-report/
+
+# Optional build-time certificate authorities (see deploy/certs/README.md)
+/deploy/certs/*.crt
+/deploy/certs/*.pem

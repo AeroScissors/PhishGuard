@@ -3,7 +3,18 @@
 FROM node:22-bookworm-slim AS console
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
-RUN npm ci --no-audit --no-fund
+# Certificate authorities placed in deploy/certs (networks that inspect HTTPS)
+# are trusted for this download only; see deploy/certs/README.md.
+RUN --mount=type=bind,source=deploy/certs,target=/tmp/build-ca \
+    set -eu; \
+    extra=$(find /tmp/build-ca -maxdepth 1 -type f \( -name '*.crt' -o -name '*.pem' \)); \
+    if [ -n "$extra" ]; then \
+      echo "Trusting extra certificate authorities from deploy/certs for this download"; \
+      cat $extra > /tmp/build-ca-bundle.pem; \
+      export NODE_EXTRA_CA_CERTS=/tmp/build-ca-bundle.pem; \
+    fi; \
+    npm ci --no-audit --no-fund; \
+    rm -f /tmp/build-ca-bundle.pem
 COPY frontend/ ./
 RUN npm run build
 

@@ -12,12 +12,24 @@ WORKDIR /app
 COPY detection /app/detection
 COPY threat_intelligence /app/threat_intelligence
 COPY backend /app/backend
+COPY deploy/backend/constraints.txt /app/constraints.txt
 # scikit-learn and skops are installed so a trained model can be activated later
 # without rebuilding; nothing is trained in this image.
 # cryptography is used only by the first-start step that creates a self-signed
 # TLS certificate when none is supplied.
-RUN pip install "/app/detection[ml]" /app/threat_intelligence /app/backend "cryptography>=43" \
- && rm -rf /root/.cache
+# Every third-party version is pinned by constraints.txt. Certificate authorities
+# placed in deploy/certs (networks that inspect HTTPS) are trusted for this
+# download only, through a bind mount, so they never become part of the image.
+RUN --mount=type=bind,source=deploy/certs,target=/tmp/build-ca \
+    set -eu; \
+    extra=$(find /tmp/build-ca -maxdepth 1 -type f \( -name '*.crt' -o -name '*.pem' \)); \
+    if [ -n "$extra" ]; then \
+      echo "Trusting extra certificate authorities from deploy/certs for this download"; \
+      cat /etc/ssl/certs/ca-certificates.crt $extra > /tmp/build-ca-bundle.pem; \
+      export PIP_CERT=/tmp/build-ca-bundle.pem; \
+    fi; \
+    pip install -c /app/constraints.txt "/app/detection[ml]" /app/threat_intelligence /app/backend "cryptography>=43"; \
+    rm -rf /root/.cache /tmp/build-ca-bundle.pem
 
 COPY deploy/backend/entrypoint.sh /usr/local/bin/phishguard-entrypoint
 COPY deploy/backend/init-secrets.py /usr/local/bin/phishguard-init-secrets
