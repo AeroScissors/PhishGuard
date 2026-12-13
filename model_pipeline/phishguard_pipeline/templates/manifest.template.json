@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "model_id": "REPLACE-lowercase-id",
+  "model_version": "REPLACE e.g. 1.0.0",
+  "algorithm": "REPLACE e.g. sklearn.ensemble.RandomForestClassifier",
+  "artifact_file": "model.skops",
+  "artifact_sha256": "REPLACE with sha256 of model.skops (phishguard-pipeline manifest fills this)",
+  "feature_schema_version": "1.0.0",
+  "feature_names": "REPLACE (filled automatically from the installed schema)",
+  "training_date": "REPLACE YYYY-MM-DD",
+  "dataset_provenance": "REPLACE: where every training and evaluation sample came from, licences, dates",
+  "metrics": {
+    "precision": "REPLACE 0..1 measured on a held-out set",
+    "recall": "REPLACE 0..1",
+    "f1": "REPLACE 0..1",
+    "false_positive_rate": "REPLACE 0..1"
+  },
+  "evaluation_methodology": "REPLACE: split strategy, test set size, class balance, time-based leakage controls",
+  "decision_threshold": 0.5
+}
