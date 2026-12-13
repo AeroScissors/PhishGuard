@@ -1,0 +1,8 @@
+# PhishGuard LOCAL TEST FIXTURE
+# Synthetic entries on reserved domains (RFC 2606 / RFC 6761). NOT real threat intelligence.
+https://login-portal.phishguard-fixture.test/account/verify
+http://paypal.phishguard-fixture.test/signin
+https://fixture-threat.example/known-bad/page.html
+https://fixture-threat.example/known-bad/page.html
+not-a-url
+ftp://ignored.example/file
