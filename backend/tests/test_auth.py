@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+from datetime import timedelta
+
+from sqlalchemy import select
+
+from app.models import AdminSession, AuditLog, User, utcnow
+from app.routers.auth import ensure_setup_token
+
+from .conftest import PASSWORD, login, make_user
+
+
+def test_initial_setup_with_one_time_token(client, db):
+    assert client.get("/api/v1/auth/setup-status").json() == {"setup_required": True}
+    ensure_setup_token(db)
+    from app.config import get_settings
+
+    token_file = get_settings().data_dir / "setup_token"
+    assert token_file.exists()
+    assert oct(token_file.stat().st_mode & 0o777) == "0o600"
+    token = token_file.read_text().strip()
+
+    bad = client.post("/api/v1/auth/setup", json={"setup_token": "x" * 20, "email": "a@example.com", "password": PASSWORD})
+    assert bad.status_code == 403
+    weak = client.post("/api/v1/auth/setup", json={"setup_token": token, "email": "a@example.com", "password": "short"})
+    assert weak.status_code == 422
+    ok = client.post("/api/v1/auth/setup", json={"setup_token": token, "email": "Admin@Example.com", "password": PASSWORD})
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["user"]["email"] == "admin@example.com"
+    assert ok.json()["user"]["role"] == "admin"
+    assert not token_file.exists()
+    again = client.post("/api/v1/auth/setup", json={"setup_token": token, "email": "b@example.com", "password": PASSWORD})
+    assert again.status_code == 409
+
+
+def test_session_cookie_flags(client):
+    make_user()
+    r = client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": PASSWORD})
+    assert r.status_code == 200
+    cookies = r.headers.get_list("set-cookie")
+    sess = next(c for c in cookies if c.startswith("pg_session="))
+    assert "HttpOnly" in sess and "Secure" in sess and "samesite=strict" in sess.lower()
+    csrf_cookie = next(c for c in cookies if c.startswith("pg_csrf="))
+    assert "HttpOnly" not in csrf_cookie
+
+
+def test_login_wrong_password_and_lockout(client, db):
+    make_user()
+    for _ in range(10):
+        r = client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": "wrong-password-123"})
+        assert r.status_code == 401
+    r = client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": PASSWORD})
+    assert r.status_code == 423
+    user = db.execute(select(User)).scalars().one()
+    assert user.locked_until is not None
+    assert db.execute(select(AuditLog).where(AuditLog.action == "auth.login_failed")).scalars().first() is not None
+
+
+def test_unknown_user_same_error(client):
+    r = client.post("/api/v1/auth/login", json={"email": "nobody@example.com", "password": "whatever-password"})
+    assert r.status_code == 401
+    assert r.json()["error"]["code"] == "invalid_credentials"
+
+
+def test_login_rate_limited(client):
+    for i in range(20):
+        client.post("/api/v1/auth/login", json={"email": "x@example.com", "password": "nope-nope-nope"})
+    r = client.post("/api/v1/auth/login", json={"email": "x@example.com", "password": "nope-nope-nope"})
+    assert r.status_code == 429
+    assert r.headers.get("retry-after") == "60"
+
+
+def test_csrf_required_for_unsafe_methods(client):
+    make_user()
+    adm = login(client, "admin@example.com")
+    r = client.post("/api/v1/enrollment-codes", json={"label": "x"})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "csrf_failed"
+    r = client.post("/api/v1/enrollment-codes", json={"label": "x"}, headers={"X-CSRF-Token": "forged-token-value"})
+    assert r.status_code == 403
+    assert adm.post("/api/v1/enrollment-codes", json={"label": "x"}).status_code == 200
+
+
+def test_unauthenticated_admin_routes_rejected(client):
+    for path in ("/api/v1/verdicts", "/api/v1/analytics", "/api/v1/devices", "/api/v1/settings",
+                 "/api/v1/allowlist", "/api/v1/models", "/api/v1/reports/summary", "/api/v1/users", "/api/v1/audit-logs"):
+        r = client.get(path)
+        assert r.status_code == 401, path
+        assert r.json()["error"]["code"] in ("not_authenticated", "session_expired")
+
+
+def test_rbac_viewer_and_analyst(client):
+    make_user("viewer@example.com", "viewer")
+    make_user("analyst@example.com", "analyst")
+    v = login(client, "viewer@example.com")
+    assert v.get("/api/v1/verdicts").status_code == 200
+    assert v.post("/api/v1/blocklist", json={"match_type": "exact_host", "value": "bad.test", "reason": "test"}).status_code == 403
+    assert v.get("/api/v1/users").status_code == 403
+    assert v.put("/api/v1/settings", json={}).status_code == 403
+    client.cookies.clear()
+    a = login(client, "analyst@example.com")
+    assert a.post("/api/v1/blocklist", json={"match_type": "exact_host", "value": "bad.test", "reason": "test"}).status_code == 200
+    assert a.post("/api/v1/enrollment-codes", json={"label": "x"}).status_code == 403
+    assert a.post("/api/v1/models/deactivate").status_code == 403
+
+
+def test_privilege_escalation_blocked(client):
+    make_user("admin@example.com", "admin")
+    make_user("viewer@example.com", "viewer")
+    v = login(client, "viewer@example.com")
+    me = v.get("/api/v1/auth/me").json()["user"]
+    r = v.patch(f"/api/v1/users/{me['id']}", json={"role": "admin"})
+    assert r.status_code == 403
+    # unknown fields are rejected outright
+    client.cookies.clear()
+    adm = login(client, "admin@example.com")
+    r = adm.post("/api/v1/users", json={"email": "n@example.com", "role": "viewer", "password": PASSWORD, "is_superuser": True})
+    assert r.status_code == 422
+
+
+def test_last_admin_cannot_be_demoted(client):
+    make_user()
+    adm = login(client, "admin@example.com")
+    me = adm.get("/api/v1/auth/me").json()["user"]
+    r = adm.patch(f"/api/v1/users/{me['id']}", json={"role": "viewer"})
+    assert r.status_code in (400, 409)
+
+
+def test_session_idle_expiry_and_logout(client, db):
+    make_user()
+    adm = login(client, "admin@example.com")
+    assert adm.get("/api/v1/auth/me").status_code == 200
+    sess = db.execute(select(AdminSession)).scalars().one()
+    sess.last_seen_at = utcnow() - timedelta(hours=2)
+    db.commit()
+    assert adm.get("/api/v1/auth/me").status_code == 401
+    adm = login(client, "admin@example.com")
+    assert adm.post("/api/v1/auth/logout").status_code == 200
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_password_change_revokes_other_sessions(client):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    make_user()
+    adm1 = login(client, "admin@example.com")
+    with TestClient(app, base_url="https://testserver") as other:
+        adm2 = login(other, "admin@example.com")
+        r = adm1.post("/api/v1/auth/change-password", json={"current_password": PASSWORD, "new_password": "another-long-password-99"})
+        assert r.status_code == 200
+        assert adm2.get("/api/v1/auth/me").status_code == 401
+    assert adm1.get("/api/v1/auth/me").status_code == 200
