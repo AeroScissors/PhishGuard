@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "model_id": "replace-lowercase-id",
+  "model_version": "1.0.0",
+  "algorithm": "sklearn.ensemble.RandomForestClassifier",
+  "artifact_file": "model.skops",
+  "artifact_sha256": "REPLACE: scripts/make_manifest.py fills this from model.skops",
+  "feature_schema_version": "1.0.0",
+  "feature_names": ["REPLACE: scripts/make_manifest.py fills all 35 names in order"],
+  "training_date": "2027-01-15",
+  "dataset_provenance": "REPLACE: where every training and test sample came from, its licence and date range",
+  "metrics": {
+    "precision": "REPLACE with a number 0..1 measured on the held-out test set",
+    "recall": "REPLACE",
+    "f1": "REPLACE",
+    "false_positive_rate": "REPLACE"
+  },
+  "evaluation_methodology": "REPLACE: split method, test set size and class balance, leakage controls, threshold used",
+  "decision_threshold": 0.5
+}

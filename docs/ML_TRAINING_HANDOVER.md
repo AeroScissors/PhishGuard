@@ -5,6 +5,30 @@ nothing and ships no model: today every verdict comes from heuristic rules and
 the console says **"Not trained — heuristic protection active."** This page
 gives the exact contract a model must meet to be loaded by the server.
 
+**For training, use the ML training kit.** `ML_TRAINING_KIT.zip` holds the
+server's own feature code (copied unchanged and checked by a parity test),
+pinned dependencies, scripts for featurising, training, writing the manifest and
+verifying the artifact, a Kaggle CPU notebook, and its own detailed
+`ML_TRAINING_HANDOVER.md` and `MODEL_INTEGRATION_SPEC.md`. Build it with:
+
+```bash
+pip install ./detection
+python scripts/build_ml_training_kit.py --out dist/ML_TRAINING_KIT.zip
+```
+
+The kit's sources are in `ml_training_kit/`. This page stays as the summary for
+people working on the server.
+
+## Train on the address the extension sends
+
+The browser extension removes the `#fragment` and any `user:password@` before it
+asks the server, uses the browser's normalised form of the address (lower-case
+punycode host, no default port) and checks the destination of known redirect
+wrappers instead of the wrapper. So, for checks from the extension,
+`has_credentials` is always 0 and length and entropy features exclude the
+fragment. Featurise training URLs in the same form: the kit's `featurize.py`
+does this by default. `phishguard-pipeline featurise` below uses URLs as given.
+
 ## The contract in one paragraph
 
 A binary scikit-learn classifier with `predict_proba`, trained on vectors of
@@ -192,9 +216,12 @@ result.
 - Risk: suspicious at ≥ 50, high at ≥ 80 by default (Settings → model thresholds).
   The manifest's `decision_threshold` is recorded but the console thresholds are
   what decide.
-- Explanations: SHAP values when `shap` is installed and the model is a tree
-  ensemble; coefficient × value for linear models; otherwise global feature
-  importances, labelled as not specific to the URL. SHAP is not installed in the
+- Explanations: SHAP values when `shap` is installed and the model has
+  `estimators_` or `tree_` (forests, extra trees, gradient boosting, a single
+  tree); coefficient × value for models with `coef_`; otherwise global feature
+  importances, labelled as not specific to the URL. Pipelines,
+  `HistGradientBoostingClassifier` and calibrated wrappers get no model
+  explanations. SHAP is not installed in the
   default image; install `detection[explain]` (which adds `shap`) in the backend image to enable it.
 - Policy still applies on top: admin block rules and threat-feed matches win
   over the model.

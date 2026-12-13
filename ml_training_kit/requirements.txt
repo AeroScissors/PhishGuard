@@ -1,0 +1,17 @@
+# Versions pinned to what the PhishGuard server runs (deploy/backend/constraints.txt).
+# Train with the same scikit-learn and skops versions as the server: a model
+# saved with another scikit-learn version may load with warnings, behave
+# differently, or not load at all.
+scikit-learn==1.10.0
+skops==0.16.0
+numpy==2.5.5
+scipy==1.18.1
+joblib==1.6.0
+threadpoolctl==3.8.0
+tldextract==5.4.0
+idna==3.22
+# Only for the notebook and scripts (not needed by the server):
+pandas>=2.2
+# Optional: per-link SHAP explanations for tree ensembles, as the server shows
+# them when shap is installed in its image.
+# shap>=0.45
