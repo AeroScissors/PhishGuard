@@ -1,6 +1,6 @@
 # ML training handover
 
-This document is for the developer who trains PhishGuard's first model. It
+This document is for the developer who trains PhishGuard's models. It
 explains what the server expects, how to produce training data that matches
 what the server sees, how to train and evaluate on a Kaggle CPU notebook, and
 how an administrator registers, activates and rolls back the model.
@@ -11,10 +11,15 @@ them and the reasons behind them.
 
 ## 1. Where things stand
 
-- PhishGuard trains nothing and ships no model. Every verdict today comes from
-  heuristic rules. The console, the API and every verdict say
+- Until an administrator activates a model, every verdict comes from heuristic
+  rules. The console, the API and every verdict say
   **"Not trained — heuristic protection active."** and report the score as
   `heuristic_score`, which is not a probability.
+- PhishGuard ships one model trained with this kit, `lr-baseline-v1` (logistic
+  regression on PhiUSIIL). It is registered at start-up and not active, because
+  on independent data it warns on nearly every legitimate link with a path or
+  query. Section 4 explains why, and section 8 says how to catch this before
+  handover.
 - The server already contains a model provider for scikit-learn models saved
   with skops. Once an administrator activates a model that passes validation,
   verdicts report `detection_mode: "trained_model"` and
@@ -127,6 +132,14 @@ Things that make or break a URL model:
   link in a SaaS app. Include login pages, webmail, document links, shop
   checkouts, links with tracking parameters, and URL shorteners used
   legitimately.
+- **This is not hypothetical.** `lr-baseline-v1` was trained on PhiUSIIL, where
+  legitimate URLs are almost all home pages. Its held-out metrics on PhiUSIIL
+  were excellent (false-positive rate 0.003), but on real legitimate links it
+  warned on every one with a path or query, because `path_length`,
+  `query_length` and `subdomain_count` carry large weights. If a public dataset
+  is mostly home pages on one side, add legitimate deep links of your own
+  (exported bookmarks, proxy logs you are allowed to use, links from your own
+  documents) or drop the path and query features for that dataset.
 - **Deduplicate** by exact URL, and consider capping URLs per registrable
   domain so a few large sites do not dominate.
 - **Time matters.** Phishing changes quickly. Prefer recent data and test on
@@ -255,6 +268,19 @@ Make them honest:
   are 50 (suspicious, warn) and 80 (high, block) on the 0–100 score, so
   metrics at 0.5 describe the warn threshold. Also report metrics at 0.8.
 - Write down what you excluded and why.
+- Before handover, also score the model on data from **another source** than
+  the one you trained on, in particular legitimate links with paths and query
+  strings. `scripts/evaluate_model.py` in the PhishGuard repository does this
+  from plain text lists of URLs without visiting them, and reports how many
+  links it would warn on split by "host only" and "with path or query". A model
+  that warns on most legitimate deep links will block normal work, whatever its
+  held-out metrics say.
+- Logistic regression on raw counts saturates easily: one long path can push
+  the probability to 1. A tree model (`feature_importances_`, explained as
+  `global_importance`, or `shap_tree` when `shap` is installed) is less
+  sensitive to this. A scikit-learn `Pipeline` with a scaler would load, but the
+  server sees no `coef_` on a pipeline and would give no per-link explanations,
+  so check the explanation method before handover (section 7).
 
 ## 9. Saving and checking the model
 
@@ -310,15 +336,18 @@ A model is never activated automatically, including after retraining.
 
 ## 11. Retraining integration
 
-The server has retraining hooks, but it never trains by itself:
+The server can retrain a logistic regression itself, and can also hand data to
+your own pipeline:
 
+- `docker compose exec backend phishguard retrain --base-dataset <csv>
+  [--include-feeds]` trains inside the server image from approved console
+  feedback, enabled threat feeds and an optional base dataset in the format
+  `scripts/featurize.py` writes. It splits by registrable domain, measures the
+  held-out sites, writes a manifest, saves with skops under a new model id and
+  registers the model without activating it. The web service never runs it.
 - Console **Retraining → Prepare dataset** writes the export described in
-  section 4 to the server's exports directory and records a job.
-- Without `PHISHGUARD_TRAINING_COMMAND` set, the job ends as
-  **"Training not configured"**. With it set, the job ends as
-  **"Dataset prepared"**; the web service still does not run the command. An
-  operator or a scheduled job outside the web service runs your training
-  pipeline on the exported file.
+  section 4 to the server's exports directory for an external pipeline (yours,
+  for a model type the built-in command does not train).
 - Your pipeline must produce a new model directory with a **new model id**
   (for example `rf-2027-02`), never overwrite an existing one, and go through
   the same scan, review and activation by an administrator.

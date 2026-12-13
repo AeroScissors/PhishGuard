@@ -338,6 +338,25 @@ def test_retrain_rejects_bad_base_dataset(_models, tmp_path):
         assert job.status == "failed" and "missing columns" in job.message
 
 
+def test_retrain_accepts_true_false_text_and_skips_non_numeric(_models, tmp_path):
+    """pandas writes bool columns as True/False; those count as 1/0, other text is skipped."""
+    path = tmp_path / "bools.csv"
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["label", "registrable_domain", *FEATURE_NAMES])
+        for label, urls in ((1, PHISH_URLS), (0, BENIGN_URLS)):
+            for u in urls:
+                fs = extract_features(u)
+                w.writerow([label, fs.metadata["registrable_domain"], *(fs.values[n] for n in FEATURE_NAMES)])
+        w.writerow([1, "bad.test", *(["not-a-number"] * len(FEATURE_NAMES))])
+    with SessionLocal() as db:
+        job = run_retraining(db, base_dataset=path, model_id="lr-bools", min_per_class=20)
+        db.commit()
+        assert job.status == "trained_registered", job.label_counts
+        assert job.label_counts["by_source"]["base_dataset"] == {"benign_0": 60, "phishing_1": 60}
+        assert job.label_counts["skipped"] == {"base_bad_values": 1}
+
+
 def test_retrain_ignores_unreviewed_and_fixture_data(client, device, admin, _models, tmp_path):
     vid = _check(client, device, "https://pending.example.net/a")["verdict_id"]
     client.post("/api/v1/feedback", json={"verdict_id": vid, "kind": "false_positive"}, headers=device["headers"])

@@ -181,8 +181,11 @@ model is never activated automatically.
 - Export: console Retraining → Prepare dataset, or `phishguard export-dataset`.
   Columns `sample_id, source, label` and the 35 features; approved feedback
   only; optional threat-feed rows computed from sanitised URLs.
-- `PHISHGUARD_TRAINING_COMMAND` only marks training as configured; the web
-  service never runs it. Training runs outside the web service.
+- Built-in retraining: `phishguard retrain` on the server's command line trains
+  a logistic regression from approved feedback, enabled feeds and an optional
+  base dataset (`label`, optional `registrable_domain`, the 35 features), and
+  registers it under a new id without activating it. The web service never
+  trains.
 - Every retrain produces a new model directory with a new `model_id` and goes
   through registration and activation again.
 

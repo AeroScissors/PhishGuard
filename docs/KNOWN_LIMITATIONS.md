@@ -5,10 +5,18 @@ in practice.
 
 ## Detection
 
-- **No trained model.** Every verdict comes from heuristic rules on the URL
-  text. The rules have not been measured against a labelled dataset, so there is
-  no known precision, recall or false positive rate. Treat scores as rule
-  weights, not probabilities.
+- **The shipped model is not fit for production.** `lr-baseline-v1` warned on
+  87–93% of a set of real legitimate links, and on every one that had a path or
+  query, while catching about 95% of recent phishing URLs. It is registered but
+  not active. Retrain it with legitimate deep links before relying on it.
+- **The heuristic rules miss most phishing.** On the same evaluation they warned
+  on only 12–13% of recent phishing URLs, with a false-positive rate of
+  0.5–0.9%. Treat their scores as rule weights, not probabilities.
+- **The legitimate evaluation set is a proxy.** No recent, formally labelled
+  legitimate URL dataset could be reached from the test environment, so it was
+  built from links in curated GitHub lists (developer-heavy, 14% github.com).
+  The phishing list's per-URL dates and overlap with the training data are not
+  known.
 - **The URL is the only input.** PhishGuard never visits the page, so it cannot
   see page content, certificates, domain age or hosting. A clean-looking URL on a
   freshly registered domain, or a compromised legitimate site, will usually be
@@ -88,13 +96,17 @@ in practice.
 
 ## Models and retraining
 
-- **Training is not built in.** Retraining prepares a dataset; it says
-  "Training not configured" unless an external command is set.
+- **Built-in retraining is logistic regression only, from the command line.**
+  `phishguard retrain` trains and registers; the console shows the job but
+  cannot start training. Console feedback alone is rarely enough to train on, so
+  a base dataset is normally needed. On synthetic data it produces trivially
+  perfect metrics, which says nothing about real performance.
 - **Threat-feed rows in exported datasets are computed from sanitised URLs**,
   so some of their features differ from what the server computes at check time.
 - **Only scikit-learn models in skops format load.** Other libraries need a new
   provider (MODEL_INTEGRATION.md).
-- **Model metrics are not verified.** They come from the manifest.
+- **Model metrics are not verified for externally trained models.** They come
+  from the manifest. Built-in retraining writes metrics it measured itself.
 - **The extension does not send fragments or user names and passwords**, so a
   model trained on raw URLs would see features at check time that differ from
   training. The ML training kit featurises in the extension's form by default.

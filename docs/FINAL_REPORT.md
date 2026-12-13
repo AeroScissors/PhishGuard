@@ -4,9 +4,53 @@ PhishGuard, `develop` branch, 13 December 2026. Nothing has been merged into
 `main`. Test evidence is in [TEST_REPORT.md](TEST_REPORT.md); everything marked
 complete below was built and exercised by at least one of those runs.
 
-**This is not a production-readiness claim.** The detection rules have never
-been measured on real data, no model exists, and several environments were not
-tested (see "Unverified").
+**This is not a production-readiness claim.** The shipped model is not fit for
+production use, the heuristic rules catch only a small share of phishing on
+independent data, and several environments were not tested (see "Untested" and "Unverified").
+
+## Third round: lr-baseline-v1 model (13 December 2026)
+
+### Tested
+
+- **Model integration:** the `lr-baseline-v1` artifact matches its manifest
+  hash and the feature schema, contains only trusted types, uses the server's
+  pinned scikit-learn and skops versions, and passes the server's validation.
+  Registration, activation, inference, explanations (`linear_contribution`),
+  warnings and blocks, admin verdicts, cache invalidation and rollback are
+  covered by backend tests, by two new end-to-end browser tests, and by the
+  smoke test on a clean Docker install.
+- **Clean install:** the model is in `models/`, copied into the image, checked
+  again and registered at start-up, never activated. A no-cache Docker Compose
+  build followed by the README's steps worked, and the smoke test activated the
+  model, checked a link with it and rolled back.
+- **Built-in retraining:** `phishguard retrain` trains a logistic regression from
+  approved console feedback, enabled threat feeds and an optional base dataset,
+  splits by site, writes measured metrics, and registers under a new id without
+  activating. It ran inside the container on synthetic data.
+- **Independent evaluation:** see TEST_REPORT.md. The model caught 94–96% of
+  recent public phishing URLs but warned on 87–93% of a proxy set of real
+  legitimate links, and on all of those with a path or query. The heuristic
+  rules warned on 0.5–0.9% of the legitimate links and caught 12–13% of the
+  phishing ones.
+
+### Untested
+
+- The model with real Gmail, Outlook Web or Google Search.
+- Retraining on real feedback or a live feed; a Kaggle run of the kit.
+- Evaluation against a recent, formally labelled legitimate URL dataset (none
+  was reachable); the dates of the phishing list.
+
+### Partial
+
+- **Retraining** trains logistic regression only, from the server's command
+  line. The console shows its jobs and the command but cannot start it.
+- **The shipped model** is integrated but not recommended for production.
+
+### Deferred
+
+- A better model trained with legitimate deep links (the ML developer's next
+  step), and the decision to activate any model in production.
+- Merging into `main`.
 
 ## Second review (13 December 2026)
 
@@ -75,16 +119,16 @@ fixture. **No model was trained and no metrics exist.**
 | API | Setup, sign-in with CSRF, roles, lockout, device enrolment, key rotation and revocation, checks, policy order, conflicts, cache with invalidation, rate limits, audit log, retention, reports, exports | 68 backend tests on PostgreSQL and Redis |
 | Threat intelligence | PhishTank and OpenPhish providers, offline fixture feed, address checks, size limits; feeds off by default | 8 tests with fixtures |
 | Browser extension | Clicks, new tabs, Ctrl and middle clicks, dynamic links, typed addresses, redirects, same-site wrappers, browser-enforced block rules and their recording, warning page without loops, false-positive reports, offline labelling, messaging failures, stale checks | 26 unit tests, 22 real-Chromium end-to-end tests |
-| Admin console | All pages listed in the brief; not-trained and "Training not configured" states; no fabricated metrics | 14 unit tests, render check of every page through the gateway |
+| Admin console | All pages listed in the brief; not-trained state and retraining jobs; no fabricated metrics | 14 unit tests, render check of every page through the gateway |
 | Deployment | Docker Compose with generated secrets and certificate, no exposed database, read-only containers, HTTPS gateway with security headers, smoke test | Fresh-clone build and smoke test passed |
 | Model handover | Pipeline CLI (schema, featurise, manifest, check), dataset export from approved feedback, handover document, ML training kit | Pipeline tests, backend export tests, kit tests |
 | Documentation | README and the 12 documents in `docs/` | This folder |
 
 ## Partial
 
-- **Retraining:** prepares labelled datasets only. Training is not built in
-  (by design, per the brief) and shows "Training not configured" unless an
-  external command is set.
+- **Retraining:** the console prepares labelled datasets; `phishguard retrain`
+  trains and registers logistic regression models from the command line (third
+  round).
 - **Explanations for trained models:** coefficient or global-importance
   explanations work without extra packages; SHAP support is coded but `shap` is
   not in the default image and was not exercised.

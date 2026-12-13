@@ -117,6 +117,12 @@ paths that leave the model directory are refused. A model must be registered,
 validated against the feature schema and explicitly activated by an
 administrator with a confirmation. See [MODEL_INTEGRATION.md](MODEL_INTEGRATION.md).
 
+The model shipped in the image goes through the same checks before it is copied
+into the models directory, is copied through a staging directory and checked
+again, never replaces a model with the same id and a different hash, and is
+registered without being activated. Built-in retraining writes its artifact
+the same way, under a new id only, and never activates it.
+
 ## Threat feeds
 
 Feed downloads must be HTTPS, to a host that resolves to a public address (no

@@ -1,9 +1,11 @@
 # ML training handover
 
-This is for whoever trains the first PhishGuard model. PhishGuard itself trains
-nothing and ships no model: today every verdict comes from heuristic rules and
-the console says **"Not trained — heuristic protection active."** This page
-gives the exact contract a model must meet to be loaded by the server.
+This is for whoever trains PhishGuard models. Until an administrator activates
+a model, every verdict comes from heuristic rules and the console says
+**"Not trained — heuristic protection active."** The install ships
+`lr-baseline-v1`, registered but not active (see
+[Model integration](MODEL_INTEGRATION.md)). This page gives the exact contract a
+model must meet to be loaded by the server.
 
 **For training, use the ML training kit.** `ML_TRAINING_KIT.zip` holds the
 server's own feature code (copied unchanged and checked by a parity test),
@@ -145,6 +147,11 @@ PhishGuard)". Please make them honest:
 - Report the false positive rate on a set of legitimate business URLs
   (webmail, SaaS logins, banks the customer uses), since those share many
   "phishing-like" features.
+- Score the model on another source than the training data, especially
+  legitimate links with paths and query strings, with
+  `scripts/evaluate_model.py`. `lr-baseline-v1` had a 0.003 false-positive rate
+  on held-out PhiUSIIL sites and warned on every legitimate deep link in an
+  independent set, because PhiUSIIL's legitimate URLs are home pages.
 
 ## Manifest
 

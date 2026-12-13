@@ -88,9 +88,19 @@ class LabelledRows:
         self.skipped[reason] = self.skipped.get(reason, 0) + 1
 
 
+_BOOL_TEXT = {"true": 1.0, "false": 0.0}
+
+
+def _to_float(v) -> float:
+    # pandas writes bool columns as True/False; accept that as well as 0/1.
+    if isinstance(v, str) and v.strip().lower() in _BOOL_TEXT:
+        return _BOOL_TEXT[v.strip().lower()]
+    return float(v)
+
+
 def _finite_vector(values) -> list[float] | None:
     try:
-        vec = [float(v) for v in values]
+        vec = [_to_float(v) for v in values]
     except (TypeError, ValueError):
         return None
     if len(vec) != len(FEATURE_NAMES) or any(not math.isfinite(v) for v in vec):

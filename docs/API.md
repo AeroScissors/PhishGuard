@@ -237,6 +237,12 @@ and returns `{items, total, page, pages}`. Reports take `date_from` and `date_to
 | GET | `/api/v1/retraining/{job_id}` | viewer |
 | GET | `/api/v1/retraining/{job_id}/dataset` | analyst |
 
+`GET /api/v1/retraining` returns the jobs plus `training_configured: true`,
+`training_status_text` and `retrain_command` (the server command that trains).
+`POST /api/v1/retraining` only prepares a dataset; its job ends as
+`dataset_ready` or `no_data`. Jobs from `phishguard retrain` end as
+`trained_registered`, `insufficient_data` or `failed`.
+
 ### Settings and audit
 
 | Method | Path | Needs |

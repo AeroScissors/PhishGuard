@@ -89,7 +89,9 @@ Python packages are installed at the exact versions in
    certificate is already there.
 3. `db` and `redis` start with those passwords.
 4. `backend` applies database migrations (`alembic upgrade head`), creates the
-   one-time setup token, then starts the API.
+   one-time setup token, installs and registers the shipped model
+   `lr-baseline-v1` (not activated; see the README's "Trained model"), then
+   starts the API.
 5. `gateway` starts once the backend reports ready.
 
 No password is stored in the repository, in `.env`, in image layers or in logs.
@@ -146,8 +148,10 @@ PHISHGUARD_SMOKE_PASSWORD='<admin password>' \
   python3 scripts/smoke_test.py https://localhost --insecure --email <admin email>
 ```
 
-The smoke test signs in, enrols a test device, checks three synthetic URLs and
-reads the dashboard. It uses only reserved test domains.
+The smoke test signs in, enrols a test device, checks three synthetic URLs,
+reads the dashboard and checks that the shipped model is registered. With
+`--model-cycle` it also activates the shipped model, checks a synthetic URL with
+it and rolls back to rules. It uses only reserved test domains.
 
 ## Operations
 

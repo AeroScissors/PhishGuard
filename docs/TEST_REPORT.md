@@ -8,6 +8,116 @@ Playwright). Nothing here was estimated.
 All test data uses reserved or synthetic names (`.test`, `.example`,
 `192.0.2.0/24`). No test contacts a real phishing site or a real threat feed.
 
+## Third round: lr-baseline-v1 model (13 December 2026)
+
+Runs made after integrating the `lr-baseline-v1` model and adding built-in
+retraining, on the final `develop` code. Logs are kept with the release notes
+as plain text. These numbers replace earlier ones where they differ.
+
+### Test suites
+
+| Suite | Result |
+|---|---|
+| Backend API (real PostgreSQL 16 and Redis), including 19 new model and retraining tests | **87 passed**, 0 failed |
+| Detection engine, including the ML training kit build and parity test | **104 passed** |
+| Threat intelligence | **8 passed** |
+| Model pipeline | **2 passed** |
+| Admin console unit (Vitest), TypeScript check and production build | **14 passed**; typecheck clean; build OK |
+| Extension unit (Vitest) and TypeScript check | **26 passed**; typecheck clean |
+| Extension end-to-end, real Chromium against a real backend that installed the shipped model at start-up, including 2 new model tests | **24 passed**, 0 failed, 45.6 s |
+| Ruff (`F`, `E9`, `B`) on all Python | clean |
+| Docker Compose clean install from a `git archive` of the code, **built with `--no-cache`** (plus the network's CA in `deploy/certs/`) | all services healthy; backend log `bundled model lr-baseline-v1: installed`; **smoke test with `--model-cycle`: all 17 checks passed** |
+| `phishguard retrain` inside the running container on a 600-row synthetic base dataset | exit 0, `trained_registered`, 480 training and 120 held-out rows, 0 shared domains |
+
+`npm audit` and `pip-audit` were not rerun this round; no dependency changed.
+
+### The artifact
+
+| Check | Result |
+|---|---|
+| ZIP | 3,109 bytes, 4 entries, 11,707 bytes unpacked; listed and path-checked before unpacking |
+| SHA-256 of `model.skops` | `86050738f053e5a83855e6a96183b715789205603ca9e8a01abedae4dc094d0b`, matches the manifest |
+| skops untrusted types | none |
+| Model | scikit-learn `LogisticRegression`, 35 features, classes [0, 1], saved with scikit-learn 1.10.0 and skops 0.16.0, the server's pinned versions |
+| Feature schema | 1.0.0, names and order match the server |
+| Server validation (`validate_artifact`) | passes: integrity, schema, metrics, trusted load |
+| Explanations | `linear_contribution`; the backend's values were recomputed in the test as coefficient × feature value, in the same order |
+
+### What the backend tests cover
+
+Registration through the API; activation with confirmation; verdicts that
+report `trained_model`, the model version and `model_probability` × 100 with
+levels from the model thresholds (50 and 80); admin verdict history showing the
+model; warn and block actions from policy; allow-list rules still overriding
+the model; cached verdicts cleared on activation and on rollback; rollback to
+heuristics; a tampered artifact and a pickle renamed `.skops` refused; the
+bundled install registering without activating, doing nothing on a second run,
+keeping a different model with the same id, and refusing a tampered bundled
+model; start-up installing the model; retraining from approved feedback, an
+enabled feed and a base dataset with counts by source and no site on both sides
+of the split, metrics in the manifest equal to the measured ones, and the new
+model activatable with explanations; too little data refused; an existing model
+id never overwritten; a malformed base dataset refused; pending feedback and
+fixture feeds ignored; True/False flags in a base dataset read as 1/0 and
+non-numeric rows skipped; the `retrain` CLI.
+
+### Evaluation on independent data
+
+Nothing was visited. Both lists are URL text only, scored by
+`scripts/evaluate_model.py` with the server's own feature extractor and model
+loader. "Warned" means a risk level of Suspicious or High, which is what makes
+the extension warn or block.
+
+**Data.**
+
+- Phishing: `phishing-links-ACTIVE.txt` from the Phishing.Database project on
+  GitHub (MIT licence), downloaded 13 December 2026; 789,054 unique URLs. The
+  list has no per-URL dates, and its overlap with PhiUSIIL is not known.
+- Legitimate: no recent, formally labelled legitimate URL dataset could be
+  reached from the test environment (Tranco, Common Crawl's index and the other
+  usual hosts were blocked by its network). As a clearly labelled **proxy**,
+  6,675 unique links (3,139 registrable domains) were taken from curated GitHub
+  lists: public-apis, free-programming-books and sindresorhus/awesome. It leans
+  towards developer sites (14% github.com) and 84% of its links have a path.
+
+**Results at the server's thresholds.**
+
+| Run | Engine | Phishing caught (recall) | Legitimate warned (false-positive rate) | Precision |
+|---|---|---|---|---|
+| 20,000 phishing (16,900 domains) and 3,636 legitimate (3,139 domains), at most 3 URLs per domain | Model | 18,888 of 20,000 (0.944) | 3,163 of 3,636 (0.870) | 0.857 |
+| same | Heuristic rules | 2,607 of 20,000 (0.130) | 31 of 3,636 (0.009) | 0.988 |
+| 50,000 phishing sample and all 6,675 legitimate, no cap | Model | 47,775 of 50,000 (0.956) | 6,181 of 6,675 (0.926) | 0.885 |
+| same | Heuristic rules | 5,988 of 50,000 (0.120) | 35 of 6,675 (0.005) | 0.994 |
+
+Precision depends on the mix of the two lists, which is not the mix of real
+traffic.
+
+**By URL shape (uncapped run), model.** It warned on 37,985 of 37,985 phishing
+URLs and **5,640 of 5,640 legitimate URLs that have a path or query**, and on
+541 of 1,035 legitimate host-only URLs. The heuristic rules warned on 22 of the
+5,640 legitimate links with a path and 13 of the 1,035 host-only ones.
+
+**Why.** In PhiUSIIL, legitimate URLs are almost all home pages, so the model
+learned that any path or query means phishing. Its largest weights are
+`uses_https` (−17.7), `is_trusted_brand_domain` (+10.0), `subdomain_count`
+(−9.9), `query_length` (+6.7), `tld_is_high_abuse` (+6.5) and `path_length`
+(+6.3), on raw counts, so a single long path saturates the probability. Links
+such as GitHub repositories, Wikipedia articles and Python documentation pages
+all scored 99–100.
+
+**Conclusion.** The integration works end to end, but this model would warn on
+or block most normal work links. It ships registered and **not active**, and
+activating it in production is not recommended. Retraining with legitimate deep
+links is the next step.
+
+### Not tested this round
+
+- Real Gmail, Outlook Web and Google Search with the model active (needs
+  sign-in to the customer's accounts).
+- A Kaggle run of the kit.
+- Retraining on real console feedback or a real feed (only synthetic rows).
+- Docker on Windows.
+
 ## Second review (13 December 2026)
 
 Runs made after the second engineering and security review, on the final

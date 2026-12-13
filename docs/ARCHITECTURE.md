@@ -70,12 +70,14 @@ never means "safe"; verdicts carry a notice saying so.
 
 | Mode | Score | Default thresholds | When |
 | --- | --- | --- | --- |
-| Heuristic rules | `heuristic_score`, 0–100 sum of rule weights. Not a probability. | suspicious ≥ 30, high ≥ 60 | Always available; the only mode in this release. |
+| Heuristic rules | `heuristic_score`, 0–100 sum of rule weights. Not a probability. | suspicious ≥ 30, high ≥ 60 | Always available; the default. |
 | Trained model | `model_probability`, the model's output × 100 | suspicious ≥ 50, high ≥ 80 | Only after an administrator activates a registered model. |
 | Test mock | `mock_score` | n/a | Tests only. Refused when `PHISHGUARD_ENV=production`. |
 
 Until a model is activated, every status surface reads
-**"Not trained — heuristic protection active."**
+**"Not trained — heuristic protection active."** The install ships one model,
+`lr-baseline-v1`, which is registered at start-up and never activated
+automatically (see [Model integration](MODEL_INTEGRATION.md)).
 
 ## Data stores
 

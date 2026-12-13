@@ -8,10 +8,38 @@ see [ML_TRAINING_HANDOVER.md](ML_TRAINING_HANDOVER.md). The ML training kit
 
 ## Current state
 
-No model is shipped or trained. Every verdict comes from the heuristic provider,
-and the console, the API (`GET /api/v1/models/status`) and every verdict say so:
-`detection_mode: "heuristic"`, `score_type: "heuristic_score"`, and the status
-text **"Not trained — heuristic protection active."**
+Until an administrator activates a model, every verdict comes from the
+heuristic provider, and the console, the API (`GET /api/v1/models/status`) and
+every verdict say so: `detection_mode: "heuristic"`,
+`score_type: "heuristic_score"`, and the status text
+**"Not trained — heuristic protection active."**
+
+### The shipped model
+
+`models/lr-baseline-v1/` (manifest, metrics and `model.skops`) is a logistic
+regression trained by the project's ML developer on PhiUSIIL (UCI 967,
+CC BY 4.0) with the kit. The backend image copies `models/` to
+`/app/bundled-models` and sets `PHISHGUARD_BUNDLED_MODELS_DIR`. At start-up
+`install_bundled_models` (`backend/app/services/bundled_models.py`) does, for each
+bundled model directory:
+
+1. skip symbolic links; read the manifest and require that `model_id` equals the
+   directory name;
+2. run the same `validate_artifact` check used for activation (SHA-256, feature
+   schema, metrics, skops trusted types only) and skip the model if it fails;
+3. if the models directory already has a model with that id: do nothing when the
+   hash matches, and keep the existing one (logging why) when it differs;
+4. otherwise copy the three files to a staging directory, validate the copy, and
+   rename it into place;
+5. register it. It is **never activated**; activation stays an administrator
+   action with a confirmation.
+
+`phishguard install-bundled-models` runs the same step by hand.
+
+On independent data the model warns on nearly every legitimate link that has a
+path or query (see [TEST_REPORT.md](TEST_REPORT.md)), because in its training
+data legitimate URLs are mostly home pages. It is shipped so the full model path
+can be reviewed end to end, not as a recommended production model.
 
 ## Detection modes
 
@@ -106,13 +134,43 @@ ONNX or XGBoost needs code, not configuration:
 4. Add tests next to `detection/tests/test_heuristics_and_providers.py` and the
    backend model tests, including a refused tampered artifact.
 
-## Retraining hooks
+## Retraining
 
-Console → Retraining prepares a dataset export from approved feedback (and,
-optionally, threat-feed URLs). It does not train. The job status stays
-**"Training not configured"** unless `PHISHGUARD_TRAINING_COMMAND` is set; even
-then the produced model still goes through scan, review and activation by an
-administrator. Nothing is ever activated automatically.
+Console → Retraining → **Prepare dataset** (or `phishguard export-dataset`)
+writes an export of approved feedback and, optionally, threat-feed URLs for an
+external pipeline. The job ends as **"Dataset ready"** or **"No labelled data yet"**.
+
+`phishguard retrain` (`backend/app/services/retraining.py`) trains inside the
+server's own image, from the command line, so the web service never runs
+training:
+
+```bash
+docker compose exec backend phishguard retrain \
+  [--base-dataset /data/base.csv] [--include-feeds] [--no-feedback] \
+  [--model-id lr-retrained-2027-01] [--test-size 0.2] [--seed 0] \
+  [--threshold 0.5] [--min-per-class 50]
+```
+
+1. Rows: administrator-approved false-positive (label 0) and false-negative
+   (label 1) reports, using the features stored with the verdict; with
+   `--include-feeds`, active indicators of enabled, non-fixture feeds (label 1,
+   features of the sanitised URL); with `--base-dataset`, a CSV of `label`,
+   optional `registrable_domain` and the 35 features (0/1 or True/False for
+   flags; at most 2 million rows and 2 GiB). Pending and rejected reports are
+   never used. Rows with missing or non-numeric values are skipped and counted.
+2. Split with `GroupShuffleSplit` by registrable domain, so no site is on both
+   sides. Each side needs both classes, and each class needs `--min-per-class`
+   rows, or the job ends as **"Not enough labelled data to train"**.
+3. Train `LogisticRegression(class_weight="balanced", max_iter=5000)`, measure
+   precision, recall, F1 and false-positive rate on the held-out sites at the
+   threshold, and write a manifest that says where the rows came from.
+4. Save with skops to a staging directory, run `validate_artifact`, then rename
+   into the models directory under a new id. An existing model id is refused, so
+   a retrain never overwrites a model.
+5. Register the model and record the job (status **"Model trained and
+   registered, not active"**) and an audit entry. It is never activated.
+
+The exit code is 0 only when a model was trained and registered.
 
 `phishguard-pipeline train` is a placeholder that prints that training is not
 configured.
