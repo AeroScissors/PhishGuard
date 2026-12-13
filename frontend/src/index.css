@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@import "@fontsource/public-sans/400.css";
+@import "@fontsource/public-sans/500.css";
+@import "@fontsource/public-sans/600.css";
+@import "@fontsource/public-sans/700.css";
+
+/* PhishGuard console tokens.
+   Ground is a cool lichen grey so the four risk colours, which carry the
+   meaning, are the only saturated things on screen besides the action blue. */
+@theme {
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-ground: #edf0ea;
+  --color-panel: #ffffff;
+  --color-ink: #1c2b30;
+  --color-muted: #566a6e;
+  --color-rule: #cdd5ce;
+  --color-rule-soft: #e2e7e1;
+  --color-action: #1e5b78;
+  --color-action-deep: #164660;
+  --color-action-wash: #e3eef3;
+  --color-high: #a8321f;
+  --color-high-wash: #f7e4df;
+  --color-suspicious: #95600f;
+  --color-suspicious-wash: #f6ecd9;
+  --color-low: #2f7350;
+  --color-low-wash: #e1f0e6;
+  --color-unknown: #636e78;
+  --color-unknown-wash: #e7eaed;
+  --radius-field: 6px;
+  --radius-panel: 10px;
+}
+
+html { background: var(--color-ground); color: var(--color-ink); }
+body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+.num { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+@media print {
+  html, body { background: #fff; }
+  .no-print { display: none !important; }
+  .print-full { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+}

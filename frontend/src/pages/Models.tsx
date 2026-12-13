@@ -1,0 +1,193 @@
+import { useState } from "react";
+import { useApi } from "../lib/useApi";
+import { download, post } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import { MODE_LABEL, count, when } from "../lib/format";
+import { Button, Check, Confirm, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Panel, Table, TextArea, cx } from "../components/ui";
+
+const STATUS: Record<string, string> = { active: "Active", inactive: "Inactive", registered: "Registered", rejected: "Rejected", retired: "Retired" };
+
+function Metrics({ m }: { m: any }) {
+  if (!m || typeof m !== "object" || !Object.keys(m).length) return <span className="text-muted">None supplied</span>;
+  return (
+    <dl className="grid grid-cols-[auto_auto] gap-x-3 text-[13px]">
+      {Object.entries(m).filter(([, v]) => typeof v === "number").slice(0, 6).map(([k, v]) => (
+        <div key={k} className="contents"><dt className="text-muted">{k.replace(/_/g, " ")}</dt><dd className="num">{(v as number).toFixed(3)}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+export function Models() {
+  const { can } = useAuth();
+  const { data, error, loading, reload } = useApi<any>("/api/v1/models");
+  const schema = useApi<any>("/api/v1/models/schema");
+  const [scanMsg, setScanMsg] = useState<string>("");
+  const [busy, setBusy] = useState("");
+  const [confirm, setConfirm] = useState<{ op: "activate" | "rollback" | "deactivate"; m?: any } | null>(null);
+  const [ack, setAck] = useState(false);
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState("");
+
+  const scan = async () => {
+    setBusy("scan"); setScanMsg("");
+    try {
+      const r = await post<{ results: any[] }>("/api/v1/models/scan");
+      setScanMsg(r.results.length ? r.results.map((x) => `${x.model_id ?? "Models folder"}: ${x.ok ? "registered" : (x.messages ?? ["rejected"]).join(", ")}`).join(". ") : "No model artifacts found in the models directory.");
+      void reload();
+    } catch (e: any) { setScanMsg(e.message); } finally { setBusy(""); }
+  };
+  const run = async () => {
+    if (!confirm) return;
+    setBusy(confirm.op); setErr("");
+    try {
+      if (confirm.op === "activate") await post(`/api/v1/models/${confirm.m.id}/activate`, { confirm: true, reason });
+      else if (confirm.op === "rollback") await post(`/api/v1/models/${confirm.m.id}/rollback`);
+      else await post("/api/v1/models/deactivate");
+      setConfirm(null); void reload();
+    } catch (e: any) { setErr(e.message); } finally { setBusy(""); }
+  };
+  const status = data?.status;
+  const items: any[] = data?.items ?? [];
+
+  return (
+    <Page title="Models and metrics" intro="Which detector is deciding verdicts, and the trained models an external pipeline has supplied."
+      actions={can("admin") ? <><Button busy={busy === "scan"} onClick={scan}>Scan models folder</Button>
+        {status?.detection_mode === "trained_model" ? <Button tone="danger" onClick={() => { setErr(""); setConfirm({ op: "deactivate" }); }}>Return to heuristics</Button> : null}</> : null}>
+      <ErrorNote error={error} onRetry={reload} />
+      {loading && !data ? <Loading /> : null}
+      {status ? (
+        <Panel>
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-sm text-muted">Detection mode</p>
+              <p className="text-xl font-semibold">{MODE_LABEL[status.detection_mode] ?? status.detection_mode}</p>
+              <p className="mt-1">{status.status_text}</p>
+              {status.load_error ? <p className="mt-1 text-sm text-high">{status.load_error}</p> : null}
+            </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 text-sm">
+              <dt className="text-muted">Provider</dt><dd>{status.provider_version}</dd>
+              <dt className="text-muted">Feature schema</dt><dd>{data.feature_schema_version}</dd>
+            </dl>
+          </div>
+        </Panel>
+      ) : null}
+      {scanMsg ? <Notice tone="info">{scanMsg}</Notice> : null}
+      <Panel title="Registered models" pad={false}>
+        {data && !items.length ? (
+          <Empty title="No trained model yet">
+            <p>{data.empty_state}</p>
+            <p className="mt-2">PhishGuard does not train models and shows no accuracy figures until a pipeline supplies a model with measured metrics in its manifest.</p>
+          </Empty>
+        ) : items.length ? (
+          <Table head={["Model", "Status", "Metrics (from manifest)", "Checks", ""]}>
+            {items.map((m) => (
+              <tr key={m.id}>
+                <td className="min-w-[220px]"><span className="font-medium">{m.model_version}</span>
+                  <span className="block text-[13px] text-muted">{m.algorithm}, trained {when(m.training_date)}</span>
+                  <span className="block text-[13px] text-muted break-all">SHA-256 {m.artifact_sha256?.slice(0, 16)}…</span></td>
+                <td><span className={cx(m.status === "active" ? "font-semibold text-low" : m.status === "rejected" ? "text-high" : "")}>{STATUS[m.status] ?? m.status}</span>
+                  {m.validation_messages?.length ? <ul className="mt-1 text-[13px] text-muted">{m.validation_messages.slice(0, 3).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul> : null}</td>
+                <td><Metrics m={m.metrics} /><span className="mt-1 block text-[12px] text-muted">{m.metrics_source}</span></td>
+                <td className="text-sm">
+                  <span className={m.compatible ? "text-low" : "text-high"}>{m.compatible ? "Schema matches" : `Schema ${m.feature_schema_version} does not match ${m.server_feature_schema_version}`}</span>
+                  <span className={cx("block", m.metrics_valid ? "text-low" : "text-high")}>{m.metrics_valid ? "Metrics present" : "Metrics missing or invalid"}</span>
+                </td>
+                <td className="text-right whitespace-nowrap">{can("admin") ? (
+                  m.status === "active" ? <Button onClick={() => { setErr(""); setConfirm({ op: "rollback", m }); }}>Roll back</Button>
+                    : m.compatible && m.metrics_valid && m.status !== "rejected" ? <Button tone="primary" onClick={() => { setErr(""); setAck(false); setReason(""); setConfirm({ op: "activate", m }); }}>Activate</Button> : null
+                ) : null}</td>
+              </tr>
+            ))}
+          </Table>
+        ) : null}
+      </Panel>
+      <Panel title="Feature schema" aside={<Button onClick={() => download("/api/v1/models/schema", undefined, "phishguard-feature-schema.json").catch(() => {})}>Download JSON</Button>}>
+        <p className="mb-4 max-w-[72ch] text-sm text-muted">A model must accept exactly these features, in this order. docs/ML_TRAINING_HANDOVER.md explains the format, manifest and activation steps.</p>
+        {schema.data ? (
+          <details><summary className="cursor-pointer text-sm text-action">Show all {count(schema.data.features.length)} features of schema {schema.data.version}</summary>
+            <div className="-mx-5 mt-3 border-t border-rule-soft">
+              <Table head={["Order", "Name", "Type", "Meaning"]}>
+                {schema.data.features.map((f: any) => <tr key={f.name}><td className="num">{f.index}</td><td className="font-medium whitespace-nowrap">{f.name}</td><td>{f.dtype}</td><td className="text-muted">{f.description}</td></tr>)}
+              </Table>
+            </div>
+          </details>
+        ) : schema.loading ? <Loading /> : <ErrorNote error={schema.error} />}
+      </Panel>
+      <Confirm open={!!confirm} disabled={confirm?.op === "activate" && !ack} busy={!!busy && busy !== "scan"} error={err} onCancel={() => setConfirm(null)} onConfirm={run}
+        tone={confirm?.op === "activate" ? "primary" : "danger"}
+        title={confirm?.op === "activate" ? `Activate ${confirm.m.model_version}?` : confirm?.op === "rollback" ? "Roll back this model?" : "Return to heuristic detection?"}
+        confirmLabel={confirm?.op === "activate" ? "Activate model" : confirm?.op === "rollback" ? "Roll back" : "Use heuristics"}>
+        {confirm?.op === "activate" ? (
+          <div className="flex flex-col gap-3 text-ink">
+            <p className="text-muted">Every new check will use this model. The metrics shown come from its manifest and were not measured by PhishGuard.</p>
+            <Field label="Reason">{(id) => <TextArea id={id} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+            <Check label="I have reviewed this model's evaluation" checked={ack} onChange={setAck} />
+            {!ack ? <p className="text-[13px] text-muted">Tick the box to enable activation.</p> : null}
+          </div>
+        ) : confirm?.op === "rollback" ? "The previously active model comes back if there was one; otherwise detection returns to the rule-based heuristics."
+          : "All models are deactivated and the rule-based heuristics decide verdicts again."}
+      </Confirm>
+    </Page>
+  );
+}
+
+export function Retraining() {
+  const { can } = useAuth();
+  const { data, error, loading, reload } = useApi<any>("/api/v1/retraining");
+  const [opts, setOpts] = useState({ include_reviewed_feedback: true, include_threat_feeds: false, note: "" });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const create = async () => {
+    setBusy(true); setMsg(null);
+    try { const r = await post<any>("/api/v1/retraining", opts); setMsg({ tone: "ok", text: r.message ?? "Dataset prepared." }); void reload(); }
+    catch (e: any) { setMsg({ tone: "error", text: e.message }); } finally { setBusy(false); }
+  };
+  const e = data?.eligible;
+  return (
+    <Page title="Retraining" intro="Prepare a labelled dataset for an external training pipeline. PhishGuard itself never trains a model.">
+      <ErrorNote error={error} onRetry={reload} />
+      {loading && !data ? <Loading /> : null}
+      {data ? (
+        <>
+          <Panel>
+            <p className="text-sm text-muted">Training pipeline</p>
+            <p className="text-xl font-semibold">{data.training_status_text}</p>
+            {!data.training_configured ? <p className="mt-1 max-w-[72ch] text-sm text-muted">No training command is set on the server. You can still export datasets here and train elsewhere; docs/ML_TRAINING_HANDOVER.md describes the hand-over.</p> : null}
+          </Panel>
+          <Panel title="Labels available">
+            <dl className="grid gap-4 sm:grid-cols-4">
+              {[["Confirmed false positives", e.approved_false_positive], ["Confirmed missed phishing", e.approved_false_negative], ["Threat-feed URLs", e.threat_feed_indicators], ["Unreviewed reports, left out", e.pending_feedback_excluded]].map(([l, n]) => (
+                <div key={l as string}><dt className="text-sm text-muted">{l}</dt><dd className="num text-2xl font-semibold">{count(n as number)}</dd></div>
+              ))}
+            </dl>
+            {can("admin") ? (
+              <div className="mt-6 flex flex-col gap-3 border-t border-rule-soft pt-5">
+                <Check label="Include confirmed reports" checked={opts.include_reviewed_feedback} onChange={(v) => setOpts({ ...opts, include_reviewed_feedback: v })} />
+                <Check label="Include threat-feed URLs as phishing examples" hint="Test fixtures are never included." checked={opts.include_threat_feeds} onChange={(v) => setOpts({ ...opts, include_threat_feeds: v })} />
+                <div className="max-w-md"><Field label="Note">{(id) => <Input id={id} value={opts.note} onChange={(ev) => setOpts({ ...opts, note: ev.target.value })} />}</Field></div>
+                <div><Button tone="primary" busy={busy} onClick={create}>Prepare dataset</Button></div>
+                {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
+              </div>
+            ) : null}
+          </Panel>
+          <Panel title="Dataset exports" pad={false}>
+            {data.items.length ? (
+              <Table head={["Prepared", "Rows", "Labels", "Status", ""]}>
+                {data.items.map((j: any) => (
+                  <tr key={j.id}>
+                    <td className="whitespace-nowrap">{when(j.created_at)}</td><td className="num">{count(j.dataset_rows)}</td>
+                    <td className="text-[13px]">{j.label_counts ? Object.entries(j.label_counts).map(([k, v]) => `${k}: ${v}`).join(", ") : "None"}</td>
+                    <td>{j.status === "training_not_configured" ? "Dataset ready, training not configured" : j.status === "dataset_ready" ? "Dataset ready" : j.status}
+                      {j.message ? <span className="block text-[13px] text-muted">{j.message}</span> : null}</td>
+                    <td className="text-right">{j.dataset_available && can("analyst") ? <Button onClick={() => download(`/api/v1/retraining/${j.id}/dataset`, undefined, `phishguard-dataset-${j.id.slice(0, 8)}.csv`).catch((er) => setMsg({ tone: "error", text: er.message }))}>Download CSV</Button> : null}</td>
+                  </tr>
+                ))}
+              </Table>
+            ) : <Empty title="No datasets prepared yet" />}
+          </Panel>
+        </>
+      ) : null}
+    </Page>
+  );
+}
