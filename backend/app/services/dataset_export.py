@@ -2,9 +2,10 @@
 
 Labels come only from administrator-approved feedback (and, optionally,
 active threat-feed indicators labelled as phishing). Unreviewed or rejected
-feedback is never used. PhishGuard does not train a model; it only prepares
-the data with the same feature extractor that production uses, so a model
-trained on it is compatible with the live feature schema.
+feedback is never used. The web service never trains: this module only
+prepares the data with the same feature extractor that production uses, so a
+model trained on it is compatible with the live feature schema. Training runs
+from the operator command `phishguard retrain` (services/retraining.py).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from ..models import Feedback, RetrainingJob, ThreatFeed, ThreatIndicator, Verdi
 
 FEATURE_NAMES = [f.name for f in FEATURE_SCHEMA]
 MAX_FEED_ROWS = 50_000
+RETRAIN_COMMAND = "docker compose exec backend phishguard retrain"
 
 
 def eligible_counts(db: Session) -> dict:
@@ -103,15 +105,13 @@ def create_job(db: Session, params: dict, user_id: str) -> RetrainingJob:
                           "Threat-feed features are computed from sanitised URLs (query values redacted)."]}
         path.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         job.dataset_file = path.name
-    if not settings.training_command:
-        job.status = "training_not_configured"
-        job.message = ("Training not configured. " + (
-            f"A dataset with {len(rows)} rows was prepared for an external training pipeline."
-            if rows else "No eligible labelled data was found; approve feedback before preparing a dataset."))
+    if not rows:
+        job.status = "no_data"
+        job.message = "No eligible labelled data was found; approve feedback or enable threat feeds first."
     else:
         job.status = "dataset_ready"
-        job.message = ("Dataset prepared. PhishGuard does not run training commands from the web service; run the "
-                       "configured training pipeline on the dataset, then register the resulting model.")
+        job.message = (f"A dataset with {len(rows)} rows was prepared. To train and register a new model from these "
+                       f"labels, run `{RETRAIN_COMMAND}` on the server; the console never starts training.")
     job.updated_at = utcnow()
     db.flush()
     return job

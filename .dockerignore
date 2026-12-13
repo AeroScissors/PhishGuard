@@ -12,3 +12,4 @@
 data
 extension/*.zip
 *.skops
+!models/*/model.skops

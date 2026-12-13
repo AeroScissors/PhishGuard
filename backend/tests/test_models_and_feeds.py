@@ -139,14 +139,14 @@ def test_mock_mode_is_labelled(client, device):
     assert body["detection"]["mode"] == "test_mock" and body["risk_level"] == "high"
 
 
-def test_retraining_not_configured(admin, client, device):
+def test_retraining_dataset_export(admin, client, device):
     vid = client.post("/api/v1/check", json={"url": "http://paypa1-secure-login.test/verify"}, headers=device["headers"]).json()["verdict_id"]
     fid = client.post("/api/v1/feedback", json={"verdict_id": vid, "kind": "false_positive"}, headers=device["headers"]).json()["feedback_id"]
     listing = admin.get("/api/v1/retraining").json()
-    assert listing["training_status_text"] == "Training not configured"
+    assert listing["training_configured"] is True and "phishguard retrain" in listing["retrain_command"]
     assert listing["eligible"]["pending_feedback_excluded"] == 1
     job = admin.post("/api/v1/retraining", json={}).json()
-    assert job["status"] == "training_not_configured" and job["dataset_rows"] == 0
+    assert job["status"] == "no_data" and job["dataset_rows"] == 0
     admin.post(f"/api/v1/feedback/{fid}/review", json={"decision": "approved"})
     job = admin.post("/api/v1/retraining", json={}).json()
     assert job["dataset_rows"] == 1 and job["dataset_available"]

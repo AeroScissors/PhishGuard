@@ -1,9 +1,10 @@
 """Model registry and retraining endpoints.
 
-PhishGuard never trains a model itself in this release, and never produces
-evaluation metrics. A model can only be activated when an external training
-pipeline has supplied an artifact plus a manifest with real metrics, and an
-administrator explicitly confirms the activation.
+The web service never trains a model. Training runs from the operator
+command `phishguard retrain` (or an external pipeline such as the ML training
+kit); either way a model reaches the registry with a manifest of held-out
+metrics, and only an administrator's explicit, audited confirmation activates
+it.
 """
 
 from __future__ import annotations
@@ -16,7 +17,6 @@ from sqlalchemy.orm import Session
 from phishguard_detection.schema import FEATURE_SCHEMA_VERSION, schema_as_dict
 
 from ..audit import audit
-from ..config import get_settings
 from ..db import get_db
 from ..deps import AdminContext, require_admin, require_analyst, require_viewer
 from ..errors import APIError
@@ -113,9 +113,9 @@ def job_dict(j: RetrainingJob) -> dict:
 @router.get("/retraining", tags=["retraining"])
 def list_jobs(ctx: AdminContext = Depends(require_viewer), db: Session = Depends(get_db)) -> dict:
     rows = db.execute(select(RetrainingJob).order_by(RetrainingJob.created_at.desc()).limit(100)).scalars()
-    configured = bool(get_settings().training_command)
-    return {"items": [job_dict(j) for j in rows], "training_configured": configured,
-            "training_status_text": "Training pipeline configured externally." if configured else "Training not configured",
+    return {"items": [job_dict(j) for j in rows], "training_configured": True,
+            "training_status_text": "Built-in retraining available from the server command line",
+            "retrain_command": dataset_export.RETRAIN_COMMAND,
             "eligible": dataset_export.eligible_counts(db)}
 
 

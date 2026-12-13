@@ -31,6 +31,11 @@ RUN --mount=type=bind,source=deploy/certs,target=/tmp/build-ca \
     pip install -c /app/constraints.txt "/app/detection[ml]" /app/threat_intelligence /app/backend "cryptography>=43"; \
     rm -rf /root/.cache /tmp/build-ca-bundle.pem
 
+# Reviewed model directories shipped with the product (read-only). The backend
+# validates, copies and registers them at start-up; it never activates one.
+COPY models /app/bundled-models
+ENV PHISHGUARD_BUNDLED_MODELS_DIR=/app/bundled-models
+
 COPY deploy/backend/entrypoint.sh /usr/local/bin/phishguard-entrypoint
 COPY deploy/backend/init-secrets.py /usr/local/bin/phishguard-init-secrets
 COPY deploy/backend/env.sh /usr/local/lib/phishguard/env.sh

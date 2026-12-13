@@ -17,6 +17,7 @@ extension/*.zip
 /data/
 *.skops
 !detection/tests/fixtures/*.skops
+!models/*/model.skops
 .DS_Store
 extension/test-results/
 extension/playwright-report/

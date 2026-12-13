@@ -14,6 +14,8 @@ export PHISHGUARD_REDIS_URL="${E2E_REDIS_URL:-redis://localhost:6379/14}"
 export PHISHGUARD_DATA_DIR="$DATA_DIR"
 export PHISHGUARD_COOKIE_SECURE=false
 export PHISHGUARD_FEED_SCHEDULER_ENABLED=false
+# The shipped models are installed and registered at start-up (never activated).
+export PHISHGUARD_BUNDLED_MODELS_DIR="$repo/models"
 : "${E2E_ADMIN_EMAIL:=e2e-admin@phishguard.test}"
 : "${E2E_ADMIN_PASSWORD:?set E2E_ADMIN_PASSWORD to a throwaway password of 12+ characters}"
 redis-cli -n 14 flushdb >/dev/null

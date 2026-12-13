@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     data_dir: Path = Path("/data")
     models_dir: Path | None = None
+    bundled_models_dir: Path | None = None
     exports_dir: Path | None = None
     cookie_secure: bool = True
     session_idle_minutes: int = 30
@@ -28,7 +29,6 @@ class Settings(BaseSettings):
     phishtank_app_key: str = ""
     feed_scheduler_enabled: bool = True
     feed_max_bytes: int = 50 * 1024 * 1024
-    training_command: str = ""
     public_url: str = ""
 
     @field_validator("env")

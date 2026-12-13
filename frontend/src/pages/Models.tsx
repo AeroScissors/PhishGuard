@@ -132,6 +132,16 @@ export function Models() {
   );
 }
 
+const JOB_STATUS: Record<string, string> = {
+  dataset_ready: "Dataset ready",
+  no_data: "No labelled data yet",
+  training: "Training",
+  trained_registered: "Model trained and registered, not active",
+  insufficient_data: "Not enough labelled data to train",
+  failed: "Training failed",
+  training_not_configured: "Dataset ready",
+};
+
 export function Retraining() {
   const { can } = useAuth();
   const { data, error, loading, reload } = useApi<any>("/api/v1/retraining");
@@ -145,7 +155,7 @@ export function Retraining() {
   };
   const e = data?.eligible;
   return (
-    <Page title="Retraining" intro="Prepare a labelled dataset for an external training pipeline. PhishGuard itself never trains a model.">
+    <Page title="Retraining" intro="Prepare labelled datasets from reviewed reports and threat feeds. Training itself runs on the server with the retrain command, never from the console.">
       <ErrorNote error={error} onRetry={reload} />
       {loading && !data ? <Loading /> : null}
       {data ? (
@@ -153,7 +163,12 @@ export function Retraining() {
           <Panel>
             <p className="text-sm text-muted">Training pipeline</p>
             <p className="text-xl font-semibold">{data.training_status_text}</p>
-            {!data.training_configured ? <p className="mt-1 max-w-[72ch] text-sm text-muted">No training command is set on the server. You can still export datasets here and train elsewhere; docs/ML_TRAINING_HANDOVER.md describes the hand-over.</p> : null}
+            {data.retrain_command ? (
+              <div className="mt-2 max-w-[72ch] text-sm text-muted">
+                <p>Run this in the folder where PhishGuard is installed. It trains on confirmed reports (and threat feeds or a base dataset if you add them), measures the result on held-out sites and registers the new model below. It never activates the model.</p>
+                <pre className="mt-2 overflow-x-auto rounded border border-rule-soft bg-ground px-3 py-2 font-mono text-[13px] text-ink">{data.retrain_command}</pre>
+              </div>
+            ) : null}
           </Panel>
           <Panel title="Labels available">
             <dl className="grid gap-4 sm:grid-cols-4">
@@ -171,14 +186,14 @@ export function Retraining() {
               </div>
             ) : null}
           </Panel>
-          <Panel title="Dataset exports" pad={false}>
+          <Panel title="Datasets and training runs" pad={false}>
             {data.items.length ? (
               <Table head={["Prepared", "Rows", "Labels", "Status", ""]}>
                 {data.items.map((j: any) => (
                   <tr key={j.id}>
                     <td className="whitespace-nowrap">{when(j.created_at)}</td><td className="num">{count(j.dataset_rows)}</td>
                     <td className="text-[13px]">{j.label_counts ? Object.entries(j.label_counts).map(([k, v]) => `${k}: ${v}`).join(", ") : "None"}</td>
-                    <td>{j.status === "training_not_configured" ? "Dataset ready, training not configured" : j.status === "dataset_ready" ? "Dataset ready" : j.status}
+                    <td>{JOB_STATUS[j.status] ?? j.status}
                       {j.message ? <span className="block text-[13px] text-muted">{j.message}</span> : null}</td>
                     <td className="text-right">{j.dataset_available && can("analyst") ? <Button onClick={() => download(`/api/v1/retraining/${j.id}/dataset`, undefined, `phishguard-dataset-${j.id.slice(0, 8)}.csv`).catch((er) => setMsg({ tone: "error", text: er.message }))}>Download CSV</Button> : null}</td>
                   </tr>

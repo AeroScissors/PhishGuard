@@ -68,6 +68,36 @@ def cmd_export_dataset(args) -> int:
     return 0
 
 
+def cmd_retrain(args) -> int:
+    from pathlib import Path
+
+    from .audit import audit
+    from .services.retraining import run_retraining
+
+    base = Path(args.base_dataset) if args.base_dataset else None
+    with _db() as db:
+        job = run_retraining(db, base_dataset=base, include_feedback=not args.no_feedback,
+                             include_feeds=args.include_feeds, model_id=args.model_id, test_size=args.test_size,
+                             seed=args.seed, threshold=args.threshold, min_per_class=args.min_per_class)
+        audit(db, actor_type="system", actor_id=None, actor_label="cli", action="retraining.run",
+              target_type="retraining_job", target_id=job.id,
+              details={"status": job.status, "model_id": job.params.get("model_id"), "rows": job.dataset_rows})
+        db.commit()
+        print(json.dumps({"job": job.id, "status": job.status, "rows": job.dataset_rows, "label_counts": job.label_counts,
+                          "message": job.message, "result": job.params.get("result")}, indent=2, default=str))
+    return 0 if job.status == "trained_registered" else 1
+
+
+def cmd_install_bundled_models(args) -> int:
+    from .services.bundled_models import install_bundled_models
+
+    with _db() as db:
+        results = install_bundled_models(db)
+        db.commit()
+    print(json.dumps(results, indent=2, default=str))
+    return 0 if all(r.get("ok") for r in results) else 1
+
+
 def cmd_purge(args) -> int:
     from .services.maintenance import purge_expired
 
@@ -116,6 +146,17 @@ def main(argv: list[str] | None = None) -> int:
     e = sub.add_parser("export-dataset", help="export reviewed labels as a feature dataset")
     e.add_argument("--include-feeds", action="store_true")
     e.set_defaults(func=cmd_export_dataset)
+    r = sub.add_parser("retrain", help="train, evaluate and register a new model from reviewed feedback, feeds and a base dataset")
+    r.add_argument("--base-dataset", help="CSV in the training kit's featurize.py format (or a console export)")
+    r.add_argument("--include-feeds", action="store_true", help="add active indicators of enabled threat feeds as phishing rows")
+    r.add_argument("--no-feedback", action="store_true", help="leave out approved console feedback")
+    r.add_argument("--model-id", help="directory name and id of the new model (default: lr-retrained-<timestamp>)")
+    r.add_argument("--test-size", type=float, default=0.2)
+    r.add_argument("--seed", type=int, default=0)
+    r.add_argument("--threshold", type=float, default=0.5)
+    r.add_argument("--min-per-class", type=int, default=50)
+    r.set_defaults(func=cmd_retrain)
+    sub.add_parser("install-bundled-models", help="copy the models shipped in the image into the models directory and register them").set_defaults(func=cmd_install_bundled_models)
     sub.add_parser("purge", help="apply retention settings now").set_defaults(func=cmd_purge)
     s = sub.add_parser("sync-feeds", help="synchronise enabled threat feeds now")
     s.add_argument("--feed")

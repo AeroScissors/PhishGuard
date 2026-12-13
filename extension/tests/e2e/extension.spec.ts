@@ -437,3 +437,40 @@ for (const failure of ["throws", "rejects", "refuses"] as const) {
     }
   });
 }
+
+// ------------------------------------------------------------------------
+// Shipped model: lr-baseline-v1 is installed and registered at start-up, never
+// activated. These tests activate it, check what the browser shows, and roll
+// it back so the rest of the run stays on the rule-based engine.
+
+test("the shipped model is registered at start-up but not active", async () => {
+  const models = await (await admin.get("/api/v1/models")).json();
+  const baseline = models.items.find((m: any) => m.id === "lr-baseline-v1");
+  expect(baseline?.status).toBe("registered");
+  expect(models.status.detection_mode).toBe("heuristic");
+});
+
+test("with the shipped model active, the warning names the trained model, and rollback returns to rules", async () => {
+  await adminPost("/api/v1/models/lr-baseline-v1/activate", { confirm: true, reason: "E2E: shipped model" });
+  const host = "account-review.wallet-verify.test";
+  try {
+    const page = await context.newPage();
+    await page.goto(`http://${host}/kyc/confirm.php?id=3`).catch(() => {});
+    await page.waitForURL((u) => isWarning(u.toString()));
+    await expect(page.locator("#host")).toHaveText(host);
+    await expect(page.locator("#source")).toHaveText("PhishGuard link analysis (trained model)");
+    await expect(page.locator("#mode")).toHaveText("Risk comes from a trained model activated by your administrator.");
+    await expect(page.locator("#reasons li").first()).not.toBeEmpty();
+    await page.close();
+    const res = await (await admin.get(`/api/v1/verdicts?page_size=50&q=${encodeURIComponent(host)}`)).json();
+    expect(res.items.some((v: any) => v.hostname === host && v.detection_mode === "trained_model")).toBe(true);
+  } finally {
+    const rb = await adminPost("/api/v1/models/lr-baseline-v1/rollback", {});
+    expect(rb.status.detection_mode).toBe("heuristic");
+  }
+  // The rule-based engine rates this link low, so after the rollback it opens normally.
+  const page = await context.newPage();
+  await page.goto(`http://${host}/kyc/confirm.php?id=4`);
+  await expect(page.locator("#landing")).toHaveText(`Landing page on ${host}`);
+  await page.close();
+});

@@ -448,7 +448,7 @@ def system_info(ctx: AdminContext = Depends(require_viewer), db: Session = Depen
         "redis": get_redis().ping(),
         "cookie_secure": s.cookie_secure,
         "feed_scheduler_enabled": s.feed_scheduler_enabled,
-        "training_configured": bool(s.training_command),
+        "training_configured": True,
         "sandbox": {"available": False, "reason": "Sandboxed analysis is disabled by default; see docs/KNOWN_LIMITATIONS.md."},
         "server_time": utcnow(),
     }
