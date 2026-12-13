@@ -77,8 +77,11 @@ def cmd_retrain(args) -> int:
     base = Path(args.base_dataset) if args.base_dataset else None
     with _db() as db:
         job = run_retraining(db, base_dataset=base, include_feedback=not args.no_feedback,
-                             include_feeds=args.include_feeds, model_id=args.model_id, test_size=args.test_size,
-                             seed=args.seed, threshold=args.threshold, min_per_class=args.min_per_class)
+                             include_feeds=args.include_feeds, model_id=args.model_id, algorithm=args.algorithm,
+                             test_size=args.test_size, val_size=args.val_size, seed=args.seed,
+                             threshold=args.threshold, suspicious_fpr=args.suspicious_fpr, high_fpr=args.high_fpr,
+                             n_estimators=args.n_estimators, max_depth=args.max_depth,
+                             min_per_class=args.min_per_class)
         audit(db, actor_type="system", actor_id=None, actor_label="cli", action="retraining.run",
               target_type="retraining_job", target_id=job.id,
               details={"status": job.status, "model_id": job.params.get("model_id"), "rows": job.dataset_rows})
@@ -150,10 +153,21 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--base-dataset", help="CSV in the training kit's featurize.py format (or a console export)")
     r.add_argument("--include-feeds", action="store_true", help="add active indicators of enabled threat feeds as phishing rows")
     r.add_argument("--no-feedback", action="store_true", help="leave out approved console feedback")
-    r.add_argument("--model-id", help="directory name and id of the new model (default: lr-retrained-<timestamp>)")
-    r.add_argument("--test-size", type=float, default=0.2)
+    r.add_argument("--model-id", help="directory name and id of the new model (default: <lr|rf|et|gb|xgb>-retrained-<timestamp>)")
+    r.add_argument("--algorithm", default="logistic_regression",
+                   choices=["logistic_regression", "random_forest", "extra_trees", "gradient_boosting", "xgboost"],
+                   help="logistic_regression is saved with skops; the tree models in data-only JSON formats")
+    r.add_argument("--test-size", type=float, default=0.2, help="share of sites held out for the final test")
+    r.add_argument("--val-size", type=float, default=0.2, help="share of sites used to pick thresholds")
     r.add_argument("--seed", type=int, default=0)
-    r.add_argument("--threshold", type=float, default=0.5)
+    r.add_argument("--threshold", type=float, default=None,
+                   help="decision threshold (default: best F1 on the validation sites)")
+    r.add_argument("--suspicious-fpr", type=float, default=0.05,
+                   help="target validation false positive rate for the recommended suspicious threshold")
+    r.add_argument("--high-fpr", type=float, default=0.01,
+                   help="target validation false positive rate for the recommended high threshold")
+    r.add_argument("--n-estimators", type=int, default=None, help="number of trees (tree models only)")
+    r.add_argument("--max-depth", type=int, default=None, help="maximum tree depth (tree models only)")
     r.add_argument("--min-per-class", type=int, default=50)
     r.set_defaults(func=cmd_retrain)
     sub.add_parser("install-bundled-models", help="copy the models shipped in the image into the models directory and register them").set_defaults(func=cmd_install_bundled_models)

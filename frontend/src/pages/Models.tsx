@@ -5,6 +5,26 @@ import { useAuth } from "../lib/auth";
 import { MODE_LABEL, count, when } from "../lib/format";
 import { Button, Check, Confirm, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Panel, Table, TextArea, cx } from "../components/ui";
 
+const FORMAT: Record<string, string> = { skops: "skops (linear model)", phishguard_tree_json: "PhishGuard tree JSON", xgboost_json: "XGBoost JSON" };
+const EXPLAIN: Record<string, string> = {
+  linear_contribution: "Per-link reasons: weight × value",
+  tree_path_contribution: "Per-link reasons: tree path contributions",
+  tree_shap: "Per-link reasons: SHAP values",
+  shap_tree: "Per-link reasons: SHAP values",
+  global_importance: "Reasons not specific to the link",
+  none: "No model reasons",
+};
+
+function Suggested({ t }: { t: any }) {
+  if (!t || typeof t.suspicious !== "number" || typeof t.high !== "number") return null;
+  const pct = (v: number) => (v * 100).toFixed(1);
+  return (
+    <p className="mt-2 text-[12px] text-muted">
+      Suggested thresholds: suspicious {pct(t.suspicious)}, high {pct(t.high)}{t.selected_on ? `, chosen on ${t.selected_on}` : ""}. Not applied; change them in Settings if you want them.
+    </p>
+  );
+}
+
 const STATUS: Record<string, string> = { active: "Active", inactive: "Inactive", registered: "Registered", rejected: "Rejected", retired: "Retired" };
 
 function Metrics({ m }: { m: any }) {
@@ -85,10 +105,11 @@ export function Models() {
               <tr key={m.id}>
                 <td className="min-w-[220px]"><span className="font-medium">{m.model_version}</span>
                   <span className="block text-[13px] text-muted">{m.algorithm}, trained {when(m.training_date)}</span>
+                  {m.artifact_format ? <span className="block text-[13px] text-muted">{FORMAT[m.artifact_format] ?? m.artifact_format}{m.explanation_method ? `. ${EXPLAIN[m.explanation_method] ?? m.explanation_method}` : ""}</span> : null}
                   <span className="block text-[13px] text-muted break-all">SHA-256 {m.artifact_sha256?.slice(0, 16)}…</span></td>
                 <td><span className={cx(m.status === "active" ? "font-semibold text-low" : m.status === "rejected" ? "text-high" : "")}>{STATUS[m.status] ?? m.status}</span>
                   {m.validation_messages?.length ? <ul className="mt-1 text-[13px] text-muted">{m.validation_messages.slice(0, 3).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul> : null}</td>
-                <td><Metrics m={m.metrics} /><span className="mt-1 block text-[12px] text-muted">{m.metrics_source}</span></td>
+                <td><Metrics m={m.metrics} /><span className="mt-1 block text-[12px] text-muted">{m.metrics_source}</span><Suggested t={m.recommended_thresholds} /></td>
                 <td className="text-sm">
                   <span className={m.compatible ? "text-low" : "text-high"}>{m.compatible ? "Schema matches" : `Schema ${m.feature_schema_version} does not match ${m.server_feature_schema_version}`}</span>
                   <span className={cx("block", m.metrics_valid ? "text-low" : "text-high")}>{m.metrics_valid ? "Metrics present" : "Metrics missing or invalid"}</span>

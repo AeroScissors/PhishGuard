@@ -37,7 +37,7 @@
 | Stolen enrolment code | One use by default, 72-hour expiry, revocable, audit entry on every enrolment. | Multi-use codes for mass deployment widen this window; revoke them after rollout. |
 | Feedback poisoning | Reports are never used as labels until an analyst approves them; dataset export uses approved reports only. | An analyst can approve wrongly. |
 | Insider misuse | Roles; audit log of rule, settings, device, model and user changes; soft-deleted rules keep history. | Administrators can read browsing records and change everything; the audit log is in the same database. |
-| Malicious model file | skops only, trusted types only, SHA-256 check, path checks, explicit activation with confirmation. | A model trained on bad data can still make bad predictions; rollback is available. |
+| Malicious model file | skops with default trusted types, data-only tree JSON or checked XGBoost JSON; no pickle; SHA-256 check on the parsed bytes; verification samples recomputed on load; path checks, explicit activation with confirmation. | A model trained on bad data can still make bad predictions; rollback is available. |
 | SSRF through feeds | HTTPS only, public addresses only, size limit, admin-only feed configuration. | The address is checked at download time; the HTTP client then resolves again, so a DNS rebinding race is possible for feed URLs an administrator added. |
 | Account takeover of console | Argon2id, lockout, short sessions, SameSite=Strict, CSRF tokens, strict CSP. | No multi-factor authentication or single sign-on yet. |
 | Browsing privacy | URL sanitisation before storage, retention limits, optional removal of stored features. | Hostnames and paths of every checked link are stored for the retention period. |

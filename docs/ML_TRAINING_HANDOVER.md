@@ -33,11 +33,14 @@ does this by default. `phishguard-pipeline featurise` below uses URLs as given.
 
 ## The contract in one paragraph
 
-A binary scikit-learn classifier with `predict_proba`, trained on vectors of
-**35 floats in the order below** (feature schema **1.0.0**), with
-`classes_ == [0, 1]` where **1 = phishing** and **0 = legitimate**, saved with
-**skops** as `model.skops`, next to a `manifest.json` that records the schema,
-the exact feature names, the file's SHA-256, provenance and held-out metrics.
+A binary classifier trained on vectors of **35 floats in the order below**
+(feature schema **1.0.0**), where **1 = phishing** and **0 = legitimate**, saved
+in one of three formats: a scikit-learn linear model saved with **skops**
+(`model.skops`), a scikit-learn tree model exported to **PhishGuard tree JSON**
+(`model.json`), or an **XGBoost** model in XGBoost's own JSON (`model.json`).
+Next to it, a `manifest.json` records the format, the schema, the exact feature
+names, the file's SHA-256, verification samples, provenance and held-out
+metrics. The kit's `MODEL_INTEGRATION_SPEC.md` has every rule.
 
 ## Feature schema 1.0.0
 
@@ -104,7 +107,7 @@ Use the production feature extractor, never a reimplementation, so training and
 serving see identical values.
 
 ```bash
-pip install ./detection ./model_pipeline     # add ./detection[ml] for scikit-learn and skops
+pip install ./detection ./model_pipeline     # add ./detection[ml,xgboost] for scikit-learn, skops and XGBoost
 phishguard-pipeline featurise labelled_urls.csv features.csv
 ```
 
@@ -152,84 +155,93 @@ PhishGuard)". Please make them honest:
   `scripts/evaluate_model.py`. `lr-baseline-v1` had a 0.003 false-positive rate
   on held-out PhiUSIIL sites and warned on every legitimate deep link in an
   independent set, because PhiUSIIL's legitimate URLs are home pages.
+  `lr-multisource-v2` (round 4, not shipped) dropped the path and length
+  features and lost most of its recall instead.
+- Choose thresholds on a validation split, report test results by source and by
+  URL shape, and run the kit's `audit_dataset.py` before training.
 
 ## Manifest
 
 ```json
 {
   "format_version": 1,
-  "model_id": "rf-2027-01",
+  "model_id": "xgb-2027-01",
   "model_version": "1.0.0",
-  "algorithm": "sklearn.ensemble.RandomForestClassifier",
-  "artifact_file": "model.skops",
-  "artifact_sha256": "<sha256 of model.skops>",
+  "algorithm": "xgboost.XGBClassifier",
+  "artifact_format": "xgboost_json",
+  "artifact_file": "model.json",
+  "artifact_sha256": "<sha256 of model.json>",
   "feature_schema_version": "1.0.0",
   "feature_names": ["url_length", "hostname_length", "...all 35 in order..."],
   "training_date": "2027-01-15",
   "dataset_provenance": "Where every training and test sample came from, licences, dates",
   "metrics": {"precision": 0.0, "recall": 0.0, "f1": 0.0, "false_positive_rate": 0.0},
-  "evaluation_methodology": "Split strategy, test size, class balance, leakage controls",
-  "decision_threshold": 0.5
+  "evaluation_methodology": "Split strategy, validation and test sizes, class balance, leakage controls, how thresholds were chosen",
+  "decision_threshold": 0.5,
+  "recommended_thresholds": {"suspicious": 0.0, "high": 0.0, "selected_on": "validation", "method": "..."},
+  "verification_samples": [{"features": ["...35 numbers..."], "probability": 0.0}]
 }
 ```
 
-The values above are placeholders. `phishguard-pipeline manifest` fills
-`artifact_sha256` and `feature_names` for you:
-
-```bash
-phishguard-pipeline manifest ./rf-2027-01 \
-  --model-id rf-2027-01 --model-version 1.0.0 \
-  --algorithm sklearn.ensemble.RandomForestClassifier --training-date 2027-01-15 \
-  --provenance "..." --methodology "..." \
-  --metrics '{"precision": ..., "recall": ..., "f1": ..., "false_positive_rate": ...}'
-phishguard-pipeline check ./rf-2027-01      # same checks the server runs
-```
+The values above are placeholders. The kit's `make_manifest.py` writes the whole
+manifest from a training run, and `verify_artifact.py` runs the server's checks.
+`phishguard-pipeline manifest` and `phishguard-pipeline check` still work for
+skops models only.
 
 Rules the server enforces:
 
 - `model_id`: lower-case letters, digits, `.`, `_`, `-`, up to 64 characters;
   it is also the directory name.
-- Only `.skops` artifacts. Pickle and joblib are refused, whatever the extension.
-- The artifact must load with skops' **default trusted types** only (scikit-learn
-  estimators, numpy and scipy containers). Custom classes, lambdas or
-  third-party estimators (XGBoost, LightGBM) will not load. Use scikit-learn
-  estimators, or add a provider for another library (see
-  [MODEL_INTEGRATION.md](MODEL_INTEGRATION.md)).
+- `artifact_format` is `skops` (file ends in `.skops`), `phishguard_tree_json`
+  or `xgboost_json` (file ends in `.json`). Pickle and joblib are refused,
+  whatever the extension, and so are XGBoost binary files.
+- skops artifacts must load with skops' **default trusted types** only. That
+  list was not widened: skops refuses scikit-learn's internal tree object, which
+  is why tree models use the tree JSON format instead.
+- Tree JSON is read as plain numbers by PhishGuard's own code: child indexes
+  must point forward, split features must be 0-34, values finite, at most 5,000
+  trees and 5,000,000 nodes.
+- XGBoost JSON is checked before XGBoost reads it: `binary:logistic`, `gbtree`,
+  35 features named as the schema, one output, at most 20,000 trees.
+- The two JSON formats need `verification_samples` (up to 500). The server
+  recomputes them at registration, at activation and on every load, and refuses
+  the model if any differs by more than 0.000001.
 - Maximum artifact size 256 MB.
-- The model must expose `predict_proba` and `classes_` containing `1`.
 - Major schema version and the exact feature list must match the server.
 
 ## Example: train and save
 
+The kit's `train_example.py` does this, with a train/validation/test split by
+site. In short:
+
 ```python
-import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
-from skops.io import dump
+import numpy as np, pandas as pd, xgboost as xgb
+from pathlib import Path
 from phishguard_detection.schema import FEATURE_NAMES
+from phishguard_detection.providers.tree_export import export_xgboost_model
 
 df = pd.read_csv("features.csv")
-X, y = df[list(FEATURE_NAMES)].to_numpy(dtype=float), df["label"].to_numpy()
-clf = RandomForestClassifier(n_estimators=300, min_samples_leaf=2, n_jobs=-1, random_state=0).fit(X, y)
-assert list(clf.classes_) == [0, 1]
-dump(clf, "rf-2027-01/model.skops")
+X, y = df[list(FEATURE_NAMES)].to_numpy(dtype=np.float64), df["label"].to_numpy()
+clf = xgb.XGBClassifier(n_estimators=400, max_depth=6, objective="binary:logistic").fit(X, y)
+samples = export_xgboost_model(clf, X[:1000], Path("xgb-2027-01/model.json"))
 ```
 
-This is an illustration of the format, not a recommended model or a measured
-result.
+`export_sklearn_tree_model` does the same for scikit-learn forests and gradient
+boosting. This is an illustration of the format, not a recommended model or a
+measured result.
 
 ## How the server uses the model
 
-- Score: `predict_proba(vector)[1] × 100`, reported as `model_probability`.
+- Score: the model's probability for class 1 × 100, reported as
+  `model_probability`.
 - Risk: suspicious at ≥ 50, high at ≥ 80 by default (Settings → model thresholds).
-  The manifest's `decision_threshold` is recorded but the console thresholds are
-  what decide.
-- Explanations: SHAP values when `shap` is installed and the model has
-  `estimators_` or `tree_` (forests, extra trees, gradient boosting, a single
-  tree); coefficient × value for models with `coef_`; otherwise global feature
-  importances, labelled as not specific to the URL. Pipelines,
-  `HistGradientBoostingClassifier` and calibrated wrappers get no model
-  explanations. SHAP is not installed in the
-  default image; install `detection[explain]` (which adds `shap`) in the backend image to enable it.
+  The manifest's `decision_threshold` sets only the verdict's prediction label.
+  `recommended_thresholds` are shown on the Models page and never applied.
+- Explanations, specific to each link: coefficient × value for linear models
+  (`linear_contribution`); path contributions for tree JSON models
+  (`tree_path_contribution`); XGBoost's TreeSHAP values for XGBoost
+  (`tree_shap`). In each case the contributions plus a bias add up to the
+  model's output.
 - Policy still applies on top: admin block rules and threat-feed matches win
   over the model.
 
@@ -239,12 +251,13 @@ result.
    (`/data/models/<model_id>/` in the backend container):
 
    ```bash
-   docker compose cp ./rf-2027-01 backend:/data/models/rf-2027-01
+   docker compose cp ./xgb-2027-01 backend:/data/models/xgb-2027-01
    ```
 
 2. Console → **Models and metrics → Scan for models** (or
    `docker compose exec backend phishguard register-models`). The scan validates
-   the manifest, the hash, the schema and loads the model once. Problems are
+   the manifest, the hash and the schema, loads the model once and recomputes the
+   verification samples. Problems are
    listed per model.
 3. Review the metrics and methodology, tick the confirmation and choose
    **Activate**. The previous active model is remembered. All cached decisions

@@ -1,0 +1,116 @@
+"""XGBoost models in XGBoost's own JSON format.
+
+The file is XGBoost's documented JSON model format (``Booster.save_model`` to a
+``.json`` path): trees and parameters as data, with no Python objects. Before
+XGBoost reads it, PhishGuard parses it with the standard JSON parser and
+checks that it is a binary logistic tree model (``binary:logistic``,
+``gbtree``) on exactly the 35 schema features, in schema order, within size
+limits. Pickled boosters and XGBoost's binary formats are refused.
+
+Explanations are XGBoost's exact TreeSHAP contributions
+(``pred_contribs=True``), in log-odds: the bias plus the contributions equals
+the model's log-odds for this link.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import threading
+from pathlib import Path
+
+from ..schema import FEATURE_NAMES
+
+MAX_FILE_BYTES = 256 * 1024 * 1024
+MAX_TREES = 20_000
+
+
+class XGBoostFormatError(ValueError):
+    pass
+
+
+def check_xgboost_json(data: bytes) -> dict:
+    """Checks the model's structure without XGBoost; returns a short summary."""
+    if len(data) > MAX_FILE_BYTES:
+        raise XGBoostFormatError("XGBoost model file is larger than the allowed maximum")
+    if not data.lstrip()[:1] == b"{":
+        raise XGBoostFormatError("XGBoost models must be saved as JSON (binary and pickle formats are refused)")
+    try:
+        raw = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise XGBoostFormatError(f"XGBoost model file is not valid JSON: {exc}") from exc
+    learner = raw.get("learner") if isinstance(raw, dict) else None
+    if not isinstance(learner, dict):
+        raise XGBoostFormatError("not an XGBoost JSON model (no learner)")
+    objective = (learner.get("objective") or {}).get("name")
+    if objective != "binary:logistic":
+        raise XGBoostFormatError(f"objective must be binary:logistic, got {objective!r}")
+    booster = learner.get("gradient_booster") or {}
+    if booster.get("name") != "gbtree":
+        raise XGBoostFormatError(f"booster must be gbtree, got {booster.get('name')!r}")
+    params = learner.get("learner_model_param") or {}
+    if str(params.get("num_feature")) != str(len(FEATURE_NAMES)):
+        raise XGBoostFormatError(f"model expects {params.get('num_feature')} features, schema has {len(FEATURE_NAMES)}")
+    if str(params.get("num_class", "0")) not in ("0", "1") or str(params.get("num_target", "1")) != "1":
+        raise XGBoostFormatError("only binary single-output models are supported")
+    if learner.get("feature_names") != list(FEATURE_NAMES):
+        raise XGBoostFormatError("model feature_names must be the server's 35 feature names in schema order")
+    trees = ((booster.get("model") or {}).get("trees"))
+    if not isinstance(trees, list) or not 1 <= len(trees) <= MAX_TREES:
+        raise XGBoostFormatError(f"model must have 1 to {MAX_TREES} trees")
+    return {"trees": len(trees), "xgboost_version": raw.get("version")}
+
+
+class XGBoostModel:
+    def __init__(self, booster) -> None:
+        self._booster = booster
+        self._lock = threading.Lock()
+        self.output_space = "log_odds"
+        self.kind = "xgboost"
+
+    @classmethod
+    def from_file(cls, path: Path) -> "XGBoostModel":
+        if path.suffix != ".json":
+            raise XGBoostFormatError("XGBoost models must be saved as .json (binary and pickle formats are refused)")
+        if path.stat().st_size > MAX_FILE_BYTES:
+            raise XGBoostFormatError("XGBoost model file is larger than the allowed maximum")
+        return cls.from_bytes(path.read_bytes())
+
+    @classmethod
+    def from_bytes(cls, data: bytes) -> "XGBoostModel":
+        check_xgboost_json(data)
+        try:
+            import xgboost as xgb
+        except ImportError as exc:  # pragma: no cover - depends on optional extras
+            raise XGBoostFormatError("xgboost is not installed; install phishguard-detection[xgboost]") from exc
+        booster = xgb.Booster()
+        try:
+            # The bytes already passed the JSON checks above; XGBoost reads them from memory.
+            booster.load_model(bytearray(data))
+        except Exception as exc:  # noqa: BLE001 - XGBoost raises its own error type
+            raise XGBoostFormatError(f"XGBoost could not load the model: {exc}") from exc
+        booster.set_param({"nthread": 1})
+        if booster.feature_names != list(FEATURE_NAMES):
+            raise XGBoostFormatError("loaded model's feature names do not match the schema")
+        return cls(booster)
+
+    def _dmatrix(self, x: list[float]):
+        import numpy as np
+        import xgboost as xgb
+
+        if len(x) != len(FEATURE_NAMES):
+            raise XGBoostFormatError("wrong number of features")
+        return xgb.DMatrix(np.asarray([x], dtype=np.float64), feature_names=list(FEATURE_NAMES))
+
+    def predict_proba(self, x: list[float]) -> float:
+        with self._lock:
+            p = float(self._booster.predict(self._dmatrix(x), validate_features=True)[0])
+        if not math.isfinite(p):
+            raise XGBoostFormatError("model returned a non-finite probability")
+        return p
+
+    def contributions(self, x: list[float]) -> tuple[float, list[float]]:
+        with self._lock:
+            row = self._booster.predict(self._dmatrix(x), pred_contribs=True, validate_features=True)[0]
+        values = [float(v) for v in row]
+        return values[-1], values[:-1]

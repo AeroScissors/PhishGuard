@@ -1,0 +1,96 @@
+"""The loaded form of each supported model format.
+
+Every engine answers two questions for one feature vector: the phishing
+probability, and how each feature moved this link's score. Engines are built
+only by ``artifacts.load_model`` after the integrity and format checks.
+
+| Format | Models | Explanation method |
+|---|---|---|
+| ``skops`` | scikit-learn estimators that skops trusts by default (in practice linear models such as LogisticRegression) | ``linear_contribution``: coefficient x feature value, in log-odds |
+| ``phishguard_tree_json`` | DecisionTree, RandomForest, ExtraTrees, GradientBoosting (scikit-learn) | ``tree_path_contribution``: per-link Saabas path contributions, in probability (forests) or log-odds (boosting) |
+| ``xgboost_json`` | XGBoost gbtree, binary:logistic | ``tree_shap``: XGBoost's exact TreeSHAP values, in log-odds |
+"""
+
+from __future__ import annotations
+
+from ..schema import FEATURE_NAMES
+
+
+class SkopsEngine:
+    """A scikit-learn estimator loaded through skops with trusted types only."""
+
+    format = "skops"
+
+    def __init__(self, model) -> None:
+        self.model = model
+        self._phish_index = list(model.classes_).index(1)
+        self._explainer = None
+        self.explanation_method = self._init_explainer()
+        self.explanation_units = "log_odds" if self.explanation_method == "linear_contribution" else ""
+
+    def _init_explainer(self) -> str:
+        try:
+            import shap  # noqa: F401
+        except ImportError:
+            shap = None
+        if shap is not None and (hasattr(self.model, "estimators_") or hasattr(self.model, "tree_")):
+            try:
+                self._explainer = shap.TreeExplainer(self.model)
+                return "shap_tree"
+            except Exception:  # noqa: BLE001 - fall back to cheaper explanations
+                self._explainer = None
+        if hasattr(self.model, "coef_"):
+            return "linear_contribution"
+        if hasattr(self.model, "feature_importances_"):
+            return "global_importance"
+        return "none"
+
+    def predict_proba(self, vector: list[float]) -> float:
+        return float(self.model.predict_proba([vector])[0][self._phish_index])
+
+    def contributions(self, vector: list[float]) -> list[tuple[str, float, float]]:
+        kind = self.explanation_method
+        if kind == "shap_tree" and self._explainer is not None:
+            values = self._explainer.shap_values([vector])
+            row = values[self._phish_index][0] if isinstance(values, list) else values[0]
+            if getattr(row, "ndim", 1) > 1:
+                row = row[:, self._phish_index]
+            return [(n, float(c), v) for n, c, v in zip(FEATURE_NAMES, row, vector, strict=True)]
+        if kind == "linear_contribution":
+            coef = self.model.coef_[0]
+            return [(n, float(c) * v, v) for n, c, v in zip(FEATURE_NAMES, coef, vector, strict=True)]
+        if kind == "global_importance":
+            return [(n, float(c), v) for n, c, v in zip(FEATURE_NAMES, self.model.feature_importances_, vector, strict=True)]
+        return []
+
+
+class TreeJsonEngine:
+    format = "phishguard_tree_json"
+    explanation_method = "tree_path_contribution"
+
+    def __init__(self, model) -> None:
+        self.model = model
+        self.explanation_units = model.output_space
+
+    def predict_proba(self, vector: list[float]) -> float:
+        return self.model.predict_proba(vector)
+
+    def contributions(self, vector: list[float]) -> list[tuple[str, float, float]]:
+        _, contrib = self.model.contributions(vector)
+        return [(n, c, v) for n, c, v in zip(FEATURE_NAMES, contrib, vector, strict=True)]
+
+
+class XGBoostEngine:
+    format = "xgboost_json"
+    explanation_method = "tree_shap"
+    explanation_units = "log_odds"
+
+    def __init__(self, model) -> None:
+        self.model = model
+
+    def predict_proba(self, vector: list[float]) -> float:
+        return self.model.predict_proba(vector)
+
+    def contributions(self, vector: list[float]) -> list[tuple[str, float, float]]:
+        _, contrib = self.model.contributions(vector)
+        return [(n, c, v) for n, c, v in zip(FEATURE_NAMES, contrib, vector, strict=True)]

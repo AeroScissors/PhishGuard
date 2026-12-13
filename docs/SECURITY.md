@@ -105,14 +105,31 @@ searching container logs and `docker inspect` output for each generated value
   files. On 13 December 2026 `pip-audit` on the constraints and `npm audit` on
   both lock files reported no known vulnerabilities. Rerun them before each
   release.
-- The ML training kit pins the same scikit-learn, skops, numpy and scipy
-  versions as the server.
+- The ML training kit pins the same scikit-learn, skops, numpy, scipy and
+  xgboost-cpu versions as the server.
 
 ## Model artifacts
 
-Trained models are loaded only from the server's own models directory, only in
-the skops format with skops' default trusted types. Pickle and joblib files are
-refused. The SHA-256 in the manifest must match the file. Symbolic links and
+Trained models are loaded only from the server's own models directory, in one
+of three formats, none of which runs code from the file:
+
+- **skops** with skops' default trusted types. The trusted list has not been
+  widened; a test checks that a scikit-learn tree model in skops is still
+  refused.
+- **PhishGuard tree JSON**: numbers only, read by PhishGuard's own code without
+  importing scikit-learn. The reader refuses children that do not point forward
+  (so trees cannot loop), split features out of range, non-finite values and
+  files with more than 5,000 trees or 5,000,000 nodes.
+- **XGBoost JSON**: checked as JSON first (objective, booster, feature count and
+  names, tree count), then read by XGBoost from the same bytes that were hashed.
+  XGBoost binary and UBJSON files are refused.
+
+Pickle and joblib files are refused. The SHA-256 in the manifest must match the
+file, and for the JSON formats it is checked on the same bytes that are parsed.
+The two JSON formats carry verification samples; the server recomputes them at
+registration, at activation and on every load and refuses the model if any
+result differs, so an artifact that was edited and given a new hash is still
+caught. Symbolic links and
 paths that leave the model directory are refused. A model must be registered,
 validated against the feature schema and explicitly activated by an
 administrator with a confirmation. See [MODEL_INTEGRATION.md](MODEL_INTEGRATION.md).

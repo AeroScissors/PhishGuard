@@ -28,8 +28,10 @@ itself contains no trained model and no metrics.
 | Script | Purpose |
 |---|---|
 | `scripts/check_parity.py` | Confirms this environment computes exactly the server's feature values. Run it first, every time. |
-| `scripts/featurize.py` | `url,label` CSV → feature CSV, using the server's code. |
-| `scripts/train_example.py` | An example training run with a domain-grouped split, held-out metrics and a skops artifact. A starting point, not a recommended model. |
+| `scripts/featurize.py` | `url,label[,source]` CSV → feature CSV, using the server's code. Skips rows without a scheme by default and reports them per label. |
+| `scripts/audit_dataset.py` | Looks for shortcuts in a featurised dataset (URL shape, https share or one feature separating the labels within a source) before you train. |
+| `scripts/train_example.py` | An example training run: XGBoost, random forest, extra trees, gradient boosting or logistic regression; train/validation/test split by site; thresholds chosen on validation; test results by source and URL shape; the artifact in the server's format. A starting point, not a recommended model. |
+| `scripts/ablation.py` | Shows on validation data what each group of features adds. |
 | `scripts/make_manifest.py` | Writes `manifest.json` and runs the server's validation. |
 | `scripts/verify_artifact.py` | Runs every check the server runs before registering and activating a model, plus test predictions. |
 | `scripts/predict_example.py` | Example inference: score URLs exactly as the server does. |
@@ -43,17 +45,18 @@ Python 3.12 matches the server; 3.10 or later should work.
 pip install -r requirements.txt
 python scripts/check_parity.py                       # must print PASS
 python scripts/featurize.py your_urls.csv features.csv
-python scripts/train_example.py features.csv out/rf-2027-01
-python scripts/make_manifest.py out/rf-2027-01 \
+python scripts/audit_dataset.py features.csv           # read the warnings
+python scripts/train_example.py features.csv out/xgb-2027-01 --algorithm xgboost
+python scripts/make_manifest.py out/xgb-2027-01 \
     --model-version 1.0.0 --training-date 2027-01-15 \
     --provenance "Which corpus, its licence, collection dates, how labels were made" \
-    --methodology "Split method, test size and balance, leakage controls, threshold" \
-    --metrics out/rf-2027-01/metrics.json
-python scripts/verify_artifact.py out/rf-2027-01     # must print PASS
-python scripts/predict_example.py out/rf-2027-01 "https://login.example.test/verify"
+    --methodology "Split method, test size and balance, leakage controls, how thresholds were chosen" \
+    --metrics out/xgb-2027-01/metrics.json
+python scripts/verify_artifact.py out/xgb-2027-01     # must print PASS
+python scripts/predict_example.py out/xgb-2027-01 "https://login.example.test/verify"
 ```
 
-Then hand the `out/rf-2027-01` directory to a PhishGuard administrator, who
+Then hand the `out/xgb-2027-01` directory to a PhishGuard administrator, who
 registers and activates it as described in `ML_TRAINING_HANDOVER.md`.
 
 To check the toolchain before you have real data:
@@ -72,7 +75,14 @@ python scripts/verify_artifact.py /tmp/toolchain-test-fixture
 - Featurise URLs in the form the browser extension sends (the default in
   `featurize.py`): no `#fragment`, no `user:password@`, lower-case host,
   punycode, no default port.
-- Save with skops, using scikit-learn estimators only. Pickle, joblib, Pipelines
-  with custom steps, XGBoost and LightGBM are refused by the server.
+- Save models with `train_example.py`'s `save_model`, or the exporters in
+  `phishguard_detection/providers/tree_export.py`. Logistic regression goes to
+  skops; scikit-learn tree models go to PhishGuard's data-only tree JSON;
+  XGBoost goes to its own JSON format. Pickle, joblib, XGBoost binary files,
+  `HistGradientBoostingClassifier`, LightGBM and custom classes are refused by
+  the server.
+- Keep the verification samples that `train_example.py` writes. The server
+  recomputes them and refuses a model whose results differ.
+- Choose thresholds on the validation part and measure the test part once.
 - Put real held-out metrics in the manifest. The server refuses to activate a
   model without them, and it cannot check that they are true.

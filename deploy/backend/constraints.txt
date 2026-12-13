@@ -48,6 +48,7 @@ starlette==1.10.0
 threadpoolctl==3.8.0
 tldextract==5.4.0
 typing-inspection==0.4.5
+xgboost-cpu==3.4.1
 typing_extensions==4.16.0
 urllib3==2.8.0
 uvicorn==0.56.0

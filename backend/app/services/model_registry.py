@@ -70,6 +70,9 @@ def register_model(db: Session, model_id: str) -> dict:
     row.metrics = manifest.metrics
     row.evaluation_methodology = manifest.evaluation_methodology
     row.decision_threshold = manifest.decision_threshold
+    row.artifact_format = manifest.artifact_format
+    row.explanation_method = report.explanation_method
+    row.recommended_thresholds = dict(manifest.recommended_thresholds) if manifest.recommended_thresholds else None
     row.compatible = report.compatible
     row.metrics_valid = report.metrics_ok
     row.validation_messages = list(report.messages)
@@ -93,6 +96,10 @@ def model_as_dict(row: ModelVersion) -> dict:
         "metrics_source": "held-out metrics from the training run, as written in the model manifest",
         "evaluation_methodology": row.evaluation_methodology,
         "decision_threshold": row.decision_threshold,
+        "artifact_format": row.artifact_format,
+        "explanation_method": row.explanation_method,
+        # Picked by the trainer on validation data. Not applied: admins set thresholds in Settings.
+        "recommended_thresholds": row.recommended_thresholds,
         "status": row.status,
         "compatible": row.compatible,
         "metrics_valid": row.metrics_valid,

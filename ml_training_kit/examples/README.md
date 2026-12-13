@@ -10,6 +10,9 @@ Everything in this folder is a **format example**, not training data.
 - `example_features.csv`: what `scripts/featurize.py` writes for that file.
 - `parity_vectors.json`: feature vectors computed by the PhishGuard server's own
   code when the kit was built. `scripts/check_parity.py` recomputes them.
-- `manifest.example.json`: the manifest format with placeholder values. The
-  server refuses to activate a model until the placeholders are replaced with
-  real values.
+- `manifest.example.json`: the manifest format with placeholder values, shown
+  for an XGBoost model (`artifact_format: xgboost_json`, `model.json`). For
+  logistic regression the format is `skops` and the file `model.skops`; for
+  scikit-learn tree models it is `phishguard_tree_json` and `model.json`.
+  `scripts/make_manifest.py` writes all of this for you. The server refuses a
+  manifest with placeholders.

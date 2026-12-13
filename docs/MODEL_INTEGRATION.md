@@ -85,9 +85,11 @@ backend's checker, so a provider only answers "how risky do these features look"
 
 1. If no model row is active, use heuristics.
 2. If one is active, load it with `SklearnDetectionProvider.from_directory()`,
-   which re-reads the manifest, re-checks the SHA-256 and loads the skops file
-   with trusted types only.
-3. If loading fails, log the error, use heuristics, and set the status text to
+   which re-reads the manifest, re-checks the SHA-256, loads the artifact by its
+   `artifact_format` (skops with trusted types only, PhishGuard tree JSON read
+   as data, or XGBoost JSON after a structure check) and recomputes the
+   manifest's verification samples.
+3. If any of that fails, log the error, use heuristics, and set the status text to
    "Active model X failed to load (...); heuristic protection active."
 
 The loaded provider is cached in the process. Activation, rollback and
@@ -116,23 +118,33 @@ Rollback is allowed only on the active model. It reactivates the model that was
 active before it if that one still validates; otherwise it returns to
 heuristics.
 
-## Adding a provider for another library
+## Model formats
 
-The server loads only scikit-learn estimators from skops files. Supporting, say,
-ONNX or XGBoost needs code, not configuration:
+`detection/phishguard_detection/providers/model_engines.py` has one engine per
+format; each gives `predict_proba(vector)` and per-feature `contributions`.
 
-1. Write a provider class implementing `DetectionProvider`, with
-   `mode = DetectionMode.TRAINED_MODEL`, that loads its artifact without
-   executing untrusted code (no pickle) and checks the manifest's SHA-256 first.
-   `providers/artifacts.py` has the manifest reader and path checks to reuse.
-2. Choose the provider by the manifest's `algorithm` or artifact extension in
-   `ProviderManager.current()` and in `register_model()`, which today assume
-   skops.
-3. Return probabilities for the phishing class in 0–1, report
-   `score_type = MODEL_PROBABILITY`, and give per-feature explanations or say
-   plainly that they are global.
-4. Add tests next to `detection/tests/test_heuristics_and_providers.py` and the
-   backend model tests, including a refused tampered artifact.
+| `artifact_format` | Engine | Models | `explanation_method` |
+|---|---|---|---|
+| `skops` | `SkopsEngine` | scikit-learn estimators skops trusts by default (linear models in practice) | `linear_contribution` |
+| `phishguard_tree_json` | `TreeJsonEngine` (`tree_ensemble.py`) | scikit-learn decision tree, random forest, extra trees, gradient boosting | `tree_path_contribution` |
+| `xgboost_json` | `XGBoostEngine` (`xgboost_model.py`) | XGBoost gbtree, binary:logistic | `tree_shap` |
+
+Why not skops for trees: skops 0.16 refuses `sklearn.tree._tree.Tree` under its
+default trusted types, and PhishGuard does not widen that list (a test checks
+that it still refuses). The tree JSON format is plain numbers read by
+PhishGuard's own code, so loading it runs no code from the file.
+`tree_export.py` writes it from a fitted scikit-learn model and returns
+verification samples. XGBoost's own JSON is read by XGBoost after
+`check_xgboost_json` confirms the objective, booster, feature count and names
+and tree count; binary and UBJSON files are refused. The server image installs
+`xgboost-cpu` (the `detection[xgboost]` extra). `HistGradientBoostingClassifier`
+is not supported.
+
+Adding another format (ONNX, LightGBM) needs code, not configuration: an engine
+that loads the artifact from the bytes it hashed without running untrusted code,
+an entry in `ARTIFACT_FORMATS` and `load_model` in `artifacts.py`, per-feature
+contributions that add up to the output, and tests including a refused tampered
+artifact.
 
 ## Retraining
 
@@ -146,29 +158,39 @@ training:
 
 ```bash
 docker compose exec backend phishguard retrain \
+  [--algorithm logistic_regression|random_forest|extra_trees|gradient_boosting|xgboost] \
   [--base-dataset /data/base.csv] [--include-feeds] [--no-feedback] \
-  [--model-id lr-retrained-2027-01] [--test-size 0.2] [--seed 0] \
-  [--threshold 0.5] [--min-per-class 50]
+  [--model-id xgb-retrained-2027-01] [--val-size 0.2] [--test-size 0.2] [--seed 0] \
+  [--threshold 0.5] [--suspicious-fpr 0.05] [--high-fpr 0.01] \
+  [--n-estimators N] [--max-depth N] [--min-per-class 50]
 ```
 
 1. Rows: administrator-approved false-positive (label 0) and false-negative
    (label 1) reports, using the features stored with the verdict; with
    `--include-feeds`, active indicators of enabled, non-fixture feeds (label 1,
    features of the sanitised URL); with `--base-dataset`, a CSV of `label`,
-   optional `registrable_domain` and the 35 features (0/1 or True/False for
-   flags; at most 2 million rows and 2 GiB). Pending and rejected reports are
-   never used. Rows with missing or non-numeric values are skipped and counted.
-2. Split with `GroupShuffleSplit` by registrable domain, so no site is on both
-   sides. Each side needs both classes, and each class needs `--min-per-class`
-   rows, or the job ends as **"Not enough labelled data to train"**.
-3. Train `LogisticRegression(class_weight="balanced", max_iter=5000)`, measure
-   precision, recall, F1 and false-positive rate on the held-out sites at the
-   threshold, and write a manifest that says where the rows came from.
-4. Save with skops to a staging directory, run `validate_artifact`, then rename
+   optional `registrable_domain` and `source`, and the 35 features (0/1 or
+   True/False for flags; at most 2 million rows and 2 GiB). Pending and rejected
+   reports are never used. Rows with missing or non-numeric values are skipped
+   and counted.
+2. Split with `GroupShuffleSplit` by registrable domain into train, validation
+   and test, so no site is in two parts. Each part needs both classes, and each
+   class needs `--min-per-class` rows, or the job ends as **"Not enough labelled
+   data to train"**.
+3. Train the chosen algorithm (default `logistic_regression`). On validation,
+   pick the decision threshold (best F1, unless `--threshold` is given) and the
+   recommended thresholds (lowest scores with validation false-positive rate at
+   most `--suspicious-fpr` and `--high-fpr`). Then measure the test part once:
+   precision, recall, F1 and false-positive rate at those thresholds, also per
+   source and per URL shape.
+4. Save in the algorithm's format (skops for logistic regression, tree JSON for
+   scikit-learn trees, XGBoost JSON for XGBoost) with verification samples from
+   the test part to a staging directory, run `validate_artifact`, then rename
    into the models directory under a new id. An existing model id is refused, so
    a retrain never overwrites a model.
 5. Register the model and record the job (status **"Model trained and
-   registered, not active"**) and an audit entry. It is never activated.
+   registered, not active"**) and an audit entry. It is never activated, and the
+   recommended thresholds are never applied.
 
 The exit code is 0 only when a model was trained and registered.
 

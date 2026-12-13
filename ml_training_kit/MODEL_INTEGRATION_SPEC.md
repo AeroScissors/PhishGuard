@@ -12,7 +12,7 @@ table below. The server builds it as
 
 ```python
 vector = [float(features.values[name]) for name in FEATURE_NAMES]
-model.predict_proba([vector])
+model.predict_proba([vector])   # or the tree/XGBoost engine's equivalent
 ```
 
 | Rule | Value |
@@ -23,7 +23,7 @@ model.predict_proba([vector])
 | Boolean features | 1.0 true, 0.0 false |
 | Missing values | none: every feature is always computed |
 | Source | the URL text only, in the form the extension sends (no fragment, no userinfo, lower-case punycode host, no default port); nothing is fetched |
-| Column names | none: train on a numpy array, not a DataFrame |
+| Column names | none: train on a numpy array, not a DataFrame (the XGBoost export sets the 35 feature names itself) |
 
 | Index | Name | Type | Meaning |
 | --- | --- | --- | --- |
@@ -75,34 +75,63 @@ compute these values is the kit's `phishguard_detection` package.
 
 ## 3. The model object
 
-The artifact must hold one scikit-learn classifier such that:
+Three artifact formats are accepted. Each one is read without running code
+from the file. skops's trusted-type list is not widened for any of them.
 
-- it was saved with `skops.io.dump` and loads with `skops.io.load(path, trusted=[])`,
-  that is, `skops.io.get_untrusted_types(file=path)` returns an empty list.
-  Only scikit-learn estimators and numpy and scipy containers are trusted.
-  Custom classes, lambdas, `FunctionTransformer` with your own function, and
-  third-party estimators (XGBoost, LightGBM, CatBoost) fail to load;
-- `n_features_in_` is 35;
-- `classes_` contains `1` (it should be exactly `[0, 1]`);
-- it has `predict_proba`, returning one row of two probabilities for one input
-  row.
+| `artifact_format` | File | Models | How the server reads it |
+|---|---|---|---|
+| `skops` | `model.skops` | scikit-learn estimators that skops trusts by default; in practice `LogisticRegression` and other linear models | `skops.io.load(path, trusted=[])`; `skops.io.get_untrusted_types` must return an empty list |
+| `phishguard_tree_json` | `model.json` | scikit-learn `DecisionTreeClassifier`, `RandomForestClassifier`, `ExtraTreesClassifier`, `GradientBoostingClassifier` (binary) | plain JSON numbers read by PhishGuard's own code; scikit-learn is not imported |
+| `xgboost_json` | `model.json` | XGBoost `XGBClassifier` or `Booster`, `booster="gbtree"`, `objective="binary:logistic"` | structure checked first (below), then loaded from bytes with XGBoost's own JSON reader |
 
-Saved with the server's versions: scikit-learn 1.10.0, skops 0.16.0, numpy
-2.5.5, scipy 1.18.1, on Python 3.12 (see `KIT_MANIFEST.json`).
+Not supported: pickle and joblib in any form, XGBoost binary or UBJSON files,
+`HistGradientBoostingClassifier` (use XGBoost instead), LightGBM, CatBoost,
+pipelines, custom classes and `FunctionTransformer` with your own function.
+
+For every format the model must take 35 inputs and return the probability of
+class 1 (phishing). For skops, `n_features_in_` is 35, `classes_` is `[0, 1]`,
+and `predict_proba` returns two probabilities per row.
+
+**Tree JSON.** Export with `phishguard_detection.providers.tree_export.export_sklearn_tree_model(model, X_check, path)`.
+The file holds, per tree, `children_left`, `children_right`, `feature`,
+`threshold` and `value`. The server refuses a file when:
+
+- a child index does not point to a later node (so a tree cannot loop), or a
+  split feature is outside 0-34;
+- a threshold or value is not a finite number, or a forest leaf probability is
+  outside 0-1;
+- `feature_names` differ from the schema, or `kind` is not one of
+  `decision_tree`, `random_forest`, `extra_trees`, `gradient_boosting`;
+- it has more than 5,000 trees or 5,000,000 nodes.
+
+Inputs are cast to 32-bit floats before comparing with thresholds, as
+scikit-learn does.
+
+**XGBoost JSON.** Save with `booster.save_model("model.json")` or use
+`tree_export.export_xgboost_model`. Before XGBoost reads the file, the server
+checks that it is JSON (not binary), that `objective` is `binary:logistic`,
+`booster` is `gbtree`, `num_feature` is 35, it has one output, `feature_names`
+equal the schema in order, and it has 1 to 20,000 trees. It runs with one
+thread per prediction, behind a lock. The server uses `xgboost-cpu` 3.4.1; the
+model must be saved by XGBoost 2.0 or later.
+
+Server versions for training: scikit-learn 1.10.0, skops 0.16.0, numpy 2.5.5,
+scipy 1.18.1, xgboost-cpu 3.4.1, Python 3.12 (see `KIT_MANIFEST.json`). On
+macOS, where `xgboost-cpu` has no wheel, install `xgboost==3.4.1`.
 
 ## 4. Artifact directory
 
 ```
 <model_id>/
   manifest.json
-  model.skops
+  model.skops   or   model.json
 ```
 
 - `<model_id>` matches `^[a-z0-9][a-z0-9._-]{0,63}$` and equals the manifest's
   `model_id`.
-- Only `.skops` artifacts are accepted. Pickle and joblib files are refused
-  whatever their extension.
-- `model.skops` is at most 256 MB.
+- The artifact file must end in `.skops` for `skops` and `.json` for the other
+  two formats. Pickle and joblib files are refused whatever their extension.
+- The artifact is at most 256 MB.
 - No symbolic links, and the artifact file name is a plain name inside the
   directory.
 
@@ -113,16 +142,30 @@ Saved with the server's versions: scikit-learn 1.10.0, skops 0.16.0, numpy
 | `format_version` | int | must be `1` |
 | `model_id` | string | as above; equals the directory name |
 | `model_version` | string | your version, for example `1.0.0` |
-| `algorithm` | string | fully qualified class name, for example `sklearn.ensemble.RandomForestClassifier` |
-| `artifact_file` | string | `model.skops` |
-| `artifact_sha256` | string | lower-case hex SHA-256 of the artifact; checked on every load |
+| `algorithm` | string | fully qualified class name, for example `xgboost.XGBClassifier` |
+| `artifact_format` | string | `skops`, `phishguard_tree_json` or `xgboost_json`. Optional only for `.skops` files (then `skops`) |
+| `artifact_file` | string | `model.skops` or `model.json` |
+| `artifact_sha256` | string | lower-case hex SHA-256 of the artifact; checked on every load, on the same bytes that are parsed |
 | `feature_schema_version` | string | same major version as the server (`1.x.x`) |
 | `feature_names` | list of 35 strings | exactly the names above, in order |
 | `training_date` | string | ISO-8601 date (`2027-01-15`) or date-time |
 | `dataset_provenance` | string | at least 10 characters: sources, licences, date ranges |
-| `metrics` | object | `precision`, `recall`, `f1`, `false_positive_rate`, each a number from 0 to 1, measured on held-out data |
-| `evaluation_methodology` | string | at least 20 characters: split, test size and balance, leakage controls, threshold |
-| `decision_threshold` | number | optional, strictly between 0 and 1, default 0.5. Sets the verdict's `prediction` label only; the console's model thresholds set the risk level and so the action |
+| `metrics` | object | `precision`, `recall`, `f1`, `false_positive_rate`, each a number from 0 to 1, measured once on the held-out test split |
+| `evaluation_methodology` | string | at least 20 characters: split, test size and balance, leakage controls, how the threshold was chosen |
+| `decision_threshold` | number | optional, strictly between 0 and 1, default 0.5. Sets the verdict's `prediction` label only |
+| `verification_samples` | list | required for the two JSON formats, optional for skops; at most 500 items of `{"features": [35 numbers], "probability": p}` |
+| `recommended_thresholds` | object | optional: `{"suspicious": s, "high": h, "selected_on": "...", "method": "..."}` with `0 < s < h < 1` |
+
+**Verification samples.** The server recomputes every sample with the loaded
+model at registration and at activation. If any result differs from the stored
+probability by more than 0.000001, the model is refused with "the model does
+not behave as trained". This catches a file that was edited and re-hashed, and
+a model that loads differently on the server than where it was trained. Take
+the samples from held-out rows (the kit takes 25 from the test split).
+
+**Recommended thresholds** are shown on the console's Models page as a
+suggestion. They are never applied automatically; the administrator sets the
+model thresholds in Settings.
 
 A model with valid integrity but missing or out-of-range metrics, methodology
 or provenance can be registered but **cannot be activated**.
@@ -133,31 +176,32 @@ metrics itself. `examples/manifest.example.json` shows the shape.
 
 | Item | Value |
 |---|---|
-| Score | `predict_proba([vector])[0][index of class 1] × 100`, 0–100, reported as `score_type: "model_probability"` |
+| Score | probability of class 1 × 100, 0–100, reported as `score_type: "model_probability"` |
 | Risk levels | low below 50, suspicious from 50, high from 80 (defaults; editable in Settings → model thresholds) |
 | Prediction label | `phishing` when the class-1 probability is at or above the manifest's `decision_threshold`, otherwise `benign`. The label is informational; the action (allow, warn, block) follows the risk level and policy |
 | Relationship to rules | the model replaces the heuristic provider while active; the scores are not combined |
 | Policy | administrator block and allow rules and threat-feed matches are applied after the model and always win |
 | Verdict fields | `detection_mode: "trained_model"`, `model_version` (`<model_id>@<model_version>`), `explanation_method` |
-| Failure | if the model fails to load or its SHA-256 no longer matches, the server uses heuristic rules and shows the reason |
+| Failure | if the model fails to load, its SHA-256 no longer matches or a verification sample differs, the server uses heuristic rules and shows the reason |
 
 ## 7. Explainability
 
-The server chooses the explanation method from the loaded model. Up to six
-reasons with non-zero contribution are shown per verdict.
+Every supported format gives reasons specific to the link. Up to six reasons
+with non-zero contribution are shown per verdict.
 
-| Condition | `explanation_method` | Contribution per feature |
-|---|---|---|
-| `shap` installed on the server and the model has `estimators_` or `tree_` | `shap_tree` | SHAP value for class 1 for this URL |
-| model has `coef_` | `linear_contribution` | `coef_[0][i] × vector[i]` |
-| model has `feature_importances_` | `global_importance` | the model's global importance, labelled as not specific to the link |
-| otherwise | `none` | no model reasons |
+| Format | `explanation_method` | Contribution per feature | Units |
+|---|---|---|---|
+| `skops` linear model | `linear_contribution` | `coef_[0][i] × vector[i]` | log-odds |
+| `phishguard_tree_json`, forests | `tree_path_contribution` | Saabas path contribution: the change in the node's phishing probability at each split this link passes, credited to the split's feature, averaged over trees | probability |
+| `phishguard_tree_json`, gradient boosting | `tree_path_contribution` | the same, on the trees' log-odds values, times the learning rate | log-odds |
+| `xgboost_json` | `tree_shap` | XGBoost's exact TreeSHAP values (`pred_contribs`) | log-odds |
 
-`shap` is not installed in the default server image; the administrator adds the
-`detection[explain]` extra to enable `shap_tree`. Requirement: a model handed
-over for production should give `shap_tree` (with `shap` enabled) or
-`linear_contribution`, so that users see a reason for each warning. Say in the
-handover note if it does not.
+In each case the contributions plus a bias add up to the model's output for that
+link, and the test suite checks this. Path contributions are not SHAP values:
+they depend on split order and can credit a feature that interacts with another.
+`shap_tree` (with the optional `shap` package) and `global_importance` remain
+for skops models that have them, but no skops tree model loads under the
+trusted-type list, so in practice they are not used.
 
 ## 8. Registration and activation
 
@@ -165,12 +209,14 @@ handover note if it does not.
 |---|---|---|---|
 | Copy | — | — | `docker compose cp ./<id> backend:/data/models/<id>` |
 | Register | Models and metrics → Scan for models | `POST /api/v1/models/scan` | `phishguard register-models` |
-| Inspect | Models page | `GET /api/v1/models`, `GET /api/v1/models/status` | — |
+| Inspect | Models page (shows format, explanation method, recommended thresholds) | `GET /api/v1/models`, `GET /api/v1/models/status` | — |
 | Activate | tick the confirmation, Activate | `POST /api/v1/models/{id}/activate` with `{"confirm": true}` | — |
 | Roll back | Roll back | `POST /api/v1/models/{id}/rollback` | — |
 | Heuristics only | Use heuristic rules | `POST /api/v1/models/deactivate` | — |
 
-Activation errors: `400 confirmation_required`, `422 model_invalid`,
+`GET /api/v1/models` gains three fields per model, `artifact_format`,
+`explanation_method` and `recommended_thresholds`; nothing was removed or
+renamed. Activation errors: `400 confirmation_required`, `422 model_invalid`,
 `422 metrics_required`, `409 already_active`. Activation, rollback and
 deactivation clear cached verdicts on the server and, at their next check or
 rule sync, in every browser extension. All are recorded in the audit log. A
@@ -182,10 +228,19 @@ model is never activated automatically.
   Columns `sample_id, source, label` and the 35 features; approved feedback
   only; optional threat-feed rows computed from sanitised URLs.
 - Built-in retraining: `phishguard retrain` on the server's command line trains
-  a logistic regression from approved feedback, enabled feeds and an optional
-  base dataset (`label`, optional `registrable_domain`, the 35 features), and
-  registers it under a new id without activating it. The web service never
-  trains.
+  from approved feedback, enabled feeds and an optional base dataset (`label`,
+  optional `registrable_domain` and `source`, the 35 features), registers the
+  model under a new id and never activates it. The web service never trains.
+  - `--algorithm`: `logistic_regression` (skops), `random_forest`,
+    `extra_trees`, `gradient_boosting` (tree JSON) or `xgboost` (XGBoost JSON).
+  - Rows are split by registrable domain into train, validation (`--val-size`,
+    default 0.2) and test (`--test-size`, default 0.2).
+  - The decision threshold is the best F1 on validation unless `--threshold`
+    is given. Recommended thresholds are the lowest scores whose validation
+    false-positive rate is at most `--suspicious-fpr` (0.05) and `--high-fpr`
+    (0.01).
+  - The test split is scored once, by source and by URL shape, and those are
+    the manifest's metrics.
 - Every retrain produces a new model directory with a new `model_id` and goes
   through registration and activation again.
 

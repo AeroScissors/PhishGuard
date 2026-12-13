@@ -4,6 +4,9 @@
 # differently, or not load at all.
 scikit-learn==1.10.0
 skops==0.16.0
+# XGBoost, saved in its own JSON format. xgboost-cpu has Linux (x86_64, aarch64)
+# and Windows wheels; on macOS replace this line with xgboost==3.4.1.
+xgboost-cpu==3.4.1
 numpy==2.5.5
 scipy==1.18.1
 joblib==1.6.0
@@ -12,6 +15,3 @@ tldextract==5.4.0
 idna==3.22
 # Only for the notebook and scripts (not needed by the server):
 pandas>=2.2
-# Optional: per-link SHAP explanations for tree ensembles, as the server shows
-# them when shap is installed in its image.
-# shap>=0.45

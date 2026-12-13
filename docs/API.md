@@ -237,6 +237,14 @@ and returns `{items, total, page, pages}`. Reports take `date_from` and `date_to
 | GET | `/api/v1/retraining/{job_id}` | viewer |
 | GET | `/api/v1/retraining/{job_id}/dataset` | analyst |
 
+Each model in `GET /api/v1/models` also has `artifact_format` (`skops`,
+`phishguard_tree_json` or `xgboost_json`), `explanation_method`
+(`linear_contribution`, `tree_path_contribution` or `tree_shap`, empty if the
+model did not load) and `recommended_thresholds` (`null`, or `suspicious`,
+`high` from 0 to 1, `selected_on`, `method`). These fields were added in round 4;
+no field was removed or renamed. Recommended thresholds are informational: the
+model thresholds in `/api/v1/settings` decide.
+
 `GET /api/v1/retraining` returns the jobs plus `training_configured: true`,
 `training_status_text` and `retrain_command` (the server command that trains).
 `POST /api/v1/retraining` only prepares a dataset; its job ends as

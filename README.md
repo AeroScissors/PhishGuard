@@ -32,13 +32,16 @@ reviews.
   false-positive review and export, models, retraining datasets, reports (CSV
   and print) and settings. Roles: viewer, analyst, admin.
 - **Models:** a replaceable provider interface and a model registry that
-  validates, activates and rolls back scikit-learn models saved with skops. The
+  validates, activates and rolls back trained models in three safe formats
+  (scikit-learn linear models in skops, scikit-learn tree models in PhishGuard's
+  data-only tree JSON, XGBoost JSON), each with per-link explanations. The
   `lr-baseline-v1` model in `models/` is installed and registered at start-up,
   never activated automatically. See [Model integration](docs/MODEL_INTEGRATION.md).
-- **Retraining:** `phishguard retrain` trains a new logistic regression model
-  from administrator-approved console feedback, enabled public threat feeds and
-  an optional labelled base dataset, evaluates it on held-out sites, and
-  registers it without activating it.
+- **Retraining:** `phishguard retrain` trains a new model (logistic regression,
+  random forest, extra trees, gradient boosting or XGBoost) from
+  administrator-approved console feedback, enabled public threat feeds and an
+  optional labelled base dataset, picks thresholds on a validation split,
+  evaluates it once on held-out sites, and registers it without activating it.
 - **ML training kit:** `python scripts/build_ml_training_kit.py` builds
   `ML_TRAINING_KIT.zip`, which lets a developer train a compatible model (for
   example in a Kaggle CPU notebook) without the rest of PhishGuard. Its sources
@@ -111,22 +114,33 @@ use), on the server:
 
 ```bash
 docker compose cp my-dataset.csv backend:/data/base.csv
-docker compose exec backend phishguard retrain --base-dataset /data/base.csv --include-feeds
+docker compose exec backend phishguard retrain --algorithm xgboost --base-dataset /data/base.csv --include-feeds
 ```
 
-The base CSV has a `label` column (1 phishing, 0 legitimate), an optional
-`registrable_domain` column and the 35 features, as written by the ML training
-kit's `featurize.py`. Approved false-positive and false-negative reports are
-always added; `--include-feeds` adds enabled threat feeds. The new model is
-registered with a new id and has to be activated in the console.
+The base CSV has a `label` column (1 phishing, 0 legitimate), optional
+`registrable_domain` and `source` columns and the 35 features, as written by the
+ML training kit's `featurize.py`. Approved false-positive and false-negative
+reports are always added; `--include-feeds` adds enabled threat feeds.
+`--algorithm` is `logistic_regression` (default), `random_forest`,
+`extra_trees`, `gradient_boosting` or `xgboost`. The command prints the test
+results by source and by URL shape and the suggested thresholds. The new model
+is registered with a new id and has to be activated in the console; the
+suggested thresholds are shown there and never applied.
 
 To evaluate a model on your own URL lists without visiting any of them:
 
 ```bash
-pip install -c deploy/backend/constraints.txt "./detection[ml]"
+pip install -c deploy/backend/constraints.txt "./detection[ml,xgboost]"
 python scripts/evaluate_model.py --model-dir models/lr-baseline-v1 \
-  --phishing phishing.txt --legitimate legitimate.txt --per-domain-cap 3 --out result.json
+  --phishing feed=phishing.txt --legitimate intranet=legit-a.txt --legitimate bookmarks=legit-b.txt \
+  --per-domain-cap 3 --out result.json
 ```
+
+Each `--phishing` or `--legitimate` list is plain text, one URL per line, and
+can be given as `NAME=PATH`. The result has recall and false-positive rate at
+the console thresholds, the model's own thresholds and any `--thresholds`, per
+list, per URL shape (home page or deep link), and the heuristic rules for
+comparison.
 
 ## Browser extension
 

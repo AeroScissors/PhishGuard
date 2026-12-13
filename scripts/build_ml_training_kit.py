@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 KIT_SRC = ROOT / "ml_training_kit"
 DETECTION = ROOT / "detection" / "phishguard_detection"
-KIT_VERSION = "1.0.0"
+KIT_VERSION = "2.0.0"
 
 # Files copied unchanged from the server's detection package.
 VENDORED = [
@@ -44,6 +44,10 @@ VENDORED = [
     "providers/base.py",
     "providers/artifacts.py",
     "providers/sklearn_provider.py",
+    "providers/model_engines.py",
+    "providers/tree_ensemble.py",
+    "providers/tree_export.py",
+    "providers/xgboost_model.py",
 ]
 
 PKG_INIT = '''"""PhishGuard feature extraction, copied unchanged from the PhishGuard server
@@ -59,7 +63,7 @@ __all__ = ["FEATURE_NAMES", "FEATURE_SCHEMA", "FEATURE_SCHEMA_VERSION", "schema_
            "FeatureSet", "extract_features", "URLParseError", "UnsupportedSchemeError", "parse_url"]
 '''
 
-PROVIDERS_INIT = '''"""Model artifact checks and the scikit-learn provider, copied unchanged from the server."""
+PROVIDERS_INIT = '''"""Model artifact checks, loaders, exporters and the model provider, copied unchanged from the server."""
 '''
 
 # Extra URLs (all on reserved or documentation domains) whose server feature
@@ -162,7 +166,7 @@ def build_tree(dest: Path) -> dict:
         "feature_count": len(FEATURE_NAMES),
         "source_commit": git_commit(),
         "server_python": "3.12",
-        "server_package_versions": {k: pins[k] for k in ("scikit-learn", "skops", "numpy", "scipy", "joblib", "threadpoolctl", "tldextract", "idna") if k in pins},
+        "server_package_versions": {k: pins[k] for k in ("scikit-learn", "skops", "xgboost-cpu", "numpy", "scipy", "joblib", "threadpoolctl", "tldextract", "idna") if k in pins},
         "vendored_files_sha256": {f"phishguard_detection/{rel}": sha256(DETECTION / rel) for rel in VENDORED},
         "parity_cases": len(cases),
     }

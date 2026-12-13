@@ -3,12 +3,24 @@
 Artifacts live in a server-controlled directory, one sub-directory per model:
 
     <models_dir>/<model_id>/manifest.json
-    <models_dir>/<model_id>/model.skops
+    <models_dir>/<model_id>/model.skops | model.json
 
-Only the skops format is accepted. Pickle and joblib files are refused, the
-artifact's SHA-256 must match the manifest, and skops loading is restricted to
-the types skops trusts by default (scikit-learn estimators and numpy/scipy
-containers). Any type outside that set makes loading fail.
+Three artifact formats are accepted, named by the manifest's
+``artifact_format`` (``skops`` when it is absent and the file ends in .skops):
+
+* ``skops``: loaded with skops restricted to the types skops trusts by default.
+  Any other type makes loading fail. PhishGuard does not widen that list, so
+  scikit-learn tree models (whose internal tree type skops does not trust) use
+  the next format instead.
+* ``phishguard_tree_json``: scikit-learn tree ensembles as plain JSON data,
+  read without importing scikit-learn (see ``tree_ensemble.py``).
+* ``xgboost_json``: XGBoost's own JSON model format, structure-checked before
+  XGBoost reads it (see ``xgboost_model.py``).
+
+Pickle, joblib and binary model files are refused for every format. The
+artifact's SHA-256 must match the manifest. Tree formats must carry
+``verification_samples`` (feature vectors with the probability the trained
+model gave), and the server refuses the model unless it reproduces each one.
 """
 
 from __future__ import annotations
@@ -25,7 +37,11 @@ from ..schema import FEATURE_NAMES, is_compatible
 
 MANIFEST_FORMAT_VERSION = 1
 MAX_ARTIFACT_BYTES = 256 * 1024 * 1024
-ALLOWED_ARTIFACT_SUFFIXES = (".skops",)
+ARTIFACT_FORMATS = {"skops": ".skops", "phishguard_tree_json": ".json", "xgboost_json": ".json"}
+ALLOWED_ARTIFACT_SUFFIXES = tuple(sorted(set(ARTIFACT_FORMATS.values())))
+SAMPLES_REQUIRED = ("phishguard_tree_json", "xgboost_json")
+MAX_VERIFICATION_SAMPLES = 500
+VERIFICATION_TOLERANCE = 1e-6
 _MODEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 REQUIRED_METRICS = ("precision", "recall", "f1", "false_positive_rate")
 
@@ -48,6 +64,9 @@ class ModelManifest:
     metrics: dict[str, float]
     evaluation_methodology: str
     decision_threshold: float = 0.5
+    artifact_format: str = "skops"
+    verification_samples: tuple = ()
+    recommended_thresholds: dict | None = None
 
     def metrics_valid(self) -> tuple[bool, str]:
         for key in REQUIRED_METRICS:
@@ -74,6 +93,9 @@ class ModelManifest:
             "metrics": self.metrics,
             "evaluation_methodology": self.evaluation_methodology,
             "decision_threshold": self.decision_threshold,
+            "artifact_format": self.artifact_format,
+            "verification_samples": [dict(s) for s in self.verification_samples],
+            "recommended_thresholds": self.recommended_thresholds,
         }
 
 
@@ -125,8 +147,22 @@ def read_manifest(directory: Path) -> ModelManifest:
     missing = [k for k in required if k not in raw]
     if missing:
         raise ArtifactError(f"manifest is missing fields: {', '.join(missing)}")
-    if not str(raw["artifact_file"]).endswith(ALLOWED_ARTIFACT_SUFFIXES):
-        raise ArtifactError("only .skops artifacts are accepted (pickle/joblib are refused)")
+    artifact_file = str(raw["artifact_file"])
+    fmt = raw.get("artifact_format")
+    if fmt is None:
+        if not artifact_file.endswith(".skops"):
+            raise ArtifactError("only .skops or .json artifacts are accepted (pickle/joblib are refused); "
+                                "a .json artifact needs artifact_format")
+        fmt = "skops"
+    if fmt not in ARTIFACT_FORMATS:
+        raise ArtifactError(f"unsupported artifact_format {fmt!r} (supported: {', '.join(ARTIFACT_FORMATS)})")
+    if not artifact_file.endswith(ARTIFACT_FORMATS[fmt]):
+        raise ArtifactError(f"artifact_format {fmt} needs a {ARTIFACT_FORMATS[fmt]} artifact file "
+                            "(pickle/joblib are refused)")
+    samples = _parse_samples(raw.get("verification_samples"))
+    if fmt in SAMPLES_REQUIRED and not samples:
+        raise ArtifactError(f"artifact_format {fmt} requires verification_samples")
+    recommended = _parse_recommended(raw.get("recommended_thresholds"))
     if not re.fullmatch(r"[0-9a-f]{64}", str(raw["artifact_sha256"])):
         raise ArtifactError("artifact_sha256 must be a lower-case hex SHA-256 digest")
     if not isinstance(raw["metrics"], dict):
@@ -151,7 +187,43 @@ def read_manifest(directory: Path) -> ModelManifest:
         metrics={k: v for k, v in raw["metrics"].items()},
         evaluation_methodology=str(raw["evaluation_methodology"]),
         decision_threshold=threshold,
+        artifact_format=fmt,
+        verification_samples=samples,
+        recommended_thresholds=recommended,
     )
+
+
+def _parse_samples(raw) -> tuple:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or len(raw) > MAX_VERIFICATION_SAMPLES:
+        raise ArtifactError(f"verification_samples must be a list of at most {MAX_VERIFICATION_SAMPLES} items")
+    out = []
+    for i, item in enumerate(raw):
+        feats = item.get("features") if isinstance(item, dict) else None
+        prob = item.get("probability") if isinstance(item, dict) else None
+        if (not isinstance(feats, list) or len(feats) != len(FEATURE_NAMES)
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in feats)):
+            raise ArtifactError(f"verification sample {i} must have {len(FEATURE_NAMES)} finite feature values")
+        if isinstance(prob, bool) or not isinstance(prob, (int, float)) or not 0 <= prob <= 1:
+            raise ArtifactError(f"verification sample {i} must have a probability between 0 and 1")
+        out.append({"features": [float(v) for v in feats], "probability": float(prob)})
+    return tuple(out)
+
+
+def _parse_recommended(raw) -> dict | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ArtifactError("recommended_thresholds must be an object")
+    try:
+        sus, high = float(raw["suspicious"]), float(raw["high"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ArtifactError("recommended_thresholds needs numeric suspicious and high values (0-1)") from exc
+    if not (0 < sus < high < 1):
+        raise ArtifactError("recommended_thresholds must satisfy 0 < suspicious < high < 1")
+    return {"suspicious": sus, "high": high, "selected_on": str(raw.get("selected_on", ""))[:200],
+            "method": str(raw.get("method", ""))[:500]}
 
 
 @dataclass(frozen=True)
@@ -161,6 +233,7 @@ class ValidationReport:
     integrity_ok: bool
     metrics_ok: bool
     messages: tuple[str, ...]
+    explanation_method: str = ""  # set when the model loaded
 
 
 def validate_artifact(directory: Path, manifest: ModelManifest, *, load: bool = True) -> ValidationReport:
@@ -181,10 +254,16 @@ def validate_artifact(directory: Path, manifest: ModelManifest, *, load: bool = 
     except ArtifactError as exc:
         messages.append(f"integrity: {exc}")
     load_ok = True
+    explanation_method = ""
     if load and integrity_ok and compatible:
         try:
-            load_skops_model(directory, manifest)
-            messages.append("load: model loaded with trusted types only")
+            engine = load_model(directory, manifest)
+            explanation_method = engine.explanation_method
+            messages.append(_LOAD_MESSAGES[manifest.artifact_format])
+            if manifest.verification_samples:
+                worst = verify_samples(engine, manifest)
+                messages.append(f"verification: {len(manifest.verification_samples)} samples reproduced "
+                                f"(largest difference {worst:.1e})")
         except ArtifactError as exc:
             load_ok = False
             messages.append(f"load: {exc}")
@@ -194,7 +273,59 @@ def validate_artifact(directory: Path, manifest: ModelManifest, *, load: bool = 
         integrity_ok=integrity_ok,
         metrics_ok=metrics_ok,
         messages=tuple(messages),
+        explanation_method=explanation_method if load_ok else "",
     )
+
+
+_LOAD_MESSAGES = {
+    "skops": "load: model loaded with trusted types only",
+    "phishguard_tree_json": "load: tree model read as data (no code loaded)",
+    "xgboost_json": "load: XGBoost JSON model checked and loaded",
+}
+
+
+def verify_samples(engine, manifest: ModelManifest) -> float:
+    """Recompute every verification sample; raise on any difference."""
+    worst = 0.0
+    for i, sample in enumerate(manifest.verification_samples):
+        try:
+            got = engine.predict_proba(list(sample["features"]))
+        except Exception as exc:  # noqa: BLE001
+            raise ArtifactError(f"verification sample {i} could not be scored: {exc}") from exc
+        diff = abs(got - sample["probability"])
+        worst = max(worst, diff)
+        if not diff <= VERIFICATION_TOLERANCE:
+            raise ArtifactError(f"verification sample {i}: server computed {got:.6f}, manifest says "
+                                f"{sample['probability']:.6f}; the model does not behave as trained")
+    return worst
+
+
+def load_model(directory: Path, manifest: ModelManifest):
+    """Integrity-checks the artifact and returns its engine (see model_engines.py)."""
+    from .model_engines import SkopsEngine, TreeJsonEngine, XGBoostEngine
+
+    if manifest.artifact_format == "skops":
+        return SkopsEngine(load_skops_model(directory, manifest))
+    artifact = _safe_child(directory, manifest.artifact_file)
+    if artifact.stat().st_size > MAX_ARTIFACT_BYTES:
+        raise ArtifactError("artifact is larger than the allowed maximum")
+    # Hash and parse the same bytes, so the file cannot change in between.
+    data = artifact.read_bytes()
+    if hashlib.sha256(data).hexdigest() != manifest.artifact_sha256:
+        raise ArtifactError("artifact SHA-256 does not match manifest")
+    if manifest.artifact_format == "phishguard_tree_json":
+        from .tree_ensemble import TreeEnsembleModel, TreeFormatError
+
+        try:
+            return TreeJsonEngine(TreeEnsembleModel.from_bytes(data))
+        except TreeFormatError as exc:
+            raise ArtifactError(str(exc)) from exc
+    from .xgboost_model import XGBoostFormatError, XGBoostModel
+
+    try:
+        return XGBoostEngine(XGBoostModel.from_bytes(data))
+    except XGBoostFormatError as exc:
+        raise ArtifactError(str(exc)) from exc
 
 
 def load_skops_model(directory: Path, manifest: ModelManifest):

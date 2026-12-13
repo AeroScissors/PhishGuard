@@ -2,19 +2,30 @@
   "format_version": 1,
   "model_id": "replace-lowercase-id",
   "model_version": "1.0.0",
-  "algorithm": "sklearn.ensemble.RandomForestClassifier",
-  "artifact_file": "model.skops",
-  "artifact_sha256": "REPLACE: scripts/make_manifest.py fills this from model.skops",
+  "algorithm": "xgboost.XGBClassifier",
+  "artifact_format": "xgboost_json",
+  "artifact_file": "model.json",
+  "artifact_sha256": "REPLACE: scripts/make_manifest.py fills this from the artifact file",
   "feature_schema_version": "1.0.0",
   "feature_names": ["REPLACE: scripts/make_manifest.py fills all 35 names in order"],
   "training_date": "2027-01-15",
   "dataset_provenance": "REPLACE: where every training and test sample came from, its licence and date range",
   "metrics": {
-    "precision": "REPLACE with a number 0..1 measured on the held-out test set",
+    "precision": "REPLACE with a number 0..1 measured once on the held-out test split",
     "recall": "REPLACE",
     "f1": "REPLACE",
     "false_positive_rate": "REPLACE"
   },
-  "evaluation_methodology": "REPLACE: split method, test set size and class balance, leakage controls, threshold used",
-  "decision_threshold": 0.5
+  "evaluation_methodology": "REPLACE: split method, validation and test sizes and class balance, leakage controls, how thresholds were chosen",
+  "decision_threshold": 0.5,
+  "recommended_thresholds": {
+    "suspicious": "REPLACE: a number 0..1 chosen on validation (optional field)",
+    "high": "REPLACE: a larger number 0..1 chosen on validation",
+    "selected_on": "validation",
+    "method": "REPLACE: for example lowest score with validation false-positive rate at most 0.05 / 0.01"
+  },
+  "verification_samples": [
+    {"features": ["REPLACE: 35 numbers; make_manifest.py copies these from verification_samples.json"],
+     "probability": "REPLACE: the model's probability for these features"}
+  ]
 }

@@ -5,11 +5,13 @@ activates a model, using the server's own code, plus a test prediction.
     python scripts/verify_artifact.py out/my-model-id
 
 Checks: manifest format and fields; model id; feature schema version and the
-exact feature names and order; SHA-256 of model.skops; that model.skops loads
-with skops' default trusted types only (no pickle, no custom classes); 35 input
-features; classes include 1; predict_proba; metrics present and between 0 and 1
-(the server refuses activation otherwise); and a prediction with explanations
-on the sample URLs, done exactly as the server does it.
+exact feature names and order; SHA-256 of the artifact; that it loads the way
+the server loads it (model.skops with skops' default trusted types only, no
+pickle and no custom classes; model.json as PhishGuard tree JSON or XGBoost
+JSON, read as data); 35 input features; classes 0 and 1; that every
+verification sample is reproduced within 1e-6; metrics present and between 0
+and 1 (the server refuses activation otherwise); and a prediction with
+per-feature explanations on the sample URLs, done exactly as the server does it.
 Exit code 0 means the server would accept the model.
 """
 
@@ -49,7 +51,8 @@ def main(argv: list[str] | None = None) -> int:
         ok = False
     report = validate_artifact(d, manifest)
     for m in report.messages:
-        print(("ok   " if ("compatible" in m or "matches" in m or "loaded" in m or m.endswith(": ok")) else "FAIL ") + m)
+        print(("ok   " if ("compatible" in m or "matches" in m or "loaded" in m or "read as data" in m
+                     or "reproduced" in m or m.endswith(": ok")) else "FAIL ") + m)
     if not report.ok:
         ok = False
     if not report.metrics_ok:
@@ -60,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:
 
     provider = SklearnDetectionProvider.from_directory(d)
     cases = json.loads((KIT_ROOT / "examples" / "parity_vectors.json").read_text(encoding="utf-8"))["cases"][:8]
+    print(f"ok   artifact format: {manifest.artifact_format}")
+    if manifest.recommended_thresholds:
+        rt = manifest.recommended_thresholds
+        print(f"ok   recommended thresholds (shown in the console, not applied): suspicious {rt['suspicious']}, "
+              f"high {rt['high']} ({rt.get('selected_on', '?')})")
     print(f"ok   explanation method: {provider._explainer_kind}"
           + ("  (no per-link explanations: see ML_TRAINING_HANDOVER.md, Explainability)" if provider._explainer_kind in ("none", "global_importance") else ""))
     for case in cases:

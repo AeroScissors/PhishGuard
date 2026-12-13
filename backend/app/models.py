@@ -192,6 +192,11 @@ class ModelVersion(Base):
     metrics: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     evaluation_methodology: Mapped[str] = mapped_column(Text, nullable=False)
     decision_threshold: Mapped[float] = mapped_column(Float, default=0.5, nullable=False)
+    # skops | phishguard_tree_json | xgboost_json (see detection providers/artifacts.py)
+    artifact_format: Mapped[str] = mapped_column(String(32), nullable=False, default="skops", server_default="skops")
+    explanation_method: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")
+    # Thresholds the trainer picked on validation data. Shown to admins, never applied automatically.
+    recommended_thresholds: Mapped[dict | None] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="registered")  # registered | active | inactive | invalid
     compatible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     metrics_valid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

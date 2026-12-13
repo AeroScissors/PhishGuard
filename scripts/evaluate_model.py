@@ -1,28 +1,36 @@
 #!/usr/bin/env python3
-"""Evaluate a registered PhishGuard model on independent URL lists.
+"""Evaluate a PhishGuard model on independent URL lists.
 
 The script reads URLs as text only. It never opens, resolves or fetches any
 URL, so it is safe to run on lists of live phishing links.
 
 Inputs are plain text files with one URL per line (blank lines and lines
-starting with '#' are ignored). Each URL is parsed and featurised exactly as
-the backend does for a link check (``parse_url`` then
-``extract_from_parsed``), then scored by:
+starting with '#' are ignored). Give each list as ``NAME=PATH`` (or just
+``PATH``, named after the file). ``--phishing`` and ``--legitimate`` can each
+be repeated, so every source is reported on its own as well as combined.
 
-* the model in ``--model-dir`` (loaded through the same integrity-checked,
-  trusted-types-only loader the backend uses), and
+Each URL is parsed and featurised exactly as the backend does for a link check
+(``parse_url`` then ``extract_from_parsed``), then scored by:
+
+* the model in ``--model-dir``, loaded through the same integrity-checked
+  loader the backend uses (skops with trusted types only, PhishGuard tree
+  JSON or XGBoost JSON, with the manifest's verification samples recomputed);
 * the built-in heuristic engine, for comparison.
 
-Reported numbers:
+For every threshold the report gives precision, recall, F1 and false positive
+rate, overall, per list and per URL shape. Thresholds evaluated:
 
-* ``label``: the model's own prediction at the manifest's decision_threshold.
-* ``warned_by_url_shape``: the warned count split into host-only URLs
-  (``https://site.example/``) and URLs with a path or query, because a model
-  can learn that difference from its training data instead of phishing signs.
-* ``warned``: the risk level the user would see with the default console
-  thresholds (suspicious at 50, high at 80 for a model; 30 and 60 for the
-  heuristic engine). A URL counts as warned when its level is suspicious or
-  high.
+* ``console_suspicious`` 0.5 and ``console_high`` 0.8: the console's default
+  model thresholds (a link is warned at "suspicious" or above);
+* ``decision``: the manifest's decision_threshold (the model's own label);
+* ``recommended_suspicious`` / ``recommended_high``: the manifest's
+  recommended thresholds, when it has them;
+* any extra values from ``--thresholds``.
+
+URL shape: ``host_only`` (no path beyond "/" and no query) or ``deep``.
+Legitimate deep links are reported separately because a model trained on
+home pages as the legitimate class can learn "has a path" instead of phishing
+signs. The heuristic engine is scored at its console thresholds (30 / 60).
 
 URLs that cannot be parsed are counted and skipped. Duplicate URLs are
 removed. ``--per-domain-cap`` keeps at most N URLs per registrable domain so a
@@ -31,7 +39,8 @@ few large sites or campaigns do not dominate the result.
 Example::
 
     python scripts/evaluate_model.py --model-dir models/lr-baseline-v1 \
-        --phishing phishing.txt --legitimate legitimate.txt \
+        --phishing phishing-db=phishing.txt \
+        --legitimate curated=legitimate.txt --legitimate deep=deep-links.txt \
         --sample 20000 --per-domain-cap 3 --out result.json
 """
 
@@ -41,7 +50,7 @@ import argparse
 import json
 import random
 import sys
-from collections import Counter, defaultdict
+from collections import defaultdict
 from pathlib import Path
 
 from phishguard_detection.features import extract_from_parsed
@@ -50,7 +59,6 @@ from phishguard_detection.providers.sklearn_provider import SklearnDetectionProv
 from phishguard_detection.url_parsing import URLParseError, parse_url
 from phishguard_detection.verdicts import Thresholds
 
-MODEL_THRESHOLDS = Thresholds(suspicious=50, high=80)
 HEURISTIC_THRESHOLDS = Thresholds(suspicious=30, high=60)
 
 
@@ -89,25 +97,9 @@ def featurise(urls: list[str], per_domain_cap: int | None, limit: int | None) ->
     return rows, unparseable
 
 
-def _shape(features) -> str:
+def url_shape(features) -> str:
     v = features.values
-    return "with_path_or_query" if v["path_length"] > 1 or v["query_length"] > 0 else "host_only"
-
-
-def score(provider, thresholds: Thresholds, rows: list) -> dict:
-    label = Counter()
-    warned = Counter()
-    by_shape: dict[str, Counter] = defaultdict(Counter)
-    for _, features in rows:
-        result = provider.predict(features, thresholds)
-        is_warned = result.risk_level.value in ("suspicious", "high")
-        label[result.prediction] += 1
-        warned["yes" if is_warned else "no"] += 1
-        shape = by_shape[_shape(features)]
-        shape["total"] += 1
-        shape["warned"] += int(is_warned)
-    return {"label_phishing": label["phishing"], "warned": warned["yes"], "total": len(rows),
-            "warned_by_url_shape": {k: dict(c) for k, c in sorted(by_shape.items())}}
+    return "deep" if v["path_length"] > 1 or v["query_length"] > 0 else "host_only"
 
 
 def metrics(tp: int, fn: int, fp: int, tn: int) -> dict:
@@ -121,21 +113,45 @@ def metrics(tp: int, fn: int, fp: int, tn: int) -> dict:
             "f1": f1, "false_positive_rate": div(fp, fp + tn)}
 
 
-def summarise(phish: dict | None, legit: dict | None, key: str) -> dict:
-    tp = phish[key] if phish else 0
-    fn = phish["total"] - phish[key] if phish else 0
-    fp = legit[key] if legit else 0
-    tn = legit["total"] - legit[key] if legit else 0
+def confusion(records, flagged) -> dict:
+    tp = fn = fp = tn = 0
+    for rec in records:
+        hit = flagged(rec)
+        if rec["label"]:
+            tp, fn = tp + hit, fn + (not hit)
+        else:
+            fp, tn = fp + hit, tn + (not hit)
     return metrics(tp, fn, fp, tn)
+
+
+def breakdown(records, flagged) -> dict:
+    out = {"all": confusion(records, flagged)}
+    for key in ("list", "shape"):
+        for value in sorted({r[key] for r in records}):
+            out[f"{key}:{value}"] = confusion([r for r in records if r[key] == value], flagged)
+    for name, shape in (("legitimate_deep_links", "deep"), ("legitimate_host_only", "host_only")):
+        part = [r for r in records if not r["label"] and r["shape"] == shape]
+        warned = sum(1 for r in part if flagged(r))
+        out[name] = {"rows": len(part), "warned": warned,
+                     "false_positive_rate": round(warned / len(part), 6) if part else None}
+    return out
+
+
+def _named(value: str) -> tuple[str, Path]:
+    if "=" in value:
+        name, path = value.split("=", 1)
+        return name.strip(), Path(path)
+    return Path(value).stem, Path(value)
 
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model-dir", required=True, type=Path)
-    p.add_argument("--phishing", type=Path, help="text file of phishing URLs")
-    p.add_argument("--legitimate", type=Path, help="text file of legitimate URLs")
+    p.add_argument("--phishing", action="append", default=[], help="NAME=PATH of phishing URLs (repeatable)")
+    p.add_argument("--legitimate", action="append", default=[], help="NAME=PATH of legitimate URLs (repeatable)")
     p.add_argument("--sample", type=int, default=None, help="random sample of at most N URLs per list")
     p.add_argument("--per-domain-cap", type=int, default=None)
+    p.add_argument("--thresholds", default="", help="extra probability thresholds, comma separated")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--out", type=Path)
     args = p.parse_args(argv)
@@ -143,32 +159,47 @@ def main(argv: list[str] | None = None) -> int:
         p.error("give --phishing, --legitimate or both")
 
     model = SklearnDetectionProvider.from_directory(args.model_dir)
+    manifest = model.manifest
     heuristic = HeuristicDetectionProvider()
-    rng = random.Random(args.seed)
-    report: dict = {"model": model.version, "explanation_method": model._explainer_kind,
-                    "decision_threshold": model.manifest.decision_threshold,
-                    "model_thresholds": vars(MODEL_THRESHOLDS), "heuristic_thresholds": vars(HEURISTIC_THRESHOLDS),
-                    "sample": args.sample, "per_domain_cap": args.per_domain_cap, "seed": args.seed, "lists": {}}
-    scored: dict[str, dict] = {}
-    for name, path in (("phishing", args.phishing), ("legitimate", args.legitimate)):
-        if path is None:
-            continue
-        urls = read_urls(path)
-        rng.shuffle(urls)
-        rows, unparseable = featurise(urls, args.per_domain_cap, args.sample)
-        report["lists"][name] = {"file": path.name, "unique_urls": len(urls), "unparseable_skipped": unparseable,
-                                 "evaluated": len(rows), "domains": len({d for d, _ in rows}),
-                                 "https_share": round(sum(f.values["uses_https"] for _, f in rows) / max(1, len(rows)), 4)}
-        scored[name] = {"model": score(model, MODEL_THRESHOLDS, rows),
-                        "heuristic": score(heuristic, HEURISTIC_THRESHOLDS, rows)}
-        report["lists"][name]["scores"] = scored[name]
+    thresholds = {"console_suspicious": 0.5, "console_high": 0.8, "decision": manifest.decision_threshold}
+    rec = manifest.recommended_thresholds
+    if rec:
+        thresholds["recommended_suspicious"] = rec["suspicious"]
+        thresholds["recommended_high"] = rec["high"]
+    for t in filter(None, (x.strip() for x in args.thresholds.split(","))):
+        thresholds[f"extra_{t}"] = float(t)
 
-    for engine in ("model", "heuristic"):
-        phish = scored.get("phishing", {}).get(engine)
-        legit = scored.get("legitimate", {}).get(engine)
-        report[engine] = {"warned": summarise(phish, legit, "warned")}
-        if engine == "model":
-            report[engine]["label"] = summarise(phish, legit, "label_phishing")
+    rng = random.Random(args.seed)
+    report: dict = {"model": model.version, "artifact_format": manifest.artifact_format,
+                    "explanation_method": model._explainer_kind, "thresholds": thresholds,
+                    "recommended_thresholds": rec, "heuristic_thresholds": vars(HEURISTIC_THRESHOLDS),
+                    "sample": args.sample, "per_domain_cap": args.per_domain_cap, "seed": args.seed, "lists": {}}
+    records: list[dict] = []
+    for label, entries in ((1, args.phishing), (0, args.legitimate)):
+        for entry in entries:
+            name, path = _named(entry)
+            if name in report["lists"]:
+                p.error(f"list name {name!r} is used twice")
+            urls = read_urls(path)
+            rng.shuffle(urls)
+            rows, unparseable = featurise(urls, args.per_domain_cap, args.sample)
+            shapes: dict[str, int] = defaultdict(int)
+            for _, features in rows:
+                shape = url_shape(features)
+                shapes[shape] += 1
+                h = heuristic.predict(features, HEURISTIC_THRESHOLDS)
+                records.append({"list": name, "label": label, "shape": shape,
+                                "p": model.probability(features.vector),
+                                "heuristic_warned": h.risk_level.value in ("suspicious", "high")})
+            report["lists"][name] = {
+                "file": path.name, "label": "phishing" if label else "legitimate", "unique_urls": len(urls),
+                "unparseable_skipped": unparseable, "evaluated": len(rows), "domains": len({d for d, _ in rows}),
+                "by_shape": dict(shapes),
+                "https_share": round(sum(f.values["uses_https"] for _, f in rows) / max(1, len(rows)), 4)}
+
+    report["model_at"] = {name: {"threshold": t, **breakdown(records, lambda r, t=t: r["p"] >= t)}
+                          for name, t in thresholds.items()}
+    report["heuristic"] = breakdown(records, lambda r: r["heuristic_warned"])
 
     text = json.dumps(report, indent=2)
     if args.out:

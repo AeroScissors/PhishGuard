@@ -1,9 +1,10 @@
-"""scikit-learn model provider.
+"""Trained model provider.
 
-Loads a registered, integrity-checked skops artifact and returns predictions
-with per-feature explanations. SHAP is used when installed; otherwise linear
-models report coefficient x value contributions and tree ensembles report
-global feature importances (clearly labelled as not URL-specific).
+Loads a registered, integrity-checked model artifact (skops, PhishGuard tree
+JSON or XGBoost JSON; see ``artifacts.py``) and returns predictions with
+per-feature explanations for the link being checked. The explanation method
+depends on the format (see ``model_engines.py``). The class keeps its original
+name because the server, the kit and the tests import it by that name.
 """
 
 from __future__ import annotations
@@ -12,10 +13,10 @@ import time
 from pathlib import Path
 
 from ..features import FeatureSet
-from ..schema import FEATURE_NAMES
 from ..verdicts import RiskLevel, Thresholds, classify_score
-from .artifacts import ModelManifest, load_skops_model, read_manifest
+from .artifacts import ModelManifest, load_model, read_manifest, verify_samples
 from .base import DetectionMode, DetectionProvider, ProviderResult, ScoreType
+from .model_engines import SkopsEngine
 
 TOP_EXPLANATIONS = 6
 
@@ -24,17 +25,21 @@ class SklearnDetectionProvider(DetectionProvider):
     mode = DetectionMode.TRAINED_MODEL
 
     def __init__(self, model, manifest: ModelManifest) -> None:
-        self._model = model
+        # A bare scikit-learn estimator is wrapped like a skops-loaded one.
+        self._engine = model if hasattr(model, "explanation_method") else SkopsEngine(model)
         self._manifest = manifest
-        self._phish_index = list(model.classes_).index(1)
-        self._explainer = None
-        self._explainer_kind = self._init_explainer()
+        self._explainer_kind = self._engine.explanation_method
 
     @classmethod
     def from_directory(cls, directory: Path) -> "SklearnDetectionProvider":
         manifest = read_manifest(directory)
-        model = load_skops_model(directory, manifest)
-        return cls(model, manifest)
+        engine = load_model(directory, manifest)
+        # Checked on every load, not only at registration and activation, so a
+        # model whose behaviour changed (edited file with a rewritten hash, a
+        # different library version) is never served.
+        if manifest.verification_samples:
+            verify_samples(engine, manifest)
+        return cls(engine, manifest)
 
     @property
     def version(self) -> str:
@@ -44,39 +49,15 @@ class SklearnDetectionProvider(DetectionProvider):
     def manifest(self) -> ModelManifest:
         return self._manifest
 
-    def _init_explainer(self) -> str:
-        try:
-            import shap  # noqa: F401
-        except ImportError:
-            shap = None
-        if shap is not None and (hasattr(self._model, "estimators_") or hasattr(self._model, "tree_")):
-            try:
-                import shap as _shap
+    @property
+    def explanation_units(self) -> str:
+        return self._engine.explanation_units
 
-                self._explainer = _shap.TreeExplainer(self._model)
-                return "shap_tree"
-            except Exception:  # noqa: BLE001 - fall back to cheaper explanations
-                self._explainer = None
-        if hasattr(self._model, "coef_"):
-            return "linear_contribution"
-        if hasattr(self._model, "feature_importances_"):
-            return "global_importance"
-        return "none"
+    def probability(self, vector: list[float]) -> float:
+        return self._engine.predict_proba(vector)
 
     def _explain(self, vector: list[float]) -> list[dict]:
-        contributions: list[tuple[str, float, float]] = []
-        if self._explainer_kind == "shap_tree" and self._explainer is not None:
-            values = self._explainer.shap_values([vector])
-            row = values[self._phish_index][0] if isinstance(values, list) else values[0]
-            if getattr(row, "ndim", 1) > 1:
-                row = row[:, self._phish_index]
-            contributions = [(n, float(c), v) for n, c, v in zip(FEATURE_NAMES, row, vector, strict=True)]
-        elif self._explainer_kind == "linear_contribution":
-            coef = self._model.coef_[0]
-            contributions = [(n, float(c) * v, v) for n, c, v in zip(FEATURE_NAMES, coef, vector, strict=True)]
-        elif self._explainer_kind == "global_importance":
-            contributions = [(n, float(c), v) for n, c, v in zip(FEATURE_NAMES, self._model.feature_importances_, vector, strict=True)]
-        contributions.sort(key=lambda t: -abs(t[1]))
+        contributions = sorted(self._engine.contributions(vector), key=lambda t: -abs(t[1]))
         out = []
         for name, contrib, value in contributions[:TOP_EXPLANATIONS]:
             if contrib == 0:
@@ -91,7 +72,7 @@ class SklearnDetectionProvider(DetectionProvider):
     def predict(self, features: FeatureSet, thresholds: Thresholds) -> ProviderResult:
         start = time.perf_counter()
         vector = features.vector
-        proba = float(self._model.predict_proba([vector])[0][self._phish_index])
+        proba = float(self._engine.predict_proba(vector))
         score = round(proba * 100, 2)
         level = classify_score(score, thresholds)
         try:

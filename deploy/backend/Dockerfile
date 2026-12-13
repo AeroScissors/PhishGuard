@@ -28,7 +28,7 @@ RUN --mount=type=bind,source=deploy/certs,target=/tmp/build-ca \
       cat /etc/ssl/certs/ca-certificates.crt $extra > /tmp/build-ca-bundle.pem; \
       export PIP_CERT=/tmp/build-ca-bundle.pem; \
     fi; \
-    pip install -c /app/constraints.txt "/app/detection[ml]" /app/threat_intelligence /app/backend "cryptography>=43"; \
+    pip install -c /app/constraints.txt "/app/detection[ml,xgboost]" /app/threat_intelligence /app/backend "cryptography>=43"; \
     rm -rf /root/.cache /tmp/build-ca-bundle.pem
 
 # Reviewed model directories shipped with the product (read-only). The backend

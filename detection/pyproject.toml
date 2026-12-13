@@ -15,6 +15,9 @@ dependencies = [
 [project.optional-dependencies]
 ml = ["scikit-learn>=1.4", "skops>=0.10", "numpy>=1.26"]
 explain = ["shap>=0.45"]
+# Loads native XGBoost JSON models. xgboost-cpu has Linux (x86_64, aarch64) and Windows wheels;
+# on macOS install the "xgboost" package instead.
+xgboost = ["xgboost-cpu>=3.0", "numpy>=1.26"]
 
 [tool.setuptools.packages.find]
 include = ["phishguard_detection*"]

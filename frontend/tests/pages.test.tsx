@@ -62,6 +62,18 @@ describe("models page", () => {
     expect(calls.find((c) => c.url.endsWith("/m1/activate"))!.body).toMatchObject({ confirm: true });
   });
 
+  it("shows the model format, explanation method and suggested thresholds without applying them", async () => {
+    const model = { id: "m2", model_version: "xgb-2027-01", algorithm: "xgboost.XGBClassifier", artifact_sha256: "cd".repeat(32), feature_schema_version: "1.0.0", server_feature_schema_version: "1.0.0",
+      training_date: "2027-01-01T00:00:00Z", metrics: { precision: 0.9 }, metrics_source: "manifest", status: "registered", compatible: true, metrics_valid: true, validation_messages: [],
+      artifact_format: "xgboost_json", explanation_method: "tree_shap", recommended_thresholds: { suspicious: 0.42, high: 0.775, selected_on: "validation", method: "fpr" } };
+    const calls = mockApi([me(), { path: "/api/v1/models", body: { items: [model], status, empty_state: null, feature_schema_version: "1.0.0" } },
+      { path: "/api/v1/models/schema", body: { version: "1.0.0", features: [] } }]);
+    renderAt(<Models />);
+    expect(await screen.findByText("XGBoost JSON. Per-link reasons: SHAP values")).toBeInTheDocument();
+    expect(screen.getByText(/Suggested thresholds: suspicious 42\.0, high 77\.5, chosen on validation\. Not applied/)).toBeInTheDocument();
+    expect(calls.some((c) => c.method && c.method !== "GET")).toBe(false);
+  });
+
   it("states that training is not configured", async () => {
     mockApi([me(), { path: "/api/v1/retraining", body: { items: [], training_configured: false, training_status_text: "Training not configured",
       eligible: { approved_false_positive: 0, approved_false_negative: 0, pending_feedback_excluded: 3, threat_feed_indicators: 0 } } }]);

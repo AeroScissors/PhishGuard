@@ -96,21 +96,34 @@ in practice.
 
 ## Models and retraining
 
-- **Built-in retraining is logistic regression only, from the command line.**
-  `phishguard retrain` trains and registers; the console shows the job but
+- **Built-in retraining runs from the command line only.** `phishguard
+  retrain` trains (five algorithms) and registers; the console shows the job but
   cannot start training. Console feedback alone is rarely enough to train on, so
   a base dataset is normally needed. On synthetic data it produces trivially
   perfect metrics, which says nothing about real performance.
 - **Threat-feed rows in exported datasets are computed from sanitised URLs**,
   so some of their features differ from what the server computes at check time.
-- **Only scikit-learn models in skops format load.** Other libraries need a new
-  provider (MODEL_INTEGRATION.md).
+- **Three model formats load:** scikit-learn linear models in skops,
+  scikit-learn trees in PhishGuard tree JSON, and XGBoost JSON. LightGBM,
+  CatBoost, ONNX and `HistGradientBoostingClassifier` need a new engine
+  (MODEL_INTEGRATION.md). `phishguard-pipeline manifest` writes skops manifests
+  only; use the kit's `make_manifest.py` for the other formats.
+- **Tree path contributions are not SHAP values.** Random forest and gradient
+  boosting models are explained with per-link path contributions, which add up
+  to the score but can split credit unevenly between features that work
+  together. XGBoost models get exact TreeSHAP values.
+- **Suggested thresholds are only shown.** A model's recommended thresholds
+  appear on the Models page; the administrator has to set them in Settings.
+- **xgboost-cpu has no macOS wheel.** The server image is Linux; training on
+  macOS needs the `xgboost` package of the same version.
 - **Model metrics are not verified for externally trained models.** They come
   from the manifest. Built-in retraining writes metrics it measured itself.
 - **The extension does not send fragments or user names and passwords**, so a
   model trained on raw URLs would see features at check time that differ from
   training. The ML training kit featurises in the extension's form by default.
-- **SHAP explanations need an extra package** not included in the default image.
+- **SHAP for scikit-learn models needs an extra package** not included in the
+  default image, and no scikit-learn tree model loads from skops anyway, so in
+  practice it is unused. XGBoost's SHAP values need no extra package.
 
 ## Not included
 
