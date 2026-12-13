@@ -8,6 +8,55 @@ complete below was built and exercised by at least one of those runs.
 production use, the heuristic rules catch only a small share of phishing on
 independent data, and several environments were not tested (see "Untested" and "Unverified").
 
+## Fourth round: tree models and lr-multisource-v2 review (13 December 2026)
+
+### Tested
+
+- **Tree models without pickle:** random forest, extra trees and gradient
+  boosting are saved as `phishguard_tree_json`, which the server reads as data
+  and evaluates in plain Python. XGBoost is saved as its own JSON model, whose
+  structure is checked before it is loaded. Binary model files are refused, and
+  the skops trusted-type list is unchanged. Every JSON model carries
+  verification samples that are recomputed at registration, at activation and
+  on every load, so a model whose file was changed or rewritten together with
+  its hash is refused.
+- **Explanations:** XGBoost verdicts use TreeSHAP values; the other tree models
+  use per-tree path contributions (exact, but not SHAP). Logistic regression is
+  unchanged. The 35-feature schema and the API are unchanged; the models list
+  gains three additive fields.
+- **Suggested thresholds:** chosen on validation sites only, shown in the
+  console and never applied automatically.
+- **Retraining:** `phishguard retrain --algorithm` covers all five algorithms
+  with a train, validation and test split by site, and reports results by
+  source and by URL shape. An XGBoost retrain ran inside the clean Docker install
+  and was registered but not activated.
+- **Training kit 2.0.0:** XGBoost by default, dataset audit, feature ablation,
+  a choice for URLs without a scheme, and the Kaggle notebook updated; checked
+  on synthetic data (see TEST_REPORT.md).
+- **Evaluation of lr-multisource-v2:** see TEST_REPORT.md and
+  `EVALUATION_AND_BIAS.md`. It warns on far fewer legitimate links than
+  lr-baseline-v1, but catches less than half of the phishing list at 0.5.
+
+### Untested
+
+- A real Kaggle run of the kit and training on real data.
+- Tree models with real Gmail, Outlook Web or Google Search.
+- xgboost on macOS and Docker on Windows.
+
+### Partial
+
+- One end-to-end test is flaky (it failed in three slower runs and passed in
+  the last two full runs); see TEST_REPORT.md.
+- `model_pipeline` still writes manifests for skops models only; use the
+  kit's `make_manifest.py` for tree models.
+
+### Deferred
+
+- Activating any model, which is the administrator's decision. lr-multisource-v2
+  was not added or activated.
+- HistGradientBoosting and LightGBM.
+- Merging into `main`.
+
 ## Third round: lr-baseline-v1 model (13 December 2026)
 
 ### Tested

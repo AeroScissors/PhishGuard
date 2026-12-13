@@ -8,6 +8,70 @@ Playwright). Nothing here was estimated.
 All test data uses reserved or synthetic names (`.test`, `.example`,
 `192.0.2.0/24`). No test contacts a real phishing site or a real threat feed.
 
+## Fourth round: tree models and lr-multisource-v2 review (13 December 2026)
+
+Runs made after adding the `phishguard_tree_json` and `xgboost_json` model
+formats, the version 2.0.0 training kit and the new retraining options, on the
+final `develop` code. These numbers replace earlier ones where they differ.
+
+### Test suites
+
+| Suite | Result |
+|---|---|
+| Detection engine, including 20 new tree-model tests (export, loading, tampering, size limits, explanations, verification samples) | **124 passed** |
+| Backend API (real PostgreSQL 16 and Redis), including 11 new model-format tests | **98 passed**, 0 failed |
+| Threat intelligence | **8 passed** |
+| Model pipeline | **2 passed** |
+| Admin console unit (Vitest), TypeScript check and production build | **15 passed**; typecheck clean; build OK |
+| Extension unit (Vitest) and TypeScript check | **26 passed**; typecheck clean |
+| Extension end-to-end, real Chromium against a fresh backend per run | last two full runs **24 passed**, 22.4 s and 22.5 s; see the flaky test below |
+| Ruff (`F`, `E9`, `B`) on all Python | clean |
+| `pip-audit` on `constraints.txt` and on the installed training kit packages | no known vulnerabilities |
+| `npm audit` (console and extension) | 0 vulnerabilities |
+| Database migration `0002` on a scratch database | upgrade and downgrade worked; `alembic check` clean |
+| Docker Compose clean install from a `git archive` of the code, built with `--no-cache` | all services healthy; migrations 0001 and 0002 ran; backend log `bundled model lr-baseline-v1: installed`; xgboost 3.4.1 and scikit-learn 1.10.0 import and fit in the image; **smoke test with `--model-cycle`: all 17 checks passed** |
+| `phishguard retrain --algorithm xgboost` inside the running container on a 3,000-row synthetic base dataset | exit 0; registered as `xgboost_json` with `tree_shap` explanations; not activated; detection stayed on the heuristic rules |
+
+**Flaky end-to-end test.** "each blocked attempt is recorded, not only the
+first" failed in three full runs and passed when run alone. The round-3 code
+passed all 24 in the same environment, and the round-4 code then passed all 24
+twice in a row on fresh backends. The failing runs were slower (35 to 54 s
+against 22 s), so the test looks timing-sensitive, but this is not proven to be
+unrelated to the change.
+
+### Training kit 2.0.0
+
+On synthetic data with reserved domains: the parity check passed (41 URLs);
+`featurize.py` and `audit_dataset.py` ran; for each of the five algorithms
+(logistic regression, random forest, extra trees, gradient boosting, XGBoost)
+`train_example.py`, `make_manifest.py` and `verify_artifact.py` ran and the
+artifact passed. The Kaggle notebook's code cells, run as a script with Kaggle
+paths replaced and package installation skipped, exited 0 and produced the
+ZIP. The notebook was not run on Kaggle.
+
+### lr-multisource-v2
+
+The artifact matches its manifest hash, loads with the unchanged trusted-type
+list and passes validation. It was not added to the repository or activated.
+The independent evaluation (URL text only) and the dataset-bias notes are kept
+with the release notes as `EVALUATION_AND_BIAS.md`. In short, at threshold 0.5
+it caught 42 to 48% of the phishing list and warned on 8.2 to 10.6% of the
+legitimate stand-in links (6.6 to 9.2% of deep links); at 0.8 it caught 11.5 to
+15.0% and warned on 0.66 to 1.05%.
+
+### Environment note
+
+Docker build containers on this machine needed the full CA bundle of the
+network's TLS proxy in `deploy/certs/`, not only the agent proxy's
+certificate. This is a property of the test network, not of PhishGuard, and
+nothing in the repository was changed for it.
+
+### Not tested this round
+
+- A real Kaggle run of the kit, or training on real data.
+- Tree models with real Gmail, Outlook Web or Google Search.
+- xgboost on macOS (the wheel needs `libomp`) and Docker on Windows.
+
 ## Third round: lr-baseline-v1 model (13 December 2026)
 
 Runs made after integrating the `lr-baseline-v1` model and adding built-in
