@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phishguard-detection"
+version = "1.0.0"
+description = "PhishGuard URL feature extraction, heuristic detection and model provider interface"
+requires-python = ">=3.11"
+dependencies = [
+    "tldextract>=5.1",
+    "idna>=3.6",
+]
+
+[project.optional-dependencies]
+ml = ["scikit-learn>=1.4", "skops>=0.10", "numpy>=1.26"]
+explain = ["shap>=0.45"]
+
+[tool.setuptools.packages.find]
+include = ["phishguard_detection*"]
+
+[tool.setuptools.package-data]
+phishguard_detection = ["data/*.json"]
