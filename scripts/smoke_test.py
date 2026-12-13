@@ -32,6 +32,8 @@ def main() -> int:
     ap.add_argument("--email", required=True)
     ap.add_argument("--setup-token")
     ap.add_argument("--insecure", action="store_true", help="accept a self-signed certificate")
+    ap.add_argument("--model-cycle", action="store_true",
+                    help="also activate the shipped lr-baseline-v1 model, check one link with it, then roll it back")
     a = ap.parse_args()
     password = os.environ.get("PHISHGUARD_SMOKE_PASSWORD", "")
     if not password:
@@ -97,6 +99,24 @@ def main() -> int:
 
     s, an = call("GET", "/api/v1/analytics?days=1")
     expect("dashboard counts the checks", s == 200 and an.get("totals", {}).get("checked", 0) >= len(CASES), an.get("totals"))
+
+    s, models = call("GET", "/api/v1/models")
+    shipped = next((m for m in models.get("items", []) if m.get("id") == "lr-baseline-v1"), None)
+    expect("shipped model lr-baseline-v1 is registered", s == 200 and shipped is not None and shipped.get("compatible"),
+           shipped)
+    if a.model_cycle and shipped:
+        was_active = shipped.get("status") == "active"
+        if not was_active:
+            s, body = call("POST", "/api/v1/models/lr-baseline-v1/activate", {"confirm": True, "reason": "smoke test"})
+            expect("shipped model activated", s == 200, body)
+        s, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
+        det = v.get("detection", {})
+        expect("check uses the trained model", s == 200 and det.get("mode") == "trained_model"
+               and det.get("provider_version") == "lr-baseline-v1@1.0.0", det)
+        expect("model verdict is explained", det.get("explanation_method") == "linear_contribution" and bool(det.get("explanations")), det)
+        if not was_active:
+            s, body = call("POST", "/api/v1/models/lr-baseline-v1/rollback", {})
+            expect("rolled back to rule-based detection", s == 200 and body.get("status", {}).get("detection_mode") == "heuristic", body)
 
     print(f"\n{'All checks passed' if not failures else str(failures) + ' check(s) failed'}")
     return 1 if failures else 0
