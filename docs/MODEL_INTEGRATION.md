@@ -2,7 +2,9 @@
 
 How detection providers fit into PhishGuard, and what changes when a trained
 model arrives. For the data and artifact contract a model trainer has to meet,
-see [ML_TRAINING_HANDOVER.md](ML_TRAINING_HANDOVER.md).
+see [ML_TRAINING_HANDOVER.md](ML_TRAINING_HANDOVER.md). The ML training kit
+(`scripts/build_ml_training_kit.py`) carries the full contract as
+`MODEL_INTEGRATION_SPEC.md`.
 
 ## Current state
 

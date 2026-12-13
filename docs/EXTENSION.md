@@ -103,9 +103,27 @@ the page the click came from is sent.
    [BROWSER_LIMITATIONS.md](BROWSER_LIMITATIONS.md) for what this can and
    cannot stop.
 
-Verdicts are cached in the extension (10 minutes by default, set on the server).
-Clicks on links to the same host as the current page are not intercepted; the
-navigation fallback still checks them.
+Allow verdicts are cached in the extension (10 minutes by default, set on the
+server). Warn and block verdicts are cached for at most 5 seconds, so every
+attempt reaches the server and is recorded. The server sends a policy version
+with each verdict and with the rule sync; when it changes (a list, setting,
+feed or model change, or a temporary rule expiring) the extension clears its
+cache.
+
+Clicks on links to the same host as the current page are not intercepted,
+unless the link is a known redirect wrapper (for example a search page's own
+`/url?q=...`), which is checked by its destination. The navigation fallback
+still checks every other same-host navigation.
+
+If the content script cannot reach the background worker (the extension was
+reloaded or updated while the page was open, or messaging fails), it lets the
+link open normally instead of cancelling it. A check that finishes after the
+user has already moved on to another page in the same tab is ignored.
+
+When the user continues past a block that the browser enforces, a temporary
+per-tab rule lets that page open once. It ends when the page has loaded, the
+tab closes, or after 30 seconds. Blocks enforced by the browser are reported
+to the server so they appear in the verdict history.
 
 ## Warning page
 

@@ -8,7 +8,83 @@ Playwright). Nothing here was estimated.
 All test data uses reserved or synthetic names (`.test`, `.example`,
 `192.0.2.0/24`). No test contacts a real phishing site or a real threat feed.
 
-## Summary
+## Second review (13 December 2026)
+
+Runs made after the second engineering and security review, on the final
+`develop` code. These numbers replace the first-round numbers in the summary
+below where they differ.
+
+| Suite | Result |
+|---|---|
+| Detection engine, including the ML training kit build and parity test | **104 passed**, 0 failed |
+| Threat intelligence | **8 passed** |
+| Model pipeline | **2 passed** |
+| Backend API (real PostgreSQL and Redis), including 8 new regression tests | **68 passed**, 0 failed |
+| Extension unit (Vitest) and TypeScript check | **26 passed**; typecheck clean; build OK |
+| Admin console unit (Vitest), TypeScript check and production build | **14 passed**; typecheck clean; build OK |
+| Extension end-to-end, real Chromium against a real backend | **22 passed**, 0 failed, 22.4 s |
+| Ruff (`F`, `E9`, `B`) on all Python | clean |
+| `npm audit` (extension and console, all dependencies) | 0 known vulnerabilities |
+| `pip-audit` on `deploy/backend/constraints.txt` and the kit's requirements | no known vulnerabilities |
+| Docker Compose clean install from the final commit (repository files plus the network's CA in `deploy/certs/`) | all services healthy; **smoke test: all 12 checks passed** (this rebuild reused Docker's layer cache) |
+
+### Regression tests proved against the old code
+
+Each new test was first run against the code before the fix:
+
+- Backend, `backend/tests/test_review_regressions.py`: 5 of the 8 tests failed
+  on the old code (cached verdicts and browser rules outliving temporary list
+  rules, and blocks enforced in the browser not being recorded). All 8 pass now.
+- Extension end-to-end: 7 of the 10 new tests failed on the old code: a
+  same-site search wrapper was requested before being checked; repeated blocked
+  attempts were not recorded; blocks enforced by the browser were not recorded;
+  the temporary rule from Continue stayed in place; a slow check replaced a newer
+  page with a warning; and a click was swallowed when messaging the extension
+  threw or refused. The other 3 (two webmail look-alike pages and messaging that
+  rejects) passed before and after, as expected. All 22 pass now. Logs:
+  `review-2/e2e-new-tests-on-old-code.log` and `review-2/e2e-final-run.log` in
+  the delivery folder.
+
+The "messaging fails" tests run the built content script in a separate,
+extension-free Chromium with a stand-in `chrome` object that throws, rejects
+or refuses, because reloading an unpacked extension in headless Chromium
+unloads it instead of leaving the old content script behind.
+
+### ML training kit
+
+`ML_TRAINING_KIT.zip` was built from the repository and unpacked into a new
+folder with a fresh Python 3.12 virtual environment, installed only from the
+kit's `requirements.txt`. In that environment:
+
+- `check_parity.py` passed: 41 URLs, 35 features, schema 1.0.0, copied server
+  files unchanged. After a one-line edit to a copied file it failed, as it
+  should.
+- `featurize.py` on the example input wrote 24 rows, identical to the shipped
+  `example_features.csv`.
+- `train_example.py` refused the 24-row example without `--allow-small`; with
+  `--allow-small --dry-run` it showed a domain-grouped split with no shared
+  domains. **No model was fitted.**
+- With the `DummyClassifier` toolchain fixture (constant answers, not a model),
+  `verify_artifact.py` passed, `predict_example.py` scored URLs, and
+  `make_manifest.py` wrote and validated a manifest. A tampered artifact failed
+  the SHA-256 check, a pickle file renamed `.skops` was refused, and a
+  scikit-learn Pipeline loaded with explanation method `none`, as documented.
+- The Kaggle notebook's code cells were run in order in a simulated
+  `/kaggle` folder layout, with the fitting cell replaced by the fixture: kit
+  discovery, version check, parity, featurising, the 0.5 and 0.8 threshold
+  cell, the manifest cell's guard against placeholder text, prediction and
+  packaging all worked. It was **not run on Kaggle itself**.
+
+### Real webmail and search sites
+
+- Google Search: one signed-out results page was loaded in a cloud browser.
+  Results link through `www.google.com/goto?url=<opaque token>`, not
+  `/url?q=`. The extension was not loaded in that browser and no result was
+  clicked; see BROWSER_LIMITATIONS.md for what this means.
+- Gmail and Outlook on the web: **not tested.** They need signed-in mailboxes,
+  and no account was used. Only local look-alike pages with the same link
+  patterns were tested.
+
 
 | Suite | What it exercises | Result | Kind |
 |---|---|---|---|
@@ -88,19 +164,19 @@ file is committed, and the fresh-clone run passed.
 
 ## Environment notes
 
-- The build machine reaches the internet only through a proxy that containers
-  cannot use directly, and Alpine's package mirror was blocked. Images were built
-  from a temporary copy with proxy settings added at build time; those additions
-  are **not** in the repository. The repository's Dockerfiles avoid Alpine
-  packages for this reason. A normal machine with direct internet access should
-  not need any change, but that was not tested here.
+- First round: the build machine's network inspects HTTPS, and images were
+  built from a temporary copy with changes that were not in the repository.
+  Second review: the repository now supports this case (`deploy/certs/`), and a
+  clean copy of the repository built and passed the smoke test with nothing
+  added but the network's CA certificate in that folder. A machine without HTTPS
+  inspection was not available, so a build with that folder empty was not run.
 - The end-to-end tests ran against a backend started directly with uvicorn, not
   against the Compose stack.
 
 ## Not tested
 
-- Real Gmail, Outlook and Google search pages (their link wrapping is covered by
-  unit tests only).
+- Real Gmail and Outlook on the web (look-alike pages only), and clicking real
+  Google Search results with the extension loaded.
 - Single-page app navigation through the History API, iframes, the context menu
   "Open link in new tab", links opened from other apps, downloads.
 - Microsoft Edge and other Chromium browsers; managed (policy) installation of

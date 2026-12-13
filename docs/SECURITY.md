@@ -73,6 +73,14 @@ searching container logs and `docker inspect` output for each generated value
 
 ## Data handling
 
+- **What leaves the browser**: for each checked navigation the extension sends
+  the address to the PhishGuard server over HTTPS, without the fragment and
+  without any user name or password, but **with the full path and query
+  string**, which can contain tokens (for example password-reset links). The
+  server uses the full address in memory to compute features and stores only the
+  sanitised form described below. Treat the PhishGuard server as a system that
+  sees employees' browsing.
+
 - **URLs are sanitised before storage**: no user name or password, no fragment,
   every query value replaced with `[redacted]`, long or token-like path segments
   masked, length capped at 512. Cache keys use an HMAC of the normalised URL.
@@ -89,6 +97,16 @@ searching container logs and `docker inspect` output for each generated value
   changes, settings changes, device enrolment, revocation and rotation, code
   creation and revocation, feedback reviews, exports, feed changes, model scans,
   activation, rollback and deactivation. Readable by administrators only.
+
+## Dependencies
+
+- Backend Python packages are installed at exact versions from
+  `deploy/backend/constraints.txt`; the extension and console use npm lock
+  files. On 13 December 2026 `pip-audit` on the constraints and `npm audit` on
+  both lock files reported no known vulnerabilities. Rerun them before each
+  release.
+- The ML training kit pins the same scikit-learn, skops, numpy and scipy
+  versions as the server.
 
 ## Model artifacts
 

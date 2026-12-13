@@ -25,10 +25,15 @@ in practice.
 
 - **Chromium browsers only** (Chrome 116 or later). Only Chrome's bundled
   Chromium was tested. Edge, Brave and others were not.
-- **Real Gmail, Outlook and Google search pages were not tested.** Their link
-  wrappers are unwrapped and covered by unit tests, but page changes on those
-  sites could break link interception there. The navigation fallback still
-  checks the destination, after the request has started.
+- **Real Gmail and Outlook on the web were not tested** (they need signed-in
+  mailboxes). Their link wrappers are unwrapped, and tested on local look-alike
+  pages, but changes on those sites could break link interception there. The
+  navigation fallback still checks the destination, after the request has
+  started.
+- **Google Search results now go through an opaque redirect**
+  (`/goto?url=<token>`, seen on a real results page on 13 December 2026), so
+  their destination is checked only by the fallback, after Google forwards the
+  browser. See BROWSER_LIMITATIONS.md.
 - **Some navigations are checked only after the browser starts loading them:**
   typed addresses, bookmarks, links opened from other apps, redirects, and
   anything the click handler cannot see. A warning still replaces the page, but
@@ -63,9 +68,9 @@ in practice.
   reject it until it is trusted or replaced (INSTALLATION.md shows both).
 - **Tested on Linux only.** The Windows instructions follow Docker Desktop's
   normal behaviour but were not run.
-- **Images were built here only through a proxy workaround** that is not part of
-  the repository (see TEST_REPORT.md). A build on a machine with ordinary
-  internet access was not observed.
+- **A build on a network without HTTPS inspection was not observed.** Here the
+  build needed only the network's CA certificate in `deploy/certs/`, which is
+  supported and documented.
 - **No high availability, no automatic backups.** Backup and restore commands
   are documented.
 
@@ -90,6 +95,9 @@ in practice.
 - **Only scikit-learn models in skops format load.** Other libraries need a new
   provider (MODEL_INTEGRATION.md).
 - **Model metrics are not verified.** They come from the manifest.
+- **The extension does not send fragments or user names and passwords**, so a
+  model trained on raw URLs would see features at check time that differ from
+  training. The ML training kit featurises in the extension's form by default.
 - **SHAP explanations need an extra package** not included in the default image.
 
 ## Not included

@@ -29,6 +29,10 @@ reviews.
 - **Model integration, not training:** a replaceable provider interface and a
   model registry that validates, activates and rolls back scikit-learn models
   supplied later. See the [ML training handover](docs/ML_TRAINING_HANDOVER.md).
+- **ML training kit:** `python scripts/build_ml_training_kit.py` builds
+  `ML_TRAINING_KIT.zip`, which lets a developer train a compatible model (for
+  example in a Kaggle CPU notebook) without the rest of PhishGuard. Its sources
+  are in `ml_training_kit/`.
 - **Deployment:** Docker Compose with PostgreSQL, Redis, the API and an HTTPS
   gateway. Secrets and a self-signed certificate are generated on first start.
   Nothing is hard-coded, and the database and Redis are not exposed.
@@ -49,6 +53,10 @@ docker compose exec backend phishguard setup-token
 Open `https://<your-server>/`, accept or replace the self-signed certificate,
 and create the first administrator with the setup token. Then create an
 enrolment code under **Devices** and install the extension.
+
+If the build stops with a certificate error on a company network, put the
+network's CA certificate in `deploy/certs/` and build again (see
+`deploy/certs/README.md`).
 
 Full steps for Linux and Windows, custom ports, your own certificate, backups and
 upgrades are in [Installation](docs/INSTALLATION.md). To check an install:
@@ -81,7 +89,8 @@ covered.
 | `extension/` | Manifest V3 extension with unit and end-to-end tests |
 | `frontend/` | React admin console |
 | `deploy/` | Dockerfiles, gateway and Redis configuration |
-| `scripts/` | Install smoke test |
+| `ml_training_kit/` | Sources of the ML training kit (docs, scripts, Kaggle notebook, examples) |
+| `scripts/` | Install smoke test, ML training kit builder |
 | `sandbox/` | Design note for the optional URL sandbox (not shipped) |
 | `docs/` | Documentation |
 

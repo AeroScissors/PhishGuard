@@ -42,6 +42,23 @@ Open `https://<server-name>/` in a browser, paste the setup token, and create th
 first administrator (password at least 12 characters). The token works once and
 is deleted when the administrator is created.
 
+### If the build fails with a certificate error
+
+On some company networks the build stops with `CERTIFICATE_VERIFY_FAILED`
+(pip) or `SELF_SIGNED_CERT_IN_CHAIN` (npm). The network inspects HTTPS traffic
+and re-signs it with its own certificate authority, which the build containers
+do not trust. Ask your IT team for that CA certificate in PEM format, save it
+as `deploy/certs/<any-name>.crt`, and run `docker compose up -d --build` again.
+The certificate is used only while packages are downloaded; it is not added to
+the running containers and is never committed (see `deploy/certs/README.md`).
+
+If the build machine reaches the internet through an HTTP proxy, configure
+Docker's own proxy settings (Docker Desktop: Settings → Resources → Proxies;
+Linux: the daemon's `HTTP_PROXY` and `HTTPS_PROXY`), not the repository.
+
+Python packages are installed at the exact versions in
+`deploy/backend/constraints.txt`, so every build gets the same versions.
+
 ## Install on Windows
 
 1. Install Docker Desktop with the WSL 2 backend and start it.

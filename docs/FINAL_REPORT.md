@@ -8,21 +8,76 @@ complete below was built and exercised by at least one of those runs.
 been measured on real data, no model exists, and several environments were not
 tested (see "Unverified").
 
+## Second review (13 December 2026)
+
+A second engineering and security review against the original brief. Every
+fix below has a regression test that was run against the old code first and
+failed there, except where noted. Details and numbers are in
+[TEST_REPORT.md](TEST_REPORT.md).
+
+### Tested and fixed
+
+| Item | Finding | Fix |
+|---|---|---|
+| 1. Docker build on a clean computer | The build only worked here through changes outside the repository; Python dependencies were not pinned | Exact versions in `deploy/backend/constraints.txt`; a documented `deploy/certs/` folder for company HTTPS-inspection CAs. A clean copy built and passed the smoke test with only the network's CA added |
+| 2. Messaging failure | When the content script could not reach the background worker (extension reloaded or updated, messaging throws or refuses), the click was cancelled and nothing happened | The link now opens normally and the fallback checks it. 2 of the 3 new tests failed before (rejects already worked) |
+| 3. Same-site wrappers | A search page's own `/url?q=` link was not checked at click time because it pointed at the same site | Known wrappers are checked by destination |
+| 3. Slow checks | A slow check for an earlier page could replace the page the user had moved on to with a warning | Each tab tracks its newest navigation; stale results are dropped unless the tab is still on that site |
+| 3. Temporary allows | Continue past a browser-enforced block left the temporary rule in place indefinitely | The rule ends when the page loads, the tab closes or after 30 seconds; stale rules are swept every minute |
+| 3. Temporary list rules | Cached verdicts on the server and block rules in browsers outlived a list rule's expiry | Cache time is capped at the next expiry; the rule version changes when a rule expires |
+| 5. Policy changes and caches | Server-side changes already cleared the server cache; the extension's own cache did not know about them | The server publishes a policy version; the extension clears its cache when it changes. Backend tests cover the version; the extension side has no dedicated end-to-end test |
+| 6. Blocked events in the console | Repeat attempts were hidden by the extension's cache, and blocks enforced by the browser were never recorded | Warn and block verdicts are cached 5 seconds at most; browser-enforced blocks are reported to the server |
+| 4. Webmail and search | Look-alike Gmail-style and Outlook Safe Links pages, and a script-opened link, work | Tests added (these passed before too) |
+| 7. Security and dependencies | No known vulnerable packages (pip-audit, npm audit); no secrets or personal data in the repository; security headers present; stored URLs sanitised | Privacy of URLs in transit and dependency checks documented in SECURITY.md |
+
+### ML training kit
+
+`ML_TRAINING_KIT.zip` (built by `scripts/build_ml_training_kit.py` from
+`ml_training_kit/`) holds the server's own feature code copied unchanged with a
+parity check, feature schema 1.0.0 as JSON, pinned dependencies,
+`ML_TRAINING_HANDOVER.md`, `MODEL_INTEGRATION_SPEC.md` (artifact format,
+manifest, registration and activation, explainability, retraining), an example
+input, featurise / train / manifest / verify / predict scripts and a Kaggle CPU
+notebook. It was tested in a fresh Python 3.12 environment with a constant-answer
+fixture. **No model was trained and no metrics exist.**
+
+### Untested
+
+- Real Gmail and Outlook on the web: they need signed-in mailboxes, and no
+  account was used. Only look-alike pages were tested.
+- Real Google Search with the extension loaded. One results page was loaded
+  without the extension and showed that results now use an opaque
+  `/goto?url=` redirect, which the extension can only check after Google
+  forwards the browser.
+- The Kaggle notebook on Kaggle itself (its cells ran in a simulated layout).
+- A Docker build on a network without HTTPS inspection.
+
+### Partial
+
+- Google's new `/goto` redirect is handled only by the after-navigation
+  fallback.
+- The extension's cache clearing on policy change has no end-to-end test.
+
+### Deferred
+
+- Model training and evaluation (by request).
+- Merging into `main`.
+
 ## Complete
 
 | Area | What was delivered | Evidence |
 |---|---|---|
 | Repository | Monorepo, `develop` branch, one commit per component | Git history |
-| Feature schema | 35 deterministic URL features, version 1.0.0, documented with exact names, order and types; the URL is never fetched | 98 detection tests |
+| Feature schema | 35 deterministic URL features, version 1.0.0, documented with exact names, order and types; the URL is never fetched | 104 detection tests (including the training kit parity test) |
 | Heuristic engine | Weighted rules with feature, value, contribution and explanation per signal; configurable thresholds; risk levels separate from actions; low risk never presented as safe | Detection and backend tests |
 | Provider interface | Heuristic, scikit-learn and test-only mock providers; mock refused in production | Detection and backend tests |
 | Model registry | Manifest validation, SHA-256 check, skops only (pickle refused), schema compatibility, confirmed activation, rollback, deactivation, load-failure fallback, no model at start | Backend tests with `DummyClassifier` fixtures |
-| API | Setup, sign-in with CSRF, roles, lockout, device enrolment, key rotation and revocation, checks, policy order, conflicts, cache with invalidation, rate limits, audit log, retention, reports, exports | 60 backend tests on PostgreSQL and Redis |
+| API | Setup, sign-in with CSRF, roles, lockout, device enrolment, key rotation and revocation, checks, policy order, conflicts, cache with invalidation, rate limits, audit log, retention, reports, exports | 68 backend tests on PostgreSQL and Redis |
 | Threat intelligence | PhishTank and OpenPhish providers, offline fixture feed, address checks, size limits; feeds off by default | 8 tests with fixtures |
-| Browser extension | Clicks, new tabs, Ctrl and middle clicks, dynamic links, typed addresses, redirects, browser-enforced block rules, warning page without loops, false-positive reports, offline labelling | 14 unit tests, 12 real-Chromium end-to-end tests |
+| Browser extension | Clicks, new tabs, Ctrl and middle clicks, dynamic links, typed addresses, redirects, same-site wrappers, browser-enforced block rules and their recording, warning page without loops, false-positive reports, offline labelling, messaging failures, stale checks | 26 unit tests, 22 real-Chromium end-to-end tests |
 | Admin console | All pages listed in the brief; not-trained and "Training not configured" states; no fabricated metrics | 14 unit tests, render check of every page through the gateway |
 | Deployment | Docker Compose with generated secrets and certificate, no exposed database, read-only containers, HTTPS gateway with security headers, smoke test | Fresh-clone build and smoke test passed |
-| Model handover | Pipeline CLI (schema, featurise, manifest, check), dataset export from approved feedback, handover document | Pipeline tests, backend export tests |
+| Model handover | Pipeline CLI (schema, featurise, manifest, check), dataset export from approved feedback, handover document, ML training kit | Pipeline tests, backend export tests, kit tests |
 | Documentation | README and the 12 documents in `docs/` | This folder |
 
 ## Partial
@@ -33,7 +88,8 @@ tested (see "Unverified").
 - **Explanations for trained models:** coefficient or global-importance
   explanations work without extra packages; SHAP support is coded but `shap` is
   not in the default image and was not exercised.
-- **Extension coverage:** the flows above work; single-page app navigation,
+- **Extension coverage:** the flows above work; Google Search's `/goto`
+  redirect is checked only by the fallback; single-page app navigation,
   iframes, the context menu, downloads and incognito are not handled specially
   or not tested. See [BROWSER_LIMITATIONS.md](BROWSER_LIMITATIONS.md).
 - **Sandbox:** design requirements written (`sandbox/README.md`); the feature is
@@ -43,11 +99,10 @@ tested (see "Unverified").
 
 - Detection quality on real traffic: no precision, recall or false positive
   rate is known.
-- Real Gmail, Outlook web and Google search pages.
+- Real Gmail and Outlook web pages; real Google Search with the extension loaded.
 - Microsoft Edge and other Chromium browsers; managed installation by policy.
 - Windows and macOS Docker hosts.
-- Image builds on a machine with direct internet access (builds here needed a
-  proxy workaround that is not in the repository).
+- Image builds on a network without HTTPS inspection.
 - Live PhishTank and OpenPhish downloads.
 - Performance under load; more than one application process.
 
