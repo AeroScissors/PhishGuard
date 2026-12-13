@@ -14,7 +14,7 @@ test-results/
 playwright-report/
 extension/dist/
 extension/*.zip
-data/
+/data/
 *.skops
 !detection/tests/fixtures/*.skops
 .DS_Store
