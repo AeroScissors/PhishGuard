@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>PhishGuard</title><link rel="stylesheet" href="pages.css">
+<style>
+  body { width: 340px; padding: 1rem; }
+  h1 { font-size: 1.05rem; margin: 0 0 0.6rem; display: flex; gap: .5rem; align-items: center; }
+  .row { display: flex; justify-content: space-between; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
+  .row span:first-child { color: var(--muted); }
+  .row span:last-child { text-align: right; overflow-wrap: anywhere; }
+  .actions { display: flex; gap: .5rem; margin-top: .9rem; }
+  .actions button { flex: 1; padding: .5rem; font-size: .88rem; }
+  #result { margin-top: .8rem; font-size: .88rem; }
+</style></head>
+<body>
+  <h1><span id="dot" class="badge unknown">…</span> PhishGuard</h1>
+  <p id="headline" class="hint" style="margin:0 0 .5rem"></p>
+  <div class="row"><span>Server</span><span id="server">–</span></div>
+  <div class="row"><span>Device</span><span id="device">–</span></div>
+  <div class="row"><span>Detection</span><span id="detection">–</span></div>
+  <div class="row"><span>If the server is unreachable</span><span id="offline">–</span></div>
+  <div class="row"><span>Browser-enforced block rules</span><span id="rules">–</span></div>
+  <div class="actions">
+    <button id="check" class="primary">Check this page</button>
+    <button id="settings">Settings</button>
+  </div>
+  <div id="result" role="status"></div>
+  <script src="popup.js" type="module"></script>
+</body></html>

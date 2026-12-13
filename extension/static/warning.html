@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhishGuard warning</title>
+  <link rel="stylesheet" href="pages.css">
+  <link rel="stylesheet" href="warning.css">
+</head>
+<body>
+  <main class="wrap" aria-live="polite">
+    <section class="panel" id="panel" data-level="unknown" hidden>
+      <header class="head">
+        <div class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="28" height="28"><path fill="currentColor" d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3Zm-1 5h2v7h-2V7Zm0 9h2v2h-2v-2Z"/></svg>
+        </div>
+        <div>
+          <p class="eyebrow" id="eyebrow">PhishGuard</p>
+          <h1 id="title">This website may be unsafe</h1>
+        </div>
+      </header>
+      <p class="summary" id="summary"></p>
+      <dl class="facts">
+        <div><dt>Website</dt><dd><code id="host"></code></dd></div>
+        <div><dt>Risk</dt><dd><span class="badge" id="risk"></span></dd></div>
+        <div><dt>Decided by</dt><dd id="source"></dd></div>
+      </dl>
+      <section aria-labelledby="why-h">
+        <h2 id="why-h">Why PhishGuard stopped this link</h2>
+        <ul id="reasons"></ul>
+        <p class="hint" id="mode"></p>
+      </section>
+      <details class="full">
+        <summary>Show the full address</summary>
+        <p><code id="full"></code></p>
+      </details>
+      <div class="actions">
+        <button class="primary" id="back">Go back to safety</button>
+        <button id="continue" hidden>Continue to the website</button>
+      </div>
+      <p class="hint" id="nocontinue" hidden>Your organisation does not allow continuing to this website.</p>
+      <details class="report" id="report-box">
+        <summary>Think this is a mistake? Report it</summary>
+        <label for="comment">What should your administrator know? (optional)</label>
+        <textarea id="comment" rows="3" maxlength="1000"></textarea>
+        <button id="report">Send report</button>
+        <p class="msg" id="report-msg" role="status"></p>
+      </details>
+    </section>
+    <section class="panel" id="expired" hidden>
+      <h1>This warning has expired</h1>
+      <p>Open the link again to have PhishGuard check it.</p>
+      <button class="primary" id="expired-back">Go back</button>
+    </section>
+  </main>
+  <script src="warning.js" type="module"></script>
+</body>
+</html>

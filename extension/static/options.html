@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>PhishGuard settings</title><link rel="stylesheet" href="pages.css">
+<style>
+  main { max-width: 560px; margin: 0 auto; padding: 2.5rem 1.25rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.6rem; margin-bottom: 1.2rem; }
+  h1 { font-size: 1.4rem; margin: 0 0 .3rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
+  .actions { margin-top: 1.2rem; display: flex; gap: .6rem; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; margin: 0; font-size: .92rem; }
+  dt { color: var(--muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+</style></head>
+<body><main>
+  <h1>PhishGuard</h1>
+  <p class="hint">PhishGuard checks the links you open against your organisation's PhishGuard server.</p>
+  <section class="card" id="enrolled" hidden>
+    <h2>This browser is protected</h2>
+    <dl>
+      <dt>Server</dt><dd id="e-server"></dd>
+      <dt>Device name</dt><dd id="e-device"></dd>
+      <dt>Detection</dt><dd id="e-detection"></dd>
+      <dt>Status</dt><dd id="e-status"></dd>
+    </dl>
+    <div class="actions">
+      <button id="sync">Refresh rules now</button>
+      <button id="unenroll" class="quiet">Disconnect this browser</button>
+    </div>
+    <p class="msg" id="e-msg" role="status"></p>
+  </section>
+  <section class="card" id="setup" hidden>
+    <h2>Connect to your PhishGuard server</h2>
+    <p class="hint">Ask your administrator for the server address and an enrolment code.</p>
+    <form id="form" novalidate>
+      <label for="server">Server address</label>
+      <input id="server" type="url" placeholder="https://phishguard.example.com" required autocomplete="off">
+      <label for="code">Enrolment code</label>
+      <input id="code" required autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
+      <label for="name">Name for this device</label>
+      <input id="name" maxlength="120" placeholder="e.g. Priya's work laptop">
+      <p class="hint">The name helps your administrator recognise this browser.</p>
+      <div class="actions"><button class="primary" type="submit" id="submit">Connect</button></div>
+      <p class="msg" id="msg" role="status"></p>
+    </form>
+  </section>
+  <section class="card" id="managed" hidden>
+    <h2>Managed by your organisation</h2>
+    <p class="hint">Your organisation configures PhishGuard for this browser.</p>
+  </section>
+</main><script src="options.js" type="module"></script></body></html>
