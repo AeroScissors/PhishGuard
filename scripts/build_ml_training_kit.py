@@ -191,6 +191,10 @@ def zip_tree(src: Path, out: Path, top: str) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(src.rglob("*")):
+            # The build runs the parity check inside the tree, which leaves
+            # compiled bytecode behind; it must not ship in the kit.
+            if "__pycache__" in path.parts or path.suffix == ".pyc":
+                continue
             if path.is_file():
                 info = zipfile.ZipInfo(f"{top}/{path.relative_to(src).as_posix()}", date_time=(2026, 1, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED

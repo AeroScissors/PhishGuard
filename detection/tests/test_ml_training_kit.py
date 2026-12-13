@@ -29,6 +29,7 @@ def kit(tmp_path_factory) -> Path:
     with zipfile.ZipFile(zpath) as zf:
         names = zf.namelist()
         assert all(n.startswith("ML_TRAINING_KIT/") for n in names)
+        assert not [n for n in names if "__pycache__" in n or n.endswith(".pyc")], "compiled files in the kit"
         zf.extractall(out)
     return out / "ML_TRAINING_KIT"
 
