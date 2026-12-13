@@ -1,0 +1,115 @@
+# PhishGuard: git clone https://github.com/AeroScissors/PhishGuard.git phishguard
+#             cd phishguard && docker compose up -d --build
+#
+# Secrets are generated on first start into the `secrets` volume. No database or
+# cache port is published; only the gateway (console and API over HTTPS) is.
+name: phishguard
+
+services:
+  secrets:
+    build: { context: ., dockerfile: deploy/backend/Dockerfile }
+    image: phishguard-backend:local
+    user: "0:0"
+    entrypoint: ["phishguard-init-secrets", "/secrets", "/tls"]
+    environment:
+      PHISHGUARD_HOSTNAME: ${PHISHGUARD_HOSTNAME:-localhost}
+    volumes:
+      - secrets:/secrets
+      - tls:/tls
+    network_mode: none
+    restart: "no"
+
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: phishguard
+      POSTGRES_DB: phishguard
+      POSTGRES_PASSWORD_FILE: /run/phishguard-secrets/db_password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - secrets:/run/phishguard-secrets:ro
+    networks: [internal]
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U phishguard -d phishguard"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-bookworm
+    user: "999:999"
+    # The password goes into a config file, not the command line, so it never
+    # shows in process listings.
+    entrypoint: ["sh", "/usr/local/lib/phishguard/redis-start.sh"]
+    volumes:
+      - secrets:/run/phishguard-secrets:ro
+      - ./deploy/redis/redis-start.sh:/usr/local/lib/phishguard/redis-start.sh:ro
+    tmpfs: [/tmp]
+    networks: [internal]
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "sh", "/usr/local/lib/phishguard/redis-start.sh", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build: { context: ., dockerfile: deploy/backend/Dockerfile }
+    image: phishguard-backend:local
+    environment:
+      PHISHGUARD_ENV: production
+      PHISHGUARD_DATA_DIR: /data
+      PHISHGUARD_TRUSTED_PROXY_COUNT: "1"
+      PHISHGUARD_COOKIE_SECURE: "true"
+      PHISHGUARD_PUBLIC_URL: ${PHISHGUARD_PUBLIC_URL:-}
+      PHISHGUARD_PHISHTANK_APP_KEY: ${PHISHGUARD_PHISHTANK_APP_KEY:-}
+      PHISHGUARD_FEED_SCHEDULER_ENABLED: ${PHISHGUARD_FEED_SCHEDULER_ENABLED:-true}
+    volumes:
+      - appdata:/data
+      - secrets:/run/phishguard-secrets:ro
+    # `internal` reaches the database and cache. `edge` lets the gateway reach the
+    # API and lets the optional threat feeds be downloaded.
+    networks: [internal, edge]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+  gateway:
+    build: { context: ., dockerfile: deploy/gateway/Dockerfile }
+    image: phishguard-gateway:local
+    ports:
+      - "${PHISHGUARD_HTTP_PORT:-80}:8080"
+      - "${PHISHGUARD_HTTPS_PORT:-443}:8443"
+    volumes:
+      - tls:/etc/nginx/tls:ro
+    networks: [edge]
+    depends_on:
+      secrets: { condition: service_completed_successfully }
+      backend: { condition: service_healthy }
+    read_only: true
+    tmpfs: [/tmp, /var/cache/nginx]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+
+networks:
+  internal:
+    internal: true
+  edge: {}
+
+volumes:
+  secrets: {}
+  pgdata: {}
+  appdata: {}
+  tls: {}

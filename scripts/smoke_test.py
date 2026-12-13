@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""End-to-end smoke test of a running PhishGuard server. Standard library only.
+
+  python3 scripts/smoke_test.py https://localhost --insecure \
+      --email admin@example.test [--setup-token TOKEN]
+
+The admin password is read from the PHISHGUARD_SMOKE_PASSWORD environment
+variable (never from the command line). With --setup-token it first creates the
+initial administrator. It then signs in, creates a one-use enrolment code,
+enrols a test device, checks synthetic URLs on reserved .test/.example domains
+and reads the dashboard numbers. Nothing outside the server is contacted.
+"""
+import argparse
+import http.cookiejar
+import json
+import os
+import ssl
+import sys
+import urllib.error
+import urllib.request
+
+CASES = [
+    ("http://news.example.test/articles/1", {"low"}),
+    ("http://paypal-secure-login.account-verify.test/signin/verify.php?session=1", {"high", "suspicious"}),
+    ("http://192.0.2.10/login/verify-account.php", {"suspicious", "high"}),
+]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("base")
+    ap.add_argument("--email", required=True)
+    ap.add_argument("--setup-token")
+    ap.add_argument("--insecure", action="store_true", help="accept a self-signed certificate")
+    a = ap.parse_args()
+    password = os.environ.get("PHISHGUARD_SMOKE_PASSWORD", "")
+    if not password:
+        print("Set PHISHGUARD_SMOKE_PASSWORD", file=sys.stderr)
+        return 2
+
+    ctx = ssl.create_default_context()
+    if a.insecure:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    jar = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx),
+                                         urllib.request.HTTPCookieProcessor(jar))
+    base = a.base.rstrip("/")
+
+    def call(method, path, body=None, headers=None):
+        h = {"Content-Type": "application/json", **(headers or {})}
+        csrf = next((c.value for c in jar if c.name == "pg_csrf"), None)
+        if csrf and method != "GET":
+            h["X-CSRF-Token"] = csrf
+        req = urllib.request.Request(base + path, method=method, headers=h,
+                                     data=json.dumps(body).encode() if body is not None else None)
+        try:
+            with opener.open(req, timeout=15) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    failures = 0
+
+    def expect(label, ok, detail=""):
+        nonlocal failures
+        print(("PASS " if ok else "FAIL ") + label + (f"  ({detail})" if detail and not ok else ""))
+        failures += 0 if ok else 1
+
+    s, ready = call("GET", "/api/v1/ready")
+    expect("server ready", s == 200 and ready.get("database") is True, ready)
+    expect("detection mode is labelled", ready.get("detection", {}).get("status_text", "") != "", ready.get("detection"))
+
+    if a.setup_token:
+        s, body = call("POST", "/api/v1/auth/setup", {"setup_token": a.setup_token, "email": a.email,
+                                                       "display_name": "Smoke test admin", "password": password})
+        expect("initial administrator created", s == 200, body)
+    s, body = call("POST", "/api/v1/auth/login", {"email": a.email, "password": password})
+    expect("admin sign-in", s == 200, body)
+    session = next((c for c in jar if c.name == "pg_session"), None)
+    if base.startswith("https://"):
+        expect("session cookie is Secure and HttpOnly", bool(session and session.secure and session.has_nonstandard_attr("HttpOnly")))
+
+    s, body = call("POST", "/api/v1/enrollment-codes", {"label": "smoke test", "max_uses": 1, "expires_in_hours": 1})
+    expect("enrolment code created", s == 200 and body.get("code"), body)
+    s, dev = call("POST", "/api/v1/enroll", {"enrollment_code": body.get("code", "x" * 8), "device_name": "smoke-test"})
+    expect("device enrolled", s == 200 and dev.get("api_key", "").startswith("pgk_"), dev.get("error"))
+    auth = {"Authorization": "Bearer " + dev.get("api_key", "")}
+
+    for url, wanted in CASES:
+        s, v = call("POST", "/api/v1/check", {"url": url, "trigger": "manual"}, auth)
+        expect(f"check {url.split('/')[2]} -> {sorted(wanted)}", s == 200 and v.get("risk_level") in wanted,
+               f"{s} {v.get('risk_level')} {v.get('error')}")
+
+    s, body = call("POST", "/api/v1/check", {"url": "http://news.example.test/"}, {"Authorization": "Bearer pgk_0000000000000000_wrong"})
+    expect("wrong API key refused", s == 401, s)
+
+    s, an = call("GET", "/api/v1/analytics?days=1")
+    expect("dashboard counts the checks", s == 200 and an.get("totals", {}).get("checked", 0) >= len(CASES), an.get("totals"))
+
+    print(f"\n{'All checks passed' if not failures else str(failures) + ' check(s) failed'}")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

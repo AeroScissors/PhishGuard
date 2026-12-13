@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/.pytest_cache
+**/test-results
+**/playwright-report
+**/.venv
+.git
+.env
+data
+extension/*.zip
+*.skops
