@@ -1,0 +1,161 @@
+# Installation
+
+PhishGuard runs as five Docker Compose services on one machine. It needs no GPU,
+no paid service and no outbound internet unless you turn on threat feeds.
+
+| Service | Image | Published ports |
+| --- | --- | --- |
+| `gateway` | built from `deploy/gateway/Dockerfile` (nginx) | 80 → redirect, 443 → console and API |
+| `backend` | built from `deploy/backend/Dockerfile` (Python 3.12) | none |
+| `db` | `postgres:16-bookworm` | none |
+| `redis` | `redis:7-bookworm` | none |
+| `secrets` | same image as backend; runs once at start and exits | none |
+
+The database and Redis sit on an internal Docker network with no route out and
+no published port.
+
+## Requirements
+
+- Docker Engine 24 or later with the Compose plugin (`docker compose version`).
+  On Windows and macOS, Docker Desktop.
+- 2 CPU cores, 2 GB RAM, 5 GB disk is enough for a small office.
+- Ports 80 and 443 free on the host, or other ports set in `.env`.
+- Internet access during the build (Docker Hub, PyPI, npm).
+
+## Install on Linux
+
+```bash
+git clone https://github.com/AeroScissors/PhishGuard.git phishguard
+cd phishguard
+git checkout develop          # until the work is merged to main
+docker compose up -d --build
+```
+
+The first build takes a few minutes. Then:
+
+```bash
+docker compose ps             # every service "healthy", secrets "exited (0)"
+docker compose exec backend phishguard setup-token
+```
+
+Open `https://<server-name>/` in a browser, paste the setup token, and create the
+first administrator (password at least 12 characters). The token works once and
+is deleted when the administrator is created.
+
+## Install on Windows
+
+1. Install Docker Desktop with the WSL 2 backend and start it.
+2. Install Git for Windows. The repository's `.gitattributes` keeps shell scripts
+   with Linux line endings, so the default `core.autocrlf` setting is fine.
+3. In PowerShell:
+
+   ```powershell
+   git clone https://github.com/AeroScissors/PhishGuard.git phishguard
+   cd phishguard
+   git checkout develop
+   docker compose up -d --build
+   docker compose exec backend phishguard setup-token
+   ```
+
+4. If IIS or another program already uses port 80 or 443, copy `.env.example` to
+   `.env`, set `PHISHGUARD_HTTP_PORT` and `PHISHGUARD_HTTPS_PORT` (for example
+   8080 and 8443), and run `docker compose up -d` again. Open
+   `https://localhost:8443/`. The HTTP-to-HTTPS redirect assumes port 443, so with
+   a custom port open the HTTPS address directly.
+
+## What happens on first start
+
+1. `secrets` creates, inside the `secrets` volume, a random database password, a
+   random Redis password and a 64-character server secret. Files are readable
+   only by the services that need them. Existing files are never replaced.
+2. `secrets` creates a self-signed TLS certificate in the `tls` volume, unless a
+   certificate is already there.
+3. `db` and `redis` start with those passwords.
+4. `backend` applies database migrations (`alembic upgrade head`), creates the
+   one-time setup token, then starts the API.
+5. `gateway` starts once the backend reports ready.
+
+No password is stored in the repository, in `.env`, in image layers or in logs.
+
+## Settings in `.env`
+
+Copy `.env.example` to `.env`. Every value is optional.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PHISHGUARD_HOSTNAME` | `localhost` | Name in the self-signed certificate. Set it before the first start. |
+| `PHISHGUARD_PUBLIC_URL` | empty | The address browsers use, for example `https://phishguard.example.com`. |
+| `PHISHGUARD_HTTP_PORT` / `PHISHGUARD_HTTPS_PORT` | 80 / 443 | Host ports. |
+| `PHISHGUARD_PHISHTANK_APP_KEY` | empty | Needed only if you turn on the PhishTank feed. |
+| `PHISHGUARD_FEED_SCHEDULER_ENABLED` | `true` | `false` stops all feed downloads and the scheduled purge, for a fully offline install. |
+
+Everything else (thresholds, actions, timeouts, retention, feeds) is changed in
+the console under Settings.
+
+## Use your own certificate
+
+Browsers and the extension only trust the server once its certificate is trusted.
+For anything beyond a trial, use a certificate from your organisation's CA or a
+public CA:
+
+Put `tls.crt` (full chain) and `tls.key` in the current folder. The `tls` volume
+is mounted read-only in the gateway, so copy them in with a throwaway container,
+then restart the gateway:
+
+```bash
+docker run --rm -v phishguard_tls:/tls -v "$PWD:/in:ro" alpine \
+  sh -c 'cp /in/tls.crt /tls/tls.crt && cp /in/tls.key /tls/tls.key && chown 101:101 /tls/* && chmod 0444 /tls/tls.crt && chmod 0400 /tls/tls.key'
+docker compose restart gateway
+```
+
+To keep the self-signed certificate, export it and add it to the trusted root
+store of each computer that will run the extension:
+
+```bash
+docker run --rm -v phishguard_tls:/tls:ro alpine cat /tls/tls.crt > phishguard-selfsigned.crt
+```
+
+## Install the browser extension
+
+See [EXTENSION.md](EXTENSION.md). In short: build the ZIP, create an enrolment code
+in the console under Devices, then load the extension and enter the server
+address and the code, or deploy both through browser policy.
+
+## Check the install
+
+```bash
+curl -k https://localhost/api/v1/ready
+PHISHGUARD_SMOKE_PASSWORD='<admin password>' \
+  python3 scripts/smoke_test.py https://localhost --insecure --email <admin email>
+```
+
+The smoke test signs in, enrols a test device, checks three synthetic URLs and
+reads the dashboard. It uses only reserved test domains.
+
+## Operations
+
+| Task | Command |
+| --- | --- |
+| See logs | `docker compose logs -f backend gateway` |
+| Upgrade | `git pull && docker compose up -d --build` (migrations run on start) |
+| Back up the database | `docker compose exec db pg_dump -U phishguard -Fc phishguard > phishguard.dump` |
+| Restore | `docker compose exec -T db pg_restore -U phishguard -d phishguard --clean < phishguard.dump` |
+| Refresh feeds now | `docker compose exec backend phishguard sync-feeds` |
+| Purge data past retention now | `docker compose exec backend phishguard purge` |
+| Register models copied into `/data/models` | `docker compose exec backend phishguard register-models` |
+| Stop | `docker compose down` (data is kept) |
+| Remove everything, including data and secrets | `docker compose down -v` |
+
+Back up the `secrets` volume together with the database: the server secret is
+needed to recognise existing device keys and enrolment codes.
+
+## Managed and enterprise deployment
+
+- Put PhishGuard behind your normal reverse proxy or load balancer if you have
+  one. The backend trusts exactly one proxy hop (`PHISHGUARD_TRUSTED_PROXY_COUNT=1`,
+  the bundled gateway). Add one per extra proxy that sets `X-Forwarded-For`.
+- To use an external PostgreSQL or Redis, set `PHISHGUARD_DATABASE_URL` or
+  `PHISHGUARD_REDIS_URL` on the backend service; the generated values are then
+  not used.
+- Browser policy deployment of the extension is described in
+  [EXTENSION.md](EXTENSION.md#managed-deployment).
