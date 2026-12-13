@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Webmail fixture (Outlook-style links)</title></head>
+<body>
+  <!-- Local fixture: links rewritten by a SafeLinks-style wrapper, opened in a new tab.
+       The wrapper host is mapped to this machine by the test browser, so nothing
+       reaches the real service. Not the real service. -->
+  <div role="main">
+    <p>Your mailbox is full:
+      <a id="o-high" target="_blank" rel="noopener noreferrer" href="https://eur01.safelinks.protection.outlook.com/?url=http%3A%2F%2Fpaypal-secure-login.account-verify.test%2Fsignin%2Fverify.php%3Fsession%3Doutlook&amp;data=05&amp;reserved=0">fix it</a></p>
+    <!-- A message body where the page's own script opens the link (common in single-page webmail). -->
+    <p>Shared file: <a id="o-scripted" href="#">open</a></p>
+  </div>
+  <script>
+    document.getElementById("o-scripted").addEventListener("click", (e) => {
+      e.preventDefault();
+      window.open("http://paypal-secure-login.account-verify.test/signin/verify.php?session=outlook-scripted", "_blank", "noopener");
+    });
+  </script>
+</body>
+</html>

@@ -16,6 +16,7 @@ import { ApiError, NetworkError, api, validateServerUrl, type ApiOptions } from 
 import { buildRules, matchesEntry, RULE_ID_BASE, type BlockingEntry } from "./shared/dnr";
 import { offlineVerdict, verdictFromServer } from "./shared/decision";
 import { normaliseForCache, parseHttpUrl, sha256Hex, unwrapRedirector } from "./shared/url";
+import { cacheSecondsFor, NavigationSequence, RecentAllows, SESSION_ALLOW_TTL_MS, sessionAllowDone, type SessionAllow } from "./shared/navpolicy";
 import { DEFAULT_CONFIG, type Disposition, type ExtensionState, type OfflineBehaviour, type ServerConfig, type Trigger, type Verdict } from "./shared/types";
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -26,7 +27,7 @@ const SESSION_ALLOW_BASE = 900_000;
 // ------------------------------------------------------------------ state --
 
 const EMPTY_STATE: ExtensionState = {
-  serverUrl: "", apiKey: "", deviceId: "", deviceName: "", config: null, lastSyncAt: 0, lastError: "", rulesVersion: "",
+  serverUrl: "", apiKey: "", deviceId: "", deviceName: "", config: null, lastSyncAt: 0, lastError: "", rulesVersion: "", policyVersion: "",
 };
 
 interface ManagedPolicy {
@@ -102,9 +103,27 @@ async function cacheGet(key: string): Promise<Verdict | null> {
   return { ...got.v, origin: "cache" };
 }
 
-async function cachePut(key: string, v: Verdict, ttlSeconds: number): Promise<void> {
-  if (ttlSeconds <= 0 || v.origin !== "server") return;
-  await chrome.storage.session.set({ [`vc:${key}`]: { v, exp: Date.now() + ttlSeconds * 1000 } satisfies CacheEntry });
+async function cachePut(key: string, v: Verdict, configuredSeconds: number): Promise<void> {
+  // Allow verdicts are kept for the configured time; warn and block verdicts
+  // only for a few seconds, so each new attempt is checked and recorded.
+  const seconds = cacheSecondsFor(v, configuredSeconds);
+  if (seconds <= 0) return;
+  await chrome.storage.session.set({ [`vc:${key}`]: { v, exp: Date.now() + seconds * 1000 } satisfies CacheEntry });
+}
+
+/**
+ * The server sends a policy version with every check and with the config.
+ * When an administrator changes lists, settings or the active model, the
+ * version changes and verdicts cached under the old policy are dropped.
+ */
+async function notePolicyVersion(version: unknown): Promise<boolean> {
+  if (typeof version !== "string" || !version) return false;
+  const state = await getState();
+  if (state.policyVersion === version) return false;
+  await setState({ policyVersion: version });
+  if (!state.policyVersion) return false;
+  await clearVerdictCache();
+  return true;
 }
 
 async function clearVerdictCache(): Promise<void> {
@@ -159,6 +178,7 @@ async function checkUrl(raw: string, trigger: Trigger, opts: { bypassCache?: boo
         }
       }
       const v = verdictFromServer(body, raw);
+      if (await notePolicyVersion(body.policy_version)) void syncBlockingRules();
       await cachePut(key, v, cfg.cache_ttl_seconds);
       if (state.lastError) await setState({ lastError: "" });
       return v;
@@ -234,12 +254,40 @@ async function showWarning(tabId: number, verdict: Verdict, target: string, disp
   }
 }
 
+const navSeq = new NavigationSequence();
+const recentAllows = new RecentAllows();
+
+/** A failure inside the extension is treated like an unreachable server, never as a silent pass. */
+async function safeCheck(url: string, trigger: Trigger, opts: { bypassCache?: boolean } = {}): Promise<Verdict | null> {
+  try {
+    return await checkUrl(url, trigger, opts);
+  } catch (err) {
+    console.warn("PhishGuard check failed", err);
+    const u = parseHttpUrl(url);
+    if (!u) return null;
+    const state = await getState();
+    if (!state.apiKey) return null;
+    const cfg = await effectiveConfig(state);
+    return offlineVerdict(url, u.hostname, cfg.offline_behaviour, "PhishGuard could not complete the check.");
+  }
+}
+
 async function handleClick(tab: chrome.tabs.Tab, url: string, disposition: Disposition, trigger: Trigger): Promise<void> {
   if (tab.id === undefined) return;
-  const verdict = await checkUrl(url, trigger);
+  // A click that opens in the current tab is superseded if the tab starts
+  // another navigation (address bar, back button, a second click) meanwhile.
+  const seq = disposition === "current_tab" ? navSeq.begin(tab.id) : 0;
+  const stale = () => disposition === "current_tab" && !navSeq.isCurrent(tab.id!, seq);
+  const verdict = await safeCheck(url, trigger);
+  if (stale()) return;
+  const u = parseHttpUrl(url);
   if (verdict === null || verdict.action === "allow") {
+    if (u) {
+      recentAllows.add(normaliseForCache(u));
+      if (disposition === "current_tab") await approve(tab.id, normaliseForCache(u));
+    }
     const newTab = await navigate(tab.id, url, disposition, tab.index);
-    if (newTab !== undefined) await approve(newTab, normaliseForCache(new URL(url)));
+    if (newTab !== undefined && u && newTab !== tab.id) await approve(newTab, normaliseForCache(u));
     return;
   }
   await showWarning(tab.id, verdict, url, disposition, false, tab.index);
@@ -263,8 +311,10 @@ async function syncBlockingRules(force = false): Promise<void> {
   const cfg = await effectiveConfig(state);
   try {
     const conf = await api.config(apiOpts(state, cfg));
-    const changedCfg = JSON.stringify(conf) !== JSON.stringify(state.config);
-    await setState({ config: { offline_behaviour: conf.offline_behaviour, timeout_ms: conf.timeout_ms, cache_ttl_seconds: conf.cache_ttl_seconds, blocking_rules_version: conf.blocking_rules_version, detection: conf.detection }, lastSyncAt: Date.now(), lastError: "" });
+    const next: ServerConfig = { offline_behaviour: conf.offline_behaviour, timeout_ms: conf.timeout_ms, cache_ttl_seconds: conf.cache_ttl_seconds, blocking_rules_version: conf.blocking_rules_version, policy_version: conf.policy_version, detection: conf.detection };
+    const changedCfg = JSON.stringify(next) !== JSON.stringify(state.config);
+    await setState({ config: next, lastSyncAt: Date.now(), lastError: "" });
+    await notePolicyVersion(conf.policy_version);
     if (changedCfg) await clearVerdictCache();
     if (!force && conf.blocking_rules_version === state.rulesVersion) return;
     const res = await api.blockingRules(apiOpts(state, cfg));
@@ -303,35 +353,67 @@ function matchesBlockingRule(u: URL): BlockingEntry | null {
 
 // --------------------------------------------------------- navigation hooks --
 
-const lastAttempt = new Map<number, string>();
+/**
+ * A newer navigation in the tab normally makes an older check's result stale.
+ * But a page that keeps navigating within its own site must not escape its
+ * warning that way, so a result still applies while the tab is on that host.
+ */
+async function tabStillOnHost(tabId: number, hostname: string): Promise<boolean> {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    const where = parseHttpUrl(tab.pendingUrl || tab.url || "");
+    return where !== null && where.hostname === hostname;
+  } catch {
+    return false; // the tab was closed
+  }
+}
 
 chrome.webNavigation.onBeforeNavigate.addListener((d) => {
   if (d.frameId !== 0) return;
+  // Every top-level navigation, including to the warning page, supersedes
+  // checks still running for an earlier navigation in this tab.
+  const seq = navSeq.begin(d.tabId);
   void (async () => {
     const u = parseHttpUrl(d.url);
     if (!u) return;
-    lastAttempt.set(d.tabId, d.url);
+    const normalised = normaliseForCache(u);
     await chrome.storage.session.set({ [`la:${d.tabId}`]: d.url });
-    if (await isApproved(d.tabId, normaliseForCache(u))) return;
-    if (matchesBlockingRule(u)) return; // the browser is already redirecting it
-    const verdict = await checkUrl(d.url, "navigation");
+    // A temporary allow rule only covers the one address the user continued to.
+    const hadSessionAllow = await endSessionAllowIfDone(d.tabId, { kind: "before", url: normalised, hostname: u.hostname });
+    if (recentAllows.consume(normalised)) return;
+    if (await isApproved(d.tabId, normalised)) return;
+    // The browser is already redirecting a rule match to the warning page,
+    // unless a temporary allow rule was in force when this request started.
+    if (matchesBlockingRule(u) && !hadSessionAllow) return;
+    const verdict = await safeCheck(d.url, "navigation");
     if (!verdict || verdict.action === "allow") return;
-    if (await isApproved(d.tabId, normaliseForCache(u))) return;
+    // If the tab has moved on to another site, do not replace the newer page.
+    if (!navSeq.isCurrent(d.tabId, seq) && !(await tabStillOnHost(d.tabId, u.hostname))) return;
+    if (await isApproved(d.tabId, normalised)) return;
     await showWarning(d.tabId, verdict, d.url, "current_tab", true);
   })().catch((e) => console.warn("PhishGuard navigation check failed", e));
 });
 
 chrome.webNavigation.onCommitted.addListener((d) => {
   if (d.frameId !== 0) return;
+  const seq = navSeq.current(d.tabId);
   const redirected = d.transitionQualifiers.some((q) => q === "server_redirect" || q === "client_redirect");
-  if (!redirected) return;
   void (async () => {
     const u = parseHttpUrl(d.url);
-    if (!u || (await isApproved(d.tabId, normaliseForCache(u))) || matchesBlockingRule(u)) return;
-    const verdict = await checkUrl(d.url, "redirect");
+    if (!u) return;
+    await endSessionAllowIfDone(d.tabId, { kind: "committed", url: normaliseForCache(u), hostname: u.hostname });
+    if (!redirected) return;
+    if ((await isApproved(d.tabId, normaliseForCache(u))) || matchesBlockingRule(u)) return;
+    const verdict = await safeCheck(d.url, "redirect");
     if (!verdict || verdict.action === "allow") return;
+    if (!navSeq.isCurrent(d.tabId, seq) && !(await tabStillOnHost(d.tabId, u.hostname))) return;
     await showWarning(d.tabId, verdict, d.url, "current_tab", true);
   })().catch((e) => console.warn("PhishGuard redirect check failed", e));
+});
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  navSeq.forget(tabId);
+  void endSessionAllow(tabId);
 });
 
 // ------------------------------------------------------------- messages --
@@ -380,14 +462,24 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
         const k = `la:${sender.tab.id}`;
         const attempted = ((await chrome.storage.session.get(k))[k] as string | undefined) ?? (entry?.kind === "url" ? entry.value : `https://${entry?.value ?? "unknown"}/`);
         const fromAdmin = entry?.source === "admin_blocklist";
+        // The browser blocked this navigation itself. Check it with the server
+        // as well, so the attempt is recorded in the console like any other.
+        const server = await safeCheck(attempted, "blocking_rule", { bypassCache: true });
+        const recorded = server?.origin === "server" ? server : null;
+        if (recorded && recorded.action === "allow") void syncBlockingRules(true); // the rule was removed on the server
         const verdict: Verdict = {
           url: attempted, hostname: parseHttpUrl(attempted)?.hostname ?? entry?.value ?? "", riskLevel: "high", action: "block",
           allowContinue: false, decisionSource: entry?.source ?? "blocking_rule",
           summary: fromAdmin ? "Your administrator has blocked this website." : "This link appears in a phishing threat-intelligence feed.",
           reasons: [fromAdmin ? "Matched an administrator block rule." : "Matched a known phishing URL from a threat-intelligence feed."],
-          detectionMode: "blocking_rule", detectionLabel: "Blocked by a rule enforced in the browser", score: null, scoreType: "", verdictId: null,
+          detectionMode: "blocking_rule", detectionLabel: "Blocked by a rule enforced in the browser", score: null, scoreType: "",
+          verdictId: recorded?.verdictId ?? null,
           origin: "blocking_rule", checkedAt: Date.now(),
         };
+        if (recorded && recorded.action !== "allow") {
+          verdict.allowContinue = recorded.allowContinue;
+          if (recorded.reasons.length) verdict.reasons = recorded.reasons;
+        }
         const token = await storePending({ verdict, target: attempted, disposition: "current_tab", tabId: sender.tab.id, ruleId: msg.rule, createdAt: Date.now() });
         return { ok: true, pending: await getPending(token), token };
       }
@@ -478,6 +570,8 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
 
 async function allowOnceInTab(tabId: number, u: URL): Promise<void> {
   const id = SESSION_ALLOW_BASE + (tabId % 90_000);
+  const sa: SessionAllow = { ruleId: id, host: u.hostname, url: normaliseForCache(u), expiresAt: Date.now() + SESSION_ALLOW_TTL_MS };
+  await chrome.storage.session.set({ [`sa:${tabId}`]: sa });
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [id],
     addRules: [{
@@ -487,6 +581,39 @@ async function allowOnceInTab(tabId: number, u: URL): Promise<void> {
   });
 }
 
+async function endSessionAllow(tabId: number): Promise<void> {
+  const k = `sa:${tabId}`;
+  const sa = (await chrome.storage.session.get(k))[k] as SessionAllow | undefined;
+  await chrome.storage.session.remove(k);
+  const id = sa?.ruleId ?? SESSION_ALLOW_BASE + (tabId % 90_000);
+  await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [id] });
+}
+
+/** Removes the tab's temporary allow rule when it has done its job. Returns true if one was in force. */
+async function endSessionAllowIfDone(tabId: number, event: { kind: "before" | "committed"; url: string; hostname: string }): Promise<boolean> {
+  const k = `sa:${tabId}`;
+  const sa = (await chrome.storage.session.get(k))[k] as SessionAllow | undefined;
+  if (!sa) return false;
+  if (!sessionAllowDone(sa, Date.now(), event)) return false;
+  await endSessionAllow(tabId);
+  return true;
+}
+
+/** Removes expired temporary allow rules, and any left behind without a record. */
+async function sweepSessionAllows(): Promise<void> {
+  const all = await chrome.storage.session.get(null);
+  const live = new Set<number>();
+  for (const [k, v] of Object.entries(all)) {
+    if (!k.startsWith("sa:")) continue;
+    const sa = v as SessionAllow;
+    if (sessionAllowDone(sa, Date.now())) await endSessionAllow(Number(k.slice(3)));
+    else live.add(sa.ruleId);
+  }
+  const rules = await chrome.declarativeNetRequest.getSessionRules();
+  const orphans = rules.map((r) => r.id).filter((id) => id >= SESSION_ALLOW_BASE && !live.has(id));
+  if (orphans.length) await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: orphans });
+}
+
 async function enroll(serverUrlRaw: string, code: string, deviceName: string): Promise<unknown> {
   const serverUrl = validateServerUrl(serverUrlRaw);
   if (!serverUrl) return { ok: false, error: "Enter the server address, starting with https://" };
@@ -494,7 +621,7 @@ async function enroll(serverUrlRaw: string, code: string, deviceName: string): P
   const name = deviceName.trim().slice(0, 120) || "Browser";
   try {
     const res = await api.enroll({ serverUrl, timeoutMs: 10_000 }, code.trim(), name, platformName(), VERSION);
-    await setState({ serverUrl, apiKey: res.api_key, deviceId: res.device_id, deviceName: res.device_name, config: res.config, lastError: "", rulesVersion: "" });
+    await setState({ serverUrl, apiKey: res.api_key, deviceId: res.device_id, deviceName: res.device_name, config: res.config, lastError: "", rulesVersion: "", policyVersion: "" });
     await clearVerdictCache();
     await syncBlockingRules(true);
     return { ok: true, deviceName: res.device_name };
@@ -521,12 +648,15 @@ async function managedAutoEnroll(): Promise<void> {
 
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "sync") void syncBlockingRules();
+  if (a.name === "sweep") void sweepSessionAllows();
 });
 
 async function startup(): Promise<void> {
   await chrome.storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" as chrome.storage.AccessLevel });
   await loadBlockingIndex();
   await chrome.alarms.create("sync", { periodInMinutes: 10 });
+  await chrome.alarms.create("sweep", { periodInMinutes: 1 });
+  await sweepSessionAllows();
   await managedAutoEnroll();
   await refreshBadge();
   void syncBlockingRules();

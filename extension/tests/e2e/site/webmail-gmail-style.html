@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Webmail fixture (Gmail-style links)</title></head>
+<body>
+  <!-- Local fixture: in this style of webmail, links in a message open in a new tab
+       through a /url?q= wrapper on another host. Not the real service. -->
+  <div role="main">
+    <div class="message-body">
+      <p>Please confirm your account:
+        <a id="m-high" target="_blank" rel="noreferrer" href="http://www.google.test/url?q=http://paypal-secure-login.account-verify.test/signin/verify.php%3Fsession%3Dmail&amp;source=gmail">confirm</a></p>
+      <p>Newsletter: <a id="m-safe" target="_blank" rel="noreferrer" href="http://www.google.test/url?q=http://news.example.test/articles/4&amp;source=gmail">read</a></p>
+    </div>
+  </div>
+</body>
+</html>

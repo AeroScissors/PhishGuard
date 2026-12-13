@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { cacheSecondsFor, NavigationSequence, needsClickCheck, RecentAllows, sessionAllowDone, SHORT_CACHE_SECONDS, type SessionAllow } from "../../src/shared/navpolicy";
+import type { Verdict } from "../../src/shared/types";
+
+const u = (s: string) => new URL(s);
+
+describe("needsClickCheck", () => {
+  it("checks links to another host", () => {
+    expect(needsClickCheck(u("http://other.test/x"), u("http://links.example.test/"))).toBe(true);
+  });
+  it("skips ordinary links that stay on the same host", () => {
+    expect(needsClickCheck(u("http://links.example.test/page2"), u("http://links.example.test/"))).toBe(false);
+  });
+  it("checks same-host click wrappers such as a Google results link", () => {
+    // Regression: these were skipped, so the destination was only checked after the request started.
+    expect(needsClickCheck(u("https://www.google.com/url?q=https://evil.example.test/login"), u("https://www.google.com/search?q=x"))).toBe(true);
+    expect(needsClickCheck(u("http://www.google.test/url?q=http://evil.example.test/"), u("http://www.google.test/search"))).toBe(true);
+  });
+  it("checks when the page address is unknown", () => {
+    expect(needsClickCheck(u("http://a.test/"), null)).toBe(true);
+  });
+});
+
+function verdict(action: Verdict["action"], origin: Verdict["origin"] = "server"): Verdict {
+  return { url: "", hostname: "", riskLevel: "low", action, allowContinue: true, decisionSource: "", summary: "", reasons: [], detectionMode: "", detectionLabel: "", score: null, scoreType: "", verdictId: null, origin, checkedAt: 0 };
+}
+
+describe("cacheSecondsFor", () => {
+  it("keeps allow verdicts for the configured time", () => {
+    expect(cacheSecondsFor(verdict("allow"), 600)).toBe(600);
+  });
+  it("keeps warn and block verdicts only briefly, so repeated attempts are recorded", () => {
+    expect(cacheSecondsFor(verdict("warn"), 600)).toBe(SHORT_CACHE_SECONDS);
+    expect(cacheSecondsFor(verdict("block"), 600)).toBe(SHORT_CACHE_SECONDS);
+    expect(cacheSecondsFor(verdict("block"), 2)).toBe(2);
+  });
+  it("never caches offline results or when caching is off", () => {
+    expect(cacheSecondsFor(verdict("warn", "offline"), 600)).toBe(0);
+    expect(cacheSecondsFor(verdict("allow"), 0)).toBe(0);
+  });
+});
+
+describe("NavigationSequence", () => {
+  it("marks an older check stale once the tab navigates again", () => {
+    const s = new NavigationSequence();
+    const first = s.begin(7);
+    expect(s.isCurrent(7, first)).toBe(true);
+    const second = s.begin(7);
+    expect(s.isCurrent(7, first)).toBe(false);
+    expect(s.isCurrent(7, second)).toBe(true);
+    expect(s.isCurrent(8, s.begin(8))).toBe(true); // tabs are independent
+    expect(s.isCurrent(7, second)).toBe(true);
+  });
+});
+
+describe("sessionAllowDone", () => {
+  const sa: SessionAllow = { ruleId: 900_001, host: "www.blocked-by-admin.test", url: "http://www.blocked-by-admin.test/page", expiresAt: 10_000 };
+  it("keeps the rule for the approved navigation only", () => {
+    expect(sessionAllowDone(sa, 1_000, { kind: "before", url: sa.url, hostname: sa.host })).toBe(false);
+  });
+  it("ends the rule when the tab goes anywhere else, even on the same blocked host", () => {
+    // Regression: the rule used to stay for the whole browser session.
+    expect(sessionAllowDone(sa, 1_000, { kind: "before", url: "http://www.blocked-by-admin.test/other", hostname: sa.host })).toBe(true);
+  });
+  it("ends the rule once the approved page commits, and after it expires", () => {
+    expect(sessionAllowDone(sa, 1_000, { kind: "committed", url: sa.url, hostname: sa.host })).toBe(true);
+    expect(sessionAllowDone(sa, 10_000)).toBe(true);
+    expect(sessionAllowDone(sa, 9_999)).toBe(false);
+  });
+});
+
+describe("RecentAllows", () => {
+  it("lets a just-allowed navigation through once, for a few seconds", () => {
+    const r = new RecentAllows(5_000);
+    r.add("http://a.test/", 0);
+    expect(r.consume("http://a.test/", 1_000)).toBe(true);
+    expect(r.consume("http://a.test/", 1_000)).toBe(false);
+    r.add("http://b.test/", 0);
+    expect(r.consume("http://b.test/", 6_000)).toBe(false);
+  });
+});

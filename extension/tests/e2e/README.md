@@ -40,6 +40,22 @@ administrator block rule enforced by declarativeNetRequest, a server redirect to
 a risky page, a false-positive report reaching the review queue, the server
 being unreachable (labelled "not checked"), and verdicts appearing in history.
 
+Added in the second review:
+
+- a same-host search-results redirect wrapper (`/url?q=...`) is checked by its
+  destination;
+- Gmail-style and Outlook SafeLinks-style wrapped links on look-alike webmail
+  pages, and a link opened by page script (`window.open`);
+- every blocked attempt is recorded, including repeats and blocks enforced by
+  declarativeNetRequest;
+- continuing past a browser-enforced block opens the page once and the
+  temporary session rule is removed afterwards;
+- a slow check for an earlier page does not replace a newer page with a warning;
+- a link still opens normally when extension messaging throws, rejects or
+  refuses (simulated in a separate browser with a stand-in `chrome` object,
+  because reloading an unpacked extension in headless Chromium unloads it).
+
 Not covered here: real Gmail, Outlook or Google Search pages (they need real
-accounts and would contact real services), single-page-app route changes, and
-other browsers. See `docs/BROWSER_LIMITATIONS.md`.
+accounts and would contact real services; the look-alike pages only copy the
+link patterns), single-page-app route changes, and other browsers. See
+`docs/BROWSER_LIMITATIONS.md`.

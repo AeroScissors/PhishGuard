@@ -5,7 +5,8 @@
  * default navigation and asks the service worker to check and navigate.
  */
 
-import { parseHttpUrl, isSameHost } from "./shared/url";
+import { parseHttpUrl } from "./shared/url";
+import { needsClickCheck } from "./shared/navpolicy";
 import type { Disposition, Trigger } from "./shared/types";
 
 let active = false;
@@ -29,8 +30,7 @@ function outboundUrl(link: HTMLAnchorElement | HTMLAreaElement): string | null {
   if (link.hasAttribute("download")) return null;
   const u = parseHttpUrl(link.href);
   if (!u) return null;
-  const here = parseHttpUrl(location.href);
-  if (here && isSameHost(u, here)) return null;
+  if (!needsClickCheck(u, parseHttpUrl(location.href))) return null;
   return u.href;
 }
 
@@ -61,6 +61,22 @@ function onCapture(e: Event): void {
   candidate = { event: e, url, disposition: d, trigger: e.type === "auxclick" ? "auxclick" : e.detail === 0 ? "keyboard" : "click" };
 }
 
+/** True while this content script can still talk to its service worker. */
+function extensionAlive(): boolean {
+  try {
+    return Boolean(chrome.runtime?.id);
+  } catch {
+    return false;
+  }
+}
+
+function navigateNatively(c: Candidate): void {
+  // The browser's own navigation goes ahead; the service worker's navigation
+  // listener still checks it (after the request starts, see BROWSER_LIMITATIONS).
+  if (c.disposition === "current_tab") location.assign(c.url);
+  else window.open(c.url, "_blank", "noopener");
+}
+
 function onBubble(e: Event): void {
   const c = candidate;
   candidate = null;
@@ -69,19 +85,30 @@ function onBubble(e: Event): void {
   // handler), leave it alone: the navigation fallback in the service worker
   // still checks the resulting top-level navigation.
   if (e.defaultPrevented) return;
+  // After the extension is updated or reloaded, content scripts already in
+  // open pages are cut off from it. Cancelling the click then would leave a
+  // dead link, so let the browser navigate and the new service worker check it.
+  if (!extensionAlive()) return;
+  let sent: Promise<{ ok?: boolean } | undefined>;
+  try {
+    sent = chrome.runtime.sendMessage({ type: "navigate", url: c.url, disposition: c.disposition, trigger: c.trigger });
+  } catch {
+    return; // messaging failed before the click was cancelled: the native navigation proceeds
+  }
   e.preventDefault();
-  chrome.runtime.sendMessage({ type: "navigate", url: c.url, disposition: c.disposition, trigger: c.trigger }).catch(() => {
-    // The extension was reloaded or is unavailable: do not strand the user.
-    if (c.disposition === "current_tab") location.assign(c.url);
-    else window.open(c.url, "_blank", "noopener");
-  });
+  sent.then((r) => { if (!r?.ok) navigateNatively(c); }, () => navigateNatively(c));
 }
 
 function onPointerDown(e: PointerEvent): void {
   if (!active || !e.isTrusted || (e.button !== 0 && e.button !== 1)) return;
   const link = linkFrom(e);
   const url = link && outboundUrl(link);
-  if (url) chrome.runtime.sendMessage({ type: "prefetch", url }).catch(() => {});
+  if (!url || !extensionAlive()) return;
+  try {
+    chrome.runtime.sendMessage({ type: "prefetch", url }).catch(() => {});
+  } catch {
+    /* extension context gone: nothing to prefetch */
+  }
 }
 
 window.addEventListener("click", onCapture, true);

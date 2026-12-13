@@ -52,6 +52,13 @@ test.beforeAll(async () => {
   csrf = (await login.json()).csrf_token;
   const block = await admin.post("/api/v1/blocklist", { data: { match_type: "host_and_subdomains", value: "blocked-by-admin.test", reason: "E2E synthetic block rule" }, headers: { "X-CSRF-Token": csrf } });
   expect([200, 409], await block.text()).toContain(block.status()); // 409: already added by an earlier run
+  // The fixture search and webmail pages live on look-alike hosts (google.test,
+  // outlook.webmail-fixture.test) that the heuristics rightly flag. Allow the
+  // fixture pages themselves; the links inside them are still checked.
+  for (const value of ["google.test", "webmail-fixture.test"]) {
+    const allow = await admin.post("/api/v1/allowlist", { data: { match_type: "host_and_subdomains", value, reason: "E2E local fixture page" }, headers: { "X-CSRF-Token": csrf } });
+    expect([200, 409], await allow.text()).toContain(allow.status());
+  }
   const code = (await adminPost("/api/v1/enrollment-codes", { label: "e2e", max_uses: 1, expires_in_hours: 1 })).code;
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pg-e2e-"));
@@ -61,7 +68,8 @@ test.beforeAll(async () => {
     args: [
       `--disable-extensions-except=${DIST}`,
       `--load-extension=${DIST}`,
-      `--host-resolver-rules=MAP *.test 127.0.0.1:${SITE_PORT}, EXCLUDE localhost`,
+      // The SafeLinks-style wrapper host is mapped here too, so a test can never reach the real service.
+      `--host-resolver-rules=MAP *.test 127.0.0.1:${SITE_PORT}, MAP *.safelinks.protection.outlook.com 127.0.0.1:${SITE_PORT}, EXCLUDE localhost`,
     ],
   });
   let [sw] = context.serviceWorkers();
@@ -233,3 +241,199 @@ test("checks are recorded in the verdict history", async () => {
   expect(hosts.has("paypal-secure-login.account-verify.test")).toBe(true);
   expect(hosts.has("news.example.test")).toBe(true);
 });
+
+// ------------------------------------------------------------------------
+// Second review: regression tests for confirmed bugs, and link structures
+// copied from webmail and search pages (local fixtures, not the real services).
+
+function sw() {
+  const [w] = context.serviceWorkers();
+  expect(w, "the extension service worker is running").toBeTruthy();
+  return w!;
+}
+
+async function countVerdicts(hostname: string, trigger?: string): Promise<number> {
+  const res = await (await admin.get(`/api/v1/verdicts?page_size=200&q=${encodeURIComponent(hostname)}`)).json();
+  return res.items.filter((v: any) => v.hostname === hostname && (!trigger || v.trigger === trigger)).length;
+}
+
+async function syncExtension(): Promise<void> {
+  const opts = await context.newPage();
+  await opts.goto(`chrome-extension://${extId}/options.html`);
+  await expect(opts.locator("#enrolled")).toBeVisible();
+  await opts.click("#sync");
+  await expect(opts.locator("#e-msg")).not.toHaveText("");
+  await opts.close();
+}
+
+test("a same-host search result wrapper is checked before the wrapper is requested", async () => {
+  // Regression: links that stay on the page's host were skipped, so a /url?q= wrapper
+  // on a results page was only checked after the browser had started the request.
+  const page = await context.newPage();
+  await page.goto("http://www.google.test/search?q=account");
+  const from = site.hits.length;
+  await page.click("#g-high");
+  await page.waitForURL((u) => isWarning(u.toString()));
+  await expect(page.locator("#host")).toHaveText("paypal-secure-login.account-verify.test");
+  const requested = site.hits.slice(from);
+  expect(requested.some((h: string) => h.startsWith("www.google.test /url")), `wrapper requested: ${requested.join(", ")}`).toBe(false);
+
+  await page.goto("http://www.google.test/search?q=news");
+  await page.click("#g-safe");
+  await expect(page.locator("#path")).toContainText("/url?q=");
+  await page.goto("http://www.google.test/search?q=news");
+  await page.click("#g-internal");
+  await expect(page.locator("h1")).toHaveText("Results");
+  await page.close();
+});
+
+test("webmail-style wrapped links in a message open the warning in the new tab", async () => {
+  for (const [pageUrl, id] of [["http://mail.webmail-fixture.test/inbox", "#m-high"], ["http://outlook.webmail-fixture.test/mail", "#o-high"]] as const) {
+    const page = await context.newPage();
+    await page.goto(pageUrl);
+    const from = site.hits.length;
+    const popup = context.waitForEvent("page");
+    await page.click(id);
+    const tab = await popup;
+    await tab.waitForURL((u) => isWarning(u.toString()));
+    await expect(tab.locator("#host")).toHaveText("paypal-secure-login.account-verify.test");
+    expect(page.url()).toBe(pageUrl);
+    expect(site.hits.slice(from).some((h: string) => h.includes("paypal-secure-login"))).toBe(false);
+    await tab.close();
+    await page.close();
+  }
+});
+
+test("a link that webmail opens with its own script is still checked in the new tab", async () => {
+  const page = await context.newPage();
+  await page.goto("http://outlook.webmail-fixture.test/mail");
+  const popup = context.waitForEvent("page");
+  await page.click("#o-scripted");
+  const tab = await popup;
+  await tab.waitForURL((u) => isWarning(u.toString()), { timeout: 15_000 });
+  await tab.close();
+  await page.close();
+});
+
+test("each blocked attempt is recorded, not only the first", async () => {
+  // Regression: warn and block verdicts were cached in the browser for 10 minutes,
+  // so repeated attempts to open a blocked link never reached the console.
+  const host = "paypal-secure-login.account-verify.test";
+  const before = await countVerdicts(host, "click");
+  const page = await freshPage();
+  for (let i = 0; i < 2; i++) {
+    if (i) { await page.goto(LINKS); await page.waitForTimeout(5_500); }
+    await page.click("#high");
+    await page.waitForURL((u) => isWarning(u.toString()));
+  }
+  await expect.poll(() => countVerdicts(host, "click")).toBeGreaterThanOrEqual(before + 2);
+  await page.close();
+});
+
+test("a block enforced by the browser is recorded in the console, every time", async () => {
+  // Regression: blocks applied by the browser's own rules never reached the server.
+  const host = "www.blocked-by-admin.test";
+  const before = await countVerdicts(host, "blocking_rule");
+  const page = await context.newPage();
+  for (let i = 0; i < 2; i++) {
+    await page.goto(`http://${host}/recorded-${i}`).catch(() => {});
+    await page.waitForURL((u) => isWarning(u.toString()) && u.toString().includes("?rule="));
+    await expect(page.locator("#host")).toHaveText(host);
+  }
+  await expect.poll(() => countVerdicts(host, "blocking_rule")).toBe(before + 2);
+  const latest = (await (await admin.get(`/api/v1/verdicts?page_size=5&q=${host}`)).json()).items[0];
+  expect(latest.action).toBe("block");
+  expect(latest.decision_source).toBe("admin_blocklist");
+  await page.close();
+});
+
+test("continuing past a browser-enforced block opens that page once, then the block applies again", async () => {
+  // Regression: the temporary allow rule created by "continue" stayed for the whole
+  // browser session, so later visits to the blocked address in that tab went unchecked.
+  const settings = await (await admin.get("/api/v1/settings")).json();
+  const put = async (body: unknown) => {
+    const r = await admin.put("/api/v1/settings", { data: body, headers: { "X-CSRF-Token": csrf } });
+    expect(r.ok(), await r.text()).toBeTruthy();
+  };
+  const feed = async (enabled: boolean) => {
+    const r = await admin.patch("/api/v1/threat-feeds/local-fixture", { data: { enabled }, headers: { "X-CSRF-Token": csrf } });
+    expect(r.ok(), await r.text()).toBeTruthy();
+  };
+  await put({ ...settings, allow_continue_on_block: true });
+  await feed(true);
+  try {
+    await adminPost("/api/v1/threat-feeds/local-fixture/refresh", {});
+    await syncExtension();
+    await expect.poll(async () => JSON.stringify(await sw().evaluate(() => chrome.declarativeNetRequest.getDynamicRules())), { timeout: 15_000 })
+      .toContain("phishguard-fixture.test");
+
+    const page = await freshPage();
+    await page.click("#feed-listed");
+    await page.waitForURL((u) => isWarning(u.toString()));
+    await expect(page.locator("#continue")).toBeVisible();
+    await page.click("#continue");
+    await expect(page.locator("#landing")).toHaveText("Landing page on paypal.phishguard-fixture.test");
+    await expect.poll(() => sw().evaluate(async () => (await chrome.declarativeNetRequest.getSessionRules()).length)).toBe(0);
+
+    await page.goto("http://news.example.test/articles/9");
+    await page.goto("http://paypal.phishguard-fixture.test/signin").catch(() => {});
+    await page.waitForURL((u) => isWarning(u.toString()));
+    await page.close();
+  } finally {
+    await feed(false);
+    await put(settings);
+    await syncExtension();
+  }
+});
+
+test("a slow check does not replace a page the user has already moved on to", async () => {
+  // Regression: a late result for an earlier address replaced the newer page with a warning.
+  const page = await context.newPage();
+  proxy.setDelay(2_000);
+  try {
+    await page.goto(`http://paypal-secure-login.account-verify.test/signin/verify.php?session=slow-${Date.now()}`, { waitUntil: "commit" }).catch(() => {});
+    await page.waitForTimeout(200);
+    proxy.setDelay(0);
+    await page.goto("http://news.example.test/articles/moved-on");
+    await expect(page.locator("#landing")).toHaveText("Landing page on news.example.test");
+    await page.waitForTimeout(3_500); // the slow result arrives in this window
+    expect(isWarning(page.url()), `ended on ${page.url()}`).toBe(false);
+    await expect(page.locator("#landing")).toHaveText("Landing page on news.example.test");
+  } finally {
+    proxy.setDelay(0);
+  }
+  await page.close();
+});
+
+// After an update or reload, content scripts already in open pages are cut off
+// from the extension. Chromium in this test setup cannot reload an unpacked
+// extension (it is unloaded instead), so these tests run the built content
+// script in a separate, extension-free browser with a stand-in for the cut-off
+// extension API. They check what the page does, which is what the user sees.
+for (const failure of ["throws", "rejects", "refuses"] as const) {
+  test(`a link still opens when messaging the extension ${failure}`, async () => {
+    // Regression: the click was cancelled first and then messaging failed, so nothing happened.
+    const browser = await chromium.launch({ args: [`--host-resolver-rules=MAP *.test 127.0.0.1:${SITE_PORT}, EXCLUDE localhost`] });
+    try {
+      const page = await browser.newPage();
+      await page.addInitScript((mode) => {
+        const runtime: any = {
+          get id() { return mode === "throws" ? undefined : "stand-in"; },
+          sendMessage() {
+            if (mode === "throws") throw new Error("Extension context invalidated.");
+            if (mode === "rejects") return Promise.reject(new Error("Could not establish connection."));
+            return Promise.resolve({ ok: false });
+          },
+        };
+        (window as any).chrome = { runtime, storage: { local: { get: async () => ({ active: true }) }, onChanged: { addListener() {} } } };
+      }, failure);
+      await page.goto(LINKS);
+      await page.addScriptTag({ path: path.join(DIST, "content.js") });
+      await page.waitForTimeout(100);
+      await page.click("#safe");
+      await expect(page.locator("#landing")).toHaveText("Landing page on news.example.test");
+    } finally {
+      await browser.close();
+    }
+  });
+}

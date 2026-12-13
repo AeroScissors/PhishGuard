@@ -2,7 +2,7 @@ export type Action = "allow" | "warn" | "block";
 export type RiskLevel = "low" | "suspicious" | "high" | "unknown";
 export type OfflineBehaviour = "allow" | "warn" | "block";
 export type Disposition = "current_tab" | "new_tab_foreground" | "new_tab_background" | "new_window";
-export type Trigger = "click" | "auxclick" | "keyboard" | "navigation" | "address_bar" | "redirect" | "popup" | "manual" | "unknown";
+export type Trigger = "click" | "auxclick" | "keyboard" | "navigation" | "address_bar" | "redirect" | "popup" | "manual" | "blocking_rule" | "unknown";
 
 /** What the extension knows about one URL. */
 export interface Verdict {
@@ -30,6 +30,8 @@ export interface ServerConfig {
   timeout_ms: number;
   cache_ttl_seconds: number;
   blocking_rules_version: string;
+  /** Changes whenever any administrator policy that affects verdicts changes. */
+  policy_version?: string;
   detection?: { detection_mode: string; status_text: string };
 }
 
@@ -42,6 +44,8 @@ export interface ExtensionState {
   lastSyncAt: number;
   lastError: string;
   rulesVersion: string;
+  /** The server policy version the cached verdicts were made under. */
+  policyVersion: string;
 }
 
 export const DEFAULT_CONFIG: ServerConfig = {
