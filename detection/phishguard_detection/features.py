@@ -82,6 +82,83 @@ def trusted_domains() -> frozenset[str]:
     return frozenset(d for domains in load_brands().values() for d in domains)
 
 
+@lru_cache(maxsize=1)
+def tld_risk_table() -> dict[str, float]:
+    raw = json.loads(resources.files("phishguard_detection").joinpath("data/tld_risk.json").read_text("utf-8"))
+    return {str(k): float(v) for k, v in raw["tlds"].items()}
+
+
+@lru_cache(maxsize=1)
+def hosting_platforms() -> tuple[str, ...]:
+    raw = json.loads(resources.files("phishguard_detection").joinpath("data/hosting_platforms.json").read_text("utf-8"))
+    return tuple(str(p).lower() for p in raw["platforms"])
+
+
+_VOWELS = frozenset("aeiou")
+_PATH_SPLIT_RE = re.compile(r"[/\-_.=&?]+")
+_SCRIPT_EXT_RE = re.compile(r"\.(php|asp|aspx|jsp|cgi|exe|zip)$", re.IGNORECASE)
+_HTML_EXT_RE = re.compile(r"\.html?$", re.IGNORECASE)
+_BASE64_RE = re.compile(r"[A-Za-z0-9+/_-]{24,}={0,2}")
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+
+
+def _random_token(token: str) -> bool:
+    return len(token) >= 12 and sum(c.isdigit() for c in token) >= 2 and sum(c.isalpha() for c in token) >= 4
+
+
+def _features_1_1(parsed: ParsedURL, subdomain: str, reg_label: str, tld: str) -> dict[str, float | int | bool]:
+    """The 28 features added in schema 1.1.0 (see schema.FEATURE_SCHEMA_1_1_ADDED)."""
+    host = parsed.host
+    is_domain = parsed.host_type == "domain"
+    labels = host.split(".") if is_domain else [host]
+    letters = [c for c in host if "a" <= c <= "z"]
+    run = longest_run = 0
+    for c in host:
+        if "a" <= c <= "z" and c not in _VOWELS:
+            run += 1
+            longest_run = max(longest_run, run)
+        else:
+            run = 0
+    path = parsed.path or "/"
+    path_decoded = unquote(path).lower()
+    query_decoded = unquote(parsed.query).lower()
+    tokens = [t for t in _PATH_SPLIT_RE.split(path) if t]
+    last_segment = path.rsplit("/", 1)[-1]
+    query_values = [len(v) for _, v in parse_qsl(parsed.query, keep_blank_values=True)] if parsed.query else []
+    kw_host = sum(1 for k in SUSPICIOUS_KEYWORDS if k in host)
+    front_labels = [lbl for lbl in (subdomain.split(".") if subdomain else []) + [reg_label] if lbl]
+    return {
+        "host_digit_count": sum(c.isdigit() for c in host),
+        "has_www": host.startswith("www."),
+        "longest_host_label": max((len(lbl) for lbl in labels), default=0),
+        "registrable_label_digit_ratio": round(sum(c.isdigit() for c in reg_label) / len(reg_label), 6) if is_domain and reg_label else 0.0,
+        "host_max_consonant_run": longest_run,
+        "host_vowel_ratio": round(sum(c in _VOWELS for c in letters) / len(letters), 6) if letters else 0.0,
+        "subdomain_length": len(subdomain),
+        "host_numeric_label": is_domain and any(lbl.isdigit() for lbl in front_labels),
+        "keyword_in_host": kw_host,
+        "keyword_in_path": sum(1 for k in SUSPICIOUS_KEYWORDS if k in path_decoded),
+        "keyword_in_query": sum(1 for k in SUSPICIOUS_KEYWORDS if k in query_decoded),
+        "host_keyword_with_hyphen": "-" in host and kw_host > 0,
+        "tld_risk_score": tld_risk_table().get(tld, 0.0) if is_domain else 0.0,
+        "on_shared_hosting_platform": is_domain and any(host.endswith("." + p) for p in hosting_platforms()),
+        "path_script_or_archive_ext": bool(_SCRIPT_EXT_RE.search(last_segment)),
+        "path_html_ext": bool(_HTML_EXT_RE.search(last_segment)),
+        "path_has_wordpress_dir": "/wp-" in path.lower(),
+        "path_token_count": len(tokens),
+        "longest_path_token": max((len(t) for t in tokens), default=0),
+        "path_digit_ratio": round(sum(c.isdigit() for c in path) / len(path), 6),
+        "path_random_token": any(_random_token(t) for t in tokens),
+        "path_double_slash": "//" in path,
+        "path_ends_slash": path.endswith("/"),
+        "filename_length": len(last_segment),
+        "path_upper_count": sum(c.isupper() for c in path),
+        "longest_query_value": max(query_values, default=0),
+        "query_base64_like": bool(_BASE64_RE.search(parsed.query)),
+        "has_email_address": bool(_EMAIL_RE.search(unquote(parsed.path)) or _EMAIL_RE.search(unquote(parsed.query))),
+    }
+
+
 def shannon_entropy(text: str) -> float:
     if not text:
         return 0.0
@@ -291,6 +368,7 @@ def extract_from_parsed(parsed: ParsedURL) -> FeatureSet:
         "has_embedded_url": bool(_EMBEDDED_URL_RE.search(f"{parsed.path}?{parsed.query}")),
         "is_url_shortener": registrable in URL_SHORTENERS,
     }
+    values.update(_features_1_1(parsed, subdomain, reg_label, tld))
     assert tuple(values) == FEATURE_NAMES, "feature order drifted from schema"
 
     metadata = {

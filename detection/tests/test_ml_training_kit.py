@@ -48,7 +48,7 @@ def test_kit_contains_the_documented_files(kit: Path):
 
 def test_vendored_files_are_identical_to_the_server(kit: Path):
     manifest = json.loads((kit / "KIT_MANIFEST.json").read_text(encoding="utf-8"))
-    assert manifest["feature_count"] == 35
+    assert manifest["feature_count"] == 63
     for rel in manifest["vendored_files_sha256"]:
         server_copy = ROOT / "detection" / rel
         assert (kit / rel).read_bytes() == server_copy.read_bytes(), rel

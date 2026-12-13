@@ -41,6 +41,8 @@ VENDORED = [
     "features.py",
     "verdicts.py",
     "data/brands.json",
+    "data/tld_risk.json",
+    "data/hosting_platforms.json",
     "providers/base.py",
     "providers/artifacts.py",
     "providers/sklearn_provider.py",

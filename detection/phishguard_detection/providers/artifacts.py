@@ -159,7 +159,7 @@ def read_manifest(directory: Path) -> ModelManifest:
     if not artifact_file.endswith(ARTIFACT_FORMATS[fmt]):
         raise ArtifactError(f"artifact_format {fmt} needs a {ARTIFACT_FORMATS[fmt]} artifact file "
                             "(pickle/joblib are refused)")
-    samples = _parse_samples(raw.get("verification_samples"))
+    samples = _parse_samples(raw.get("verification_samples"), len(raw["feature_names"]) if isinstance(raw.get("feature_names"), list) else len(FEATURE_NAMES))
     if fmt in SAMPLES_REQUIRED and not samples:
         raise ArtifactError(f"artifact_format {fmt} requires verification_samples")
     recommended = _parse_recommended(raw.get("recommended_thresholds"))
@@ -193,7 +193,7 @@ def read_manifest(directory: Path) -> ModelManifest:
     )
 
 
-def _parse_samples(raw) -> tuple:
+def _parse_samples(raw, n_features: int) -> tuple:
     if raw is None:
         return ()
     if not isinstance(raw, list) or len(raw) > MAX_VERIFICATION_SAMPLES:
@@ -202,9 +202,9 @@ def _parse_samples(raw) -> tuple:
     for i, item in enumerate(raw):
         feats = item.get("features") if isinstance(item, dict) else None
         prob = item.get("probability") if isinstance(item, dict) else None
-        if (not isinstance(feats, list) or len(feats) != len(FEATURE_NAMES)
+        if (not isinstance(feats, list) or len(feats) != n_features
                 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in feats)):
-            raise ArtifactError(f"verification sample {i} must have {len(FEATURE_NAMES)} finite feature values")
+            raise ArtifactError(f"verification sample {i} must have {n_features} finite feature values")
         if isinstance(prob, bool) or not isinstance(prob, (int, float)) or not 0 <= prob <= 1:
             raise ArtifactError(f"verification sample {i} must have a probability between 0 and 1")
         out.append({"features": [float(v) for v in feats], "probability": float(prob)})
@@ -302,6 +302,16 @@ def verify_samples(engine, manifest: ModelManifest) -> float:
 
 def load_model(directory: Path, manifest: ModelManifest):
     """Integrity-checks the artifact and returns its engine (see model_engines.py)."""
+    try:
+        engine = _load_engine(directory, manifest)
+    except ValueError as exc:
+        raise ArtifactError(str(exc)) from exc
+    if tuple(engine.feature_names) != tuple(manifest.feature_names):
+        raise ArtifactError("the model's own feature list differs from the manifest's feature_names")
+    return engine
+
+
+def _load_engine(directory: Path, manifest: ModelManifest):
     from .model_engines import SkopsEngine, TreeJsonEngine, XGBoostEngine
 
     if manifest.artifact_format == "skops":
@@ -349,8 +359,8 @@ def load_skops_model(directory: Path, manifest: ModelManifest):
     if not hasattr(model, "predict_proba"):
         raise ArtifactError("model must implement predict_proba")
     n_features = getattr(model, "n_features_in_", None)
-    if n_features is not None and int(n_features) != len(FEATURE_NAMES):
-        raise ArtifactError(f"model expects {n_features} features, schema has {len(FEATURE_NAMES)}")
+    if n_features is not None and int(n_features) != len(manifest.feature_names):
+        raise ArtifactError(f"model expects {n_features} features, its manifest lists {len(manifest.feature_names)}")
     classes = list(getattr(model, "classes_", []))
     if 1 not in classes:
         raise ArtifactError("model classes must include 1 (phishing)")

@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 
 from phishguard_detection import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, extract_features
+from phishguard_detection.schema import is_compatible
 
 from app.config import get_settings
 from app.db import SessionLocal
@@ -62,8 +63,11 @@ def test_shipped_artifact_matches_manifest_and_schema():
     from phishguard_detection.providers.artifacts import sha256_file
 
     assert sha256_file(REPO_MODELS / BASELINE / "model.skops") == manifest["artifact_sha256"] == BASELINE_SHA
-    assert manifest["feature_schema_version"] == FEATURE_SCHEMA_VERSION
-    assert manifest["feature_names"] == list(FEATURE_NAMES)
+    # Trained on schema 1.0.0 (35 features). The server is on 1.1.0, which only
+    # appends features, so this model keeps working on the first 35 values.
+    assert manifest["feature_schema_version"] == "1.0.0"
+    assert manifest["feature_names"] == list(FEATURE_NAMES[:35])
+    assert is_compatible(manifest["feature_schema_version"], manifest["feature_names"])[0]
     assert manifest["algorithm"] == "sklearn.linear_model._logistic.LogisticRegression"
 
 
@@ -76,14 +80,14 @@ def test_shipped_artifact_loads_with_trusted_types_only():
     assert get_untrusted_types(file=str(path)) == []
     model = load_skops_model(REPO_MODELS / BASELINE, read_manifest(REPO_MODELS / BASELINE))
     assert type(model).__name__ == "LogisticRegression"
-    assert int(model.n_features_in_) == len(FEATURE_NAMES) and list(model.classes_) == [0, 1]
+    assert int(model.n_features_in_) == 35 and list(model.classes_) == [0, 1]
 
 
 def test_register_through_api(admin, _models):
     _install_baseline(_models)
     results = admin.post("/api/v1/models/scan").json()["results"]
     assert results == [{"model_id": BASELINE, "ok": True, "messages": [
-        "schema: compatible", "metrics: ok", "integrity: SHA-256 matches", "load: model loaded with trusted types only"]}]
+        "schema: compatible (feature schema 1.0.0: the model reads the first 35 of 63 features)", "metrics: ok", "integrity: SHA-256 matches", "load: model loaded with trusted types only"]}]
     item = next(m for m in admin.get("/api/v1/models").json()["items"] if m["id"] == BASELINE)
     assert item["status"] == "registered" and item["can_activate"] and item["artifact_sha256"] == BASELINE_SHA
     assert item["metrics"]["false_positive_rate"] == pytest.approx(0.003302)
@@ -117,14 +121,14 @@ def test_activation_inference_explanations_and_rollback(client, device, admin, _
 
     model = load_skops_model(_models / BASELINE, read_manifest(_models / BASELINE))
     features = extract_features(url)
-    expected = {n: float(c) * v for n, c, v in zip(FEATURE_NAMES, model.coef_[0], features.vector, strict=True)}
+    expected = {n: float(c) * v for n, c, v in zip(FEATURE_NAMES[:35], model.coef_[0], features.vector[:35], strict=True)}
     assert det["explanations"], "a model verdict must explain itself"
     for e in det["explanations"]:
         assert e["contribution"] == pytest.approx(round(expected[e["feature"]], 6))
         assert e["value"] == features.values[e["feature"]]
     top = sorted((abs(v) for v in expected.values() if v), reverse=True)[: len(det["explanations"])]
     assert [abs(e["contribution"]) for e in det["explanations"]] == pytest.approx([round(t, 6) for t in top])
-    proba = float(model.predict_proba([features.vector])[0][1])
+    proba = float(model.predict_proba([features.vector[:35]])[0][1])
     assert det["risk_score"] == pytest.approx(round(proba * 100, 2))
     assert det["prediction"] == ("phishing" if proba >= 0.5 else "benign")
     # Console thresholds for a model: suspicious >= 50, high >= 80.

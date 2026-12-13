@@ -45,7 +45,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..schema import FEATURE_NAMES
+from ..schema import known_feature_sets
 
 TREE_FORMAT = "phishguard-tree-ensemble"
 TREE_FORMAT_VERSION = 1
@@ -116,7 +116,10 @@ class TreeEnsembleModel:
     """Inference and per-link explanations for a parsed tree-ensemble file."""
 
     def __init__(self, kind: str, trees: list[_Tree], base_value: float, learning_rate: float,
-                 float32_inputs: bool = False) -> None:
+                 float32_inputs: bool = False, feature_names: tuple[str, ...] | None = None) -> None:
+        from ..schema import FEATURE_NAMES
+
+        self.feature_names = tuple(feature_names) if feature_names is not None else FEATURE_NAMES
         self.kind = kind
         self.float32_inputs = float32_inputs
         self.trees = trees
@@ -149,8 +152,10 @@ class TreeEnsembleModel:
         kind = raw.get("kind")
         if kind not in KINDS:
             raise TreeFormatError(f"unsupported model kind {kind!r} (supported: {', '.join(KINDS)})")
-        if raw.get("n_features") != len(FEATURE_NAMES) or raw.get("feature_names") != list(FEATURE_NAMES):
-            raise TreeFormatError("tree model features do not match the server's feature schema")
+        names = raw.get("feature_names")
+        if (not isinstance(names, list) or tuple(names) not in known_feature_sets()
+                or raw.get("n_features") != len(names)):
+            raise TreeFormatError("tree model features do not match a feature schema this server supports")
         trees_raw = raw.get("trees")
         if not isinstance(trees_raw, list) or not 1 <= len(trees_raw) <= MAX_TREES:
             raise TreeFormatError(f"trees must be a list of 1 to {MAX_TREES} trees")
@@ -159,7 +164,7 @@ class TreeEnsembleModel:
         total = sum(len(t.get("value", [])) if isinstance(t, dict) else 0 for t in trees_raw)
         if total > MAX_TOTAL_NODES:
             raise TreeFormatError("tree model has more nodes than the allowed maximum")
-        trees = [_parse_tree(t, i, len(FEATURE_NAMES), kind in FOREST_KINDS) for i, t in enumerate(trees_raw)]
+        trees = [_parse_tree(t, i, len(names), kind in FOREST_KINDS) for i, t in enumerate(trees_raw)]
         base = _finite(raw.get("base_value", 0.0), "base_value")
         lr = _finite(raw.get("learning_rate", 1.0), "learning_rate")
         if kind in FOREST_KINDS and (base != 0.0 or lr != 1.0):
@@ -169,11 +174,14 @@ class TreeEnsembleModel:
         precision = raw.get("input_precision", "float64")
         if precision not in ("float32", "float64"):
             raise TreeFormatError("input_precision must be float32 or float64")
-        return cls(kind, trees, base, lr, precision == "float32")
+        return cls(kind, trees, base, lr, precision == "float32", tuple(names))
 
     def _inputs(self, x: list[float]) -> list[float]:
-        if len(x) != len(FEATURE_NAMES):
+        # A model trained on an older schema reads the first n values (the
+        # schema only ever appends features).
+        if len(x) < len(self.feature_names):
             raise TreeFormatError("wrong number of features")
+        x = x[: len(self.feature_names)]
         if not self.float32_inputs:
             return [float(v) for v in x]
         out = []
@@ -209,7 +217,7 @@ class TreeEnsembleModel:
     def contributions(self, x: list[float]) -> tuple[float, list[float]]:
         """(bias, per-feature contributions) in the model's output space."""
         x = self._inputs(x)
-        contrib = [0.0] * len(FEATURE_NAMES)
+        contrib = [0.0] * len(self.feature_names)
         bias = 0.0
         for t in self.trees:
             path = self._path(t, x)

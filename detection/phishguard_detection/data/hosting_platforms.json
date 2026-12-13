@@ -1,0 +1,11 @@
+{
+ "version": "1.1.0",
+ "description": "Free or shared hosting platforms where anyone can publish under a subdomain. A link on one of these is not suspicious by itself; the model uses it as one signal among many. Matched when the hostname is a subdomain of an entry.",
+ "platforms": [
+  "000webhostapp.com", "appspot.com", "azurewebsites.net", "blogspot.com", "duckdns.org", "firebaseapp.com",
+  "github.io", "glitch.me", "godaddysites.com", "herokuapp.com", "ipfs.io", "myftp.org", "netlify.app",
+  "ngrok-free.app", "ngrok.io", "pages.dev", "r2.dev", "repl.co", "s3.amazonaws.com", "sharepoint.com",
+  "square.site", "storage.googleapis.com", "vercel.app", "web.app", "webflow.io", "weebly.com", "wixsite.com",
+  "workers.dev"
+ ]
+}

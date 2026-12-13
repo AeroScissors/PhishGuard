@@ -4,7 +4,8 @@ The file is XGBoost's documented JSON model format (``Booster.save_model`` to a
 ``.json`` path): trees and parameters as data, with no Python objects. Before
 XGBoost reads it, PhishGuard parses it with the standard JSON parser and
 checks that it is a binary logistic tree model (``binary:logistic``,
-``gbtree``) on exactly the 35 schema features, in schema order, within size
+``gbtree``) on the features of a supported schema version (1.0.0: 35, 1.1.0: 63), in
+schema order, within size
 limits. Pickled boosters and XGBoost's binary formats are refused.
 
 Explanations are XGBoost's exact TreeSHAP contributions
@@ -19,7 +20,7 @@ import math
 import threading
 from pathlib import Path
 
-from ..schema import FEATURE_NAMES
+from ..schema import known_feature_sets
 
 MAX_FILE_BYTES = 256 * 1024 * 1024
 MAX_TREES = 20_000
@@ -49,12 +50,13 @@ def check_xgboost_json(data: bytes) -> dict:
     if booster.get("name") != "gbtree":
         raise XGBoostFormatError(f"booster must be gbtree, got {booster.get('name')!r}")
     params = learner.get("learner_model_param") or {}
-    if str(params.get("num_feature")) != str(len(FEATURE_NAMES)):
-        raise XGBoostFormatError(f"model expects {params.get('num_feature')} features, schema has {len(FEATURE_NAMES)}")
+    names = learner.get("feature_names")
+    if not isinstance(names, list) or tuple(names) not in known_feature_sets():
+        raise XGBoostFormatError("model feature_names must be the feature names of a supported schema version, in schema order")
+    if str(params.get("num_feature")) != str(len(names)):
+        raise XGBoostFormatError(f"model expects {params.get('num_feature')} features, its feature_names list {len(names)}")
     if str(params.get("num_class", "0")) not in ("0", "1") or str(params.get("num_target", "1")) != "1":
         raise XGBoostFormatError("only binary single-output models are supported")
-    if learner.get("feature_names") != list(FEATURE_NAMES):
-        raise XGBoostFormatError("model feature_names must be the server's 35 feature names in schema order")
     trees = ((booster.get("model") or {}).get("trees"))
     if not isinstance(trees, list) or not 1 <= len(trees) <= MAX_TREES:
         raise XGBoostFormatError(f"model must have 1 to {MAX_TREES} trees")
@@ -64,6 +66,7 @@ def check_xgboost_json(data: bytes) -> dict:
 class XGBoostModel:
     def __init__(self, booster) -> None:
         self._booster = booster
+        self.feature_names = tuple(booster.feature_names)
         self._lock = threading.Lock()
         self.output_space = "log_odds"
         self.kind = "xgboost"
@@ -90,7 +93,7 @@ class XGBoostModel:
         except Exception as exc:  # noqa: BLE001 - XGBoost raises its own error type
             raise XGBoostFormatError(f"XGBoost could not load the model: {exc}") from exc
         booster.set_param({"nthread": 1})
-        if booster.feature_names != list(FEATURE_NAMES):
+        if booster.feature_names is None or tuple(booster.feature_names) not in known_feature_sets():
             raise XGBoostFormatError("loaded model's feature names do not match the schema")
         return cls(booster)
 
@@ -98,9 +101,11 @@ class XGBoostModel:
         import numpy as np
         import xgboost as xgb
 
-        if len(x) != len(FEATURE_NAMES):
+        names = self.feature_names
+        if len(x) < len(names):
             raise XGBoostFormatError("wrong number of features")
-        return xgb.DMatrix(np.asarray([x], dtype=np.float64), feature_names=list(FEATURE_NAMES))
+        # A model trained on an older schema reads the first n values.
+        return xgb.DMatrix(np.asarray([x[: len(names)]], dtype=np.float64), feature_names=list(names))
 
     def predict_proba(self, x: list[float]) -> float:
         with self._lock:

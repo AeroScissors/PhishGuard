@@ -6,7 +6,7 @@
   ``tree_ensemble.py``).
 * ``export_xgboost_model``: an XGBoost ``XGBClassifier`` or ``Booster`` -> XGBoost's
   own JSON model format, after checking it is a binary logistic tree model on
-  the 35 features.
+  the features of a supported schema version.
 
 Both check, before writing, that the exported model gives the same
 probabilities as the trained one, and return verification samples (feature
@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..schema import FEATURE_NAMES
+from ..schema import feature_names_for_count
 from .tree_ensemble import TREE_FORMAT, TREE_FORMAT_VERSION, TreeEnsembleModel
 
 PARITY_TOLERANCE = 1e-6
@@ -67,8 +67,10 @@ def sklearn_tree_dict(model) -> dict:
     import numpy as np
 
     kind = _kind(model)
-    if int(getattr(model, "n_features_in_", -1)) != len(FEATURE_NAMES):
-        raise ExportError(f"model was trained on {getattr(model, 'n_features_in_', '?')} features, schema has {len(FEATURE_NAMES)}")
+    names = feature_names_for_count(int(getattr(model, "n_features_in_", -1)))
+    if names is None:
+        raise ExportError(f"model was trained on {getattr(model, 'n_features_in_', '?')} features, "
+                          "which matches no feature schema version (1.0.0: 35, 1.1.0: 63)")
     if list(model.classes_) != [0, 1]:
         raise ExportError(f"model classes must be [0, 1], got {list(model.classes_)}")
     if kind == "gradient_boosting":
@@ -76,14 +78,14 @@ def sklearn_tree_dict(model) -> dict:
             raise ExportError("only binary GradientBoostingClassifier is supported")
         trees = [_tree_dict(est, est.tree_.value[:, 0, 0]) for est in model.estimators_[:, 0]]
         # The constant initial score: decision_function minus the trees' part.
-        probe = np.zeros((4, len(FEATURE_NAMES)))
-        probe[1:] = np.random.default_rng(0).random((3, len(FEATURE_NAMES))) * 100
+        probe = np.zeros((4, len(names)))
+        probe[1:] = np.random.default_rng(0).random((3, len(names))) * 100
         tree_part = model.learning_rate * np.sum([est.predict(probe) for est in model.estimators_[:, 0]], axis=0)
         base = model.decision_function(probe) - tree_part
         if float(np.ptp(base)) > 1e-9:
             raise ExportError("the model's initial estimator is not constant; use init=None or 'zero'")
         return {"format": TREE_FORMAT, "format_version": TREE_FORMAT_VERSION, "kind": kind,
-                "n_features": len(FEATURE_NAMES), "feature_names": list(FEATURE_NAMES),
+                "n_features": len(names), "feature_names": list(names),
                 "base_value": float(base[0]), "learning_rate": float(model.learning_rate),
                 "input_precision": "float32", "trees": trees}
     estimators = [model] if kind == "decision_tree" else list(model.estimators_)
@@ -96,7 +98,7 @@ def sklearn_tree_dict(model) -> dict:
         # Index of class 1 in the tree's own class list (always [0, 1] here).
         trees.append(_tree_dict(est, v[:, list(est.classes_).index(1)] / totals))
     return {"format": TREE_FORMAT, "format_version": TREE_FORMAT_VERSION, "kind": kind,
-            "n_features": len(FEATURE_NAMES), "feature_names": list(FEATURE_NAMES),
+            "n_features": len(names), "feature_names": list(names),
             "base_value": 0.0, "learning_rate": 1.0, "input_precision": "float32", "trees": trees}
 
 
@@ -114,8 +116,8 @@ def export_sklearn_tree_model(model, X_check, out_file: Path, *, n_samples: int 
     data = sklearn_tree_dict(model)
     exported = TreeEnsembleModel.from_dict(data)
     X = np.asarray(X_check, dtype=np.float64)
-    if X.ndim != 2 or X.shape[1] != len(FEATURE_NAMES) or len(X) == 0:
-        raise ExportError("X_check must be a non-empty (rows, 35) array")
+    if X.ndim != 2 or X.shape[1] != data["n_features"] or len(X) == 0:
+        raise ExportError(f"X_check must be a non-empty (rows, {data['n_features']}) array")
     expected = model.predict_proba(X)[:, 1]
     got = np.array([exported.predict_proba(row.tolist()) for row in X])
     worst = float(np.max(np.abs(expected - got)))
@@ -136,15 +138,19 @@ def export_xgboost_model(model, X_check, out_file: Path, *, n_samples: int = DEF
     booster = model.get_booster() if hasattr(model, "get_booster") else model
     if not isinstance(booster, xgb.Booster):
         raise ExportError("expected an XGBClassifier or xgboost.Booster")
-    booster.feature_names = list(FEATURE_NAMES)
+    names = feature_names_for_count(booster.num_features())
+    if names is None:
+        raise ExportError(f"model was trained on {booster.num_features()} features, "
+                          "which matches no feature schema version (1.0.0: 35, 1.1.0: 63)")
+    booster.feature_names = list(names)
     if not str(out_file).endswith(".json"):
         raise ExportError("XGBoost models are saved as .json")
     booster.save_model(str(out_file))
     reloaded = XGBoostModel.from_file(out_file)  # same checks as the server
     X = np.asarray(X_check, dtype=np.float64)
-    if X.ndim != 2 or X.shape[1] != len(FEATURE_NAMES) or len(X) == 0:
-        raise ExportError("X_check must be a non-empty (rows, 35) array")
-    expected = booster.predict(xgb.DMatrix(X, feature_names=list(FEATURE_NAMES)))
+    if X.ndim != 2 or X.shape[1] != len(names) or len(X) == 0:
+        raise ExportError(f"X_check must be a non-empty (rows, {len(names)}) array")
+    expected = booster.predict(xgb.DMatrix(X, feature_names=list(names)))
     got = np.array([reloaded.predict_proba(row.tolist()) for row in X])
     worst = float(np.max(np.abs(expected - got)))
     if worst > PARITY_TOLERANCE:

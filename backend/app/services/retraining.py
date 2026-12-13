@@ -12,7 +12,7 @@ What a run does:
    * optionally, active indicators of enabled, non-fixture threat feeds,
      labelled 1 (features computed from the sanitised feed URL);
    * optionally, a base dataset CSV in the training kit's featurize.py format
-     (label, registrable_domain, 35 features) or the console export format.
+     (label, registrable_domain, the schema features) or the console export format.
      Console labels alone are rarely enough to train on, so retraining is
      normally "base dataset + new reviewed labels".
 2. Splits by registrable domain into training, validation and test parts
@@ -474,7 +474,7 @@ def _train(db: Session, job: RetrainingJob, *, model_id: str, algorithm: str, ba
     provenance = (f"Built-in PhishGuard retraining (job {job.id}). Rows by source: {sources_text}."
                   + (f" Base dataset file: {base_dataset.name}." if base_dataset else "")
                   + (" Threat-feed rows use features of sanitised feed URLs (query values redacted)." if include_feeds else ""))
-    methodology = (f"{algorithm} on the 35 schema features. Sites split by registrable domain (seed {seed}): "
+    methodology = (f"{algorithm} on the {len(FEATURE_NAMES)} features of feature schema {FEATURE_SCHEMA_VERSION}. Sites split by registrable domain (seed {seed}): "
                    f"{split['train_rows']} training, {split['validation_rows']} validation and {split['test_rows']} "
                    f"test rows, {shared} sites in more than one part. Decision threshold "
                    f"{evaluation['decision_threshold']} ({evaluation['decision_threshold_selected_on']}); recommended "
