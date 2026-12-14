@@ -126,10 +126,9 @@ Load that folder unpacked in Chrome, click the PhishGuard icon, press
 - [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Threat model](docs/THREAT_MODEL.md), [API](docs/API.md)
 - [Browser limitations](docs/BROWSER_LIMITATIONS.md), [Known limitations](docs/KNOWN_LIMITATIONS.md), [Test report](docs/TEST_REPORT.md)
 - [Model integration](docs/MODEL_INTEGRATION.md), [ML training handover](docs/ML_TRAINING_HANDOVER.md)
-- [Final report](docs/FINAL_REPORT.md), [Acceptance checklist](docs/ACCEPTANCE_CHECKLIST.md)
 
 ## Status
 
 Pre-release, under review on the `develop` branch. The
-[Final report](docs/FINAL_REPORT.md) lists what is complete, partial,
-unverified and deferred.
+[Test report](docs/TEST_REPORT.md) lists what was tested and what was not, and
+[Known limitations](docs/KNOWN_LIMITATIONS.md) what is missing.

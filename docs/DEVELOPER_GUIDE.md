@@ -226,6 +226,17 @@ pytest detection threat_intelligence model_pipeline backend
 (cd frontend && npm ci && npx tsc --noEmit && npx vitest run)
 ```
 
+On Windows, start throwaway test databases with Docker and point the backend
+tests at them (PowerShell; remove the containers afterwards):
+
+```powershell
+docker run -d --name phishguard-test-db -e POSTGRES_USER=phishguard -e POSTGRES_PASSWORD=test-only-password -e POSTGRES_DB=phishguard_test -p 127.0.0.1:55432:5432 postgres:16-bookworm
+docker run -d --name phishguard-test-redis -p 127.0.0.1:16379:6379 redis:7-bookworm
+$env:PHISHGUARD_TEST_DATABASE_URL = 'postgresql+psycopg://phishguard:test-only-password@127.0.0.1:55432/phishguard_test'
+$env:PHISHGUARD_TEST_REDIS_URL = 'redis://127.0.0.1:16379/15'
+.\.venv\Scripts\python -m pytest detection threat_intelligence model_pipeline backend
+```
+
 The extension's real-Chromium tests need a running backend; see
 [extension/tests/e2e/README.md](../extension/tests/e2e/README.md). Latest results are
 in the [Test report](TEST_REPORT.md).

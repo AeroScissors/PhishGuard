@@ -101,7 +101,7 @@ in practice.
 - **Windows Docker Desktop installation was locally verified** on 14 December
   2026, including migrations, secure setup, both models and a fresh-volume smoke
   run. Actual Chrome extension and real-site acceptance are still pending.
-  See [local acceptance](../local-acceptance/LOCAL_QA_REPORT.md). Native Windows
+  See the [test report](TEST_REPORT.md). Native Windows
   POSIX-permission/symlink tests need the Linux runtime; macOS was not tested.
 - **A build on a network without HTTPS inspection was not observed.** Here the
   build needed only the network's CA certificate in `deploy/certs/`, which is

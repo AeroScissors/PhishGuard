@@ -31,6 +31,19 @@ No real website is contacted.
    On a machine with Chromium installed for Playwright you can instead run
    `E2E_SITE_PORT=80 npx playwright test` with permission to bind port 80.
 
+### On Windows
+
+Start the throwaway `phishguard-test-db` and `phishguard-test-redis` containers
+shown in the [developer guide](../../../docs/DEVELOPER_GUIDE.md#development-and-tests),
+build the extension, then in PowerShell:
+
+```powershell
+$env:E2E_ADMIN_PASSWORD = 'a-throwaway-password-123'
+.\tests\e2e\run-backend.ps1     # in its own window; serves the API on port 8099
+$env:E2E_SITE_PORT = '18080'      # in a second window, also with E2E_ADMIN_PASSWORD set
+npx playwright test
+```
+
 ## What is covered
 
 Low-risk click, high-risk click (blocked, no continue, the page is never
