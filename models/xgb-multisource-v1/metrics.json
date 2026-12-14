@@ -1,0 +1,145 @@
+{
+  "test_at_suspicious": {
+    "threshold": 0.88096,
+    "precision": 0.9774411287048315,
+    "recall": 0.7592494037411547,
+    "f1": 0.8546388435894875,
+    "fpr": 0.009289834475840161,
+    "fpr_shape_balanced": 0.00945033316440282,
+    "confusion": {
+      "tp": 38519,
+      "fp": 889,
+      "fn": 12214,
+      "tn": 94807
+    }
+  },
+  "test_at_high": {
+    "threshold": 0.984082,
+    "precision": 0.9969282700421941,
+    "recall": 0.5821457434017306,
+    "f1": 0.735060603798004,
+    "fpr": 0.0009509279384718274,
+    "fpr_shape_balanced": 0.0009559446304889934,
+    "confusion": {
+      "tp": 29534,
+      "fp": 91,
+      "fn": 21199,
+      "tn": 95605
+    }
+  },
+  "test_ranking": {
+    "pr_auc": 0.9693490650224688,
+    "roc_auc": 0.9798257921874086
+  },
+  "selection": {
+    "selected_run": "v11_xgb_d12_lr05",
+    "algorithm": "xgboost",
+    "params": {
+      "max_depth": 12,
+      "learning_rate": 0.05,
+      "n_estimators": 3000,
+      "min_child_weight": 4,
+      "reg_lambda": 3.0
+    },
+    "best_iteration": 623,
+    "thresholds": {
+      "suspicious": 0.8809603452682495,
+      "high": 0.9840823411941528,
+      "selected_on": "validation",
+      "method": "suspicious: shape-balanced validation FPR 1%; high: shape-balanced validation FPR 0.1%"
+    },
+    "locked_at": "2026-12-13T23:59:21+00:00",
+    "rule": "highest validation recall at a shape-balanced validation FPR of 1% among formats the server can load securely"
+  },
+  "independent_evaluation": {
+    "note": "Domain-disjoint sets never used for training, tuning or thresholds; see review-5/INDEPENDENT_EVALUATION.md",
+    "at_suspicious": {
+      "threshold": 0.88096,
+      "precision": 0.9930299072155662,
+      "recall": 0.6708020202634861,
+      "f1": 0.8007136501479961,
+      "fpr": 0.015018075066113497,
+      "fpr_shape_balanced": 0.015018075066113497,
+      "confusion": {
+        "tp": 176378,
+        "fp": 1238,
+        "fn": 86558,
+        "tn": 81196
+      }
+    },
+    "at_high": {
+      "threshold": 0.984082,
+      "precision": 0.9988305159399159,
+      "recall": 0.5002281924118417,
+      "f1": 0.6666092271513211,
+      "fpr": 0.0018681611956231651,
+      "fpr_shape_balanced": 0.0018681611956231651,
+      "confusion": {
+        "tp": 131528,
+        "fp": 154,
+        "fn": 131408,
+        "tn": 82280
+      }
+    },
+    "ranking": {
+      "pr_auc": 0.9832486728475356,
+      "roc_auc": 0.9479128629523024
+    },
+    "legit_deep_fpr_suspicious": 0.013701307585559878,
+    "legit_home_fpr_suspicious": 0.017172460106808226,
+    "by_source": {
+      "cc (legitimate)": {
+        "rows": 49804,
+        "label": 0,
+        "deep_rows": 49077,
+        "flag_rate_suspicious_deep": 0.00841534731136785,
+        "home_rows": 727,
+        "flag_rate_suspicious_home": 0.02200825309491059,
+        "flag_rate_suspicious": 0.008613765962573287,
+        "flag_rate_high": 0.0008633844671110754
+      },
+      "cc_home (legitimate)": {
+        "rows": 29756,
+        "label": 0,
+        "deep_rows": 0,
+        "flag_rate_suspicious_deep": null,
+        "home_rows": 29756,
+        "flag_rate_suspicious_home": 0.0151902137384057,
+        "flag_rate_suspicious": 0.0151902137384057,
+        "flag_rate_high": 0.0007057400188197338
+      },
+      "destroylist (phishing)": {
+        "rows": 25296,
+        "label": 1,
+        "deep_rows": 0,
+        "flag_rate_suspicious_deep": null,
+        "home_rows": 25296,
+        "flag_rate_suspicious_home": 0.2709123972169513,
+        "flag_rate_suspicious": 0.2709123972169513,
+        "flag_rate_high": 0.1890417457305503
+      },
+      "github_curated (legitimate)": {
+        "rows": 2874,
+        "label": 0,
+        "deep_rows": 2086,
+        "flag_rate_suspicious_deep": 0.13806327900287632,
+        "home_rows": 788,
+        "flag_rate_suspicious_home": 0.08756345177664974,
+        "flag_rate_suspicious": 0.12421711899791232,
+        "flag_rate_high": 0.031315240083507306
+      },
+      "phdb_active (phishing)": {
+        "rows": 237640,
+        "label": 1,
+        "deep_rows": 165954,
+        "flag_rate_suspicious_deep": 0.7960278149366692,
+        "home_rows": 71686,
+        "flag_rate_suspicious_home": 0.5220126663504729,
+        "flag_rate_suspicious": 0.7133689614543006,
+        "flag_rate_high": 0.5333529708803232
+      }
+    },
+    "targets_met": false,
+    "decision": "Registered, not activated by default: independent recall 67.1% at FPR 1.5% misses the targets (recall > 90% at FPR < 1%)."
+  }
+}

@@ -38,7 +38,7 @@ them and the reasons behind them.
    `/url?q=...` links, Outlook SafeLinks and similar), checks the destination
    rather than the wrapper.
 2. The extension sends that address to the server (`POST /api/v1/check`).
-3. The server parses the address as text and computes the 35 features of
+3. The server parses the address as text and computes the 63 features of
    schema 1.0.0. Nothing is fetched: no DNS, WHOIS, page content or
    certificate data.
 4. The active provider scores the feature vector. With a model active this is
@@ -49,7 +49,7 @@ them and the reasons behind them.
 6. The risk level is set by the console's model thresholds (suspicious at 50,
    high at 80 by default) and the policy decides whether to allow, warn or block.
 
-Your model only answers step 4: how likely these 35 numbers are to come from a
+Your model only answers step 4: how likely these 63 numbers are to come from a
 phishing URL.
 
 ## 3. Features
@@ -57,7 +57,7 @@ phishing URL.
 The schema is in `feature_schema.json` and, with descriptions, in
 `MODEL_INTEGRATION_SPEC.md`. In short:
 
-- 35 values, always in the same order, always present. There are no missing
+- 63 values (feature schema 1.1.0), always in the same order, always present. There are no missing
   values.
 - Integers and booleans are passed as floats (`true` = 1.0, `false` = 0.0).
 - `brand_lookalike_distance` is 10 when no brand is close, so larger means
@@ -126,7 +126,7 @@ for format only).
 python scripts/featurize.py urls.csv features.csv --source kaggle-2026
 ```
 
-Output: `label`, `registrable_domain`, `source`, then the 35 features in order.
+Output: `label`, `registrable_domain`, `source`, then the 63 features in order.
 `registrable_domain` and `source` are not features. The split keeps all URLs of
 one site on the same side, and the reports break results down by `source`.
 `--source` names every row; without it the input's `source` column is used,
@@ -174,7 +174,7 @@ Things that make or break a URL model:
 
 An administrator can export what PhishGuard has learned in operation (console:
 **Retraining → Prepare dataset**, or `phishguard export-dataset` in the backend
-container). The file has columns `sample_id, source, label` and the 35
+container). The file has columns `sample_id, source, label` and the 63
 features, plus a `.json` file with the schema version and counts.
 
 - It contains only administrator-approved false-positive reports (label 0) and

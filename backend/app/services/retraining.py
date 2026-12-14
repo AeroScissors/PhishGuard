@@ -55,6 +55,7 @@ from phishguard_detection import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, extract_
 from phishguard_detection.providers.artifacts import (
     MANIFEST_FORMAT_VERSION,
     ArtifactError,
+    load_model,
     model_dir,
     read_manifest,
     sha256_file,
@@ -65,7 +66,8 @@ from phishguard_detection.url_parsing import URLParseError
 from ..config import get_settings
 from ..models import Feedback, RetrainingJob, ThreatFeed, ThreatIndicator, Verdict, utcnow
 from .dataset_export import MAX_FEED_ROWS
-from .model_registry import register_model
+from .model_registry import active_model, register_model
+from .settings_service import get_runtime_settings
 
 ALGORITHMS = {
     # name: (class path written to the manifest, artifact format, model id prefix)
@@ -281,6 +283,9 @@ def _breakdown(y, proba, keys, threshold: float) -> dict:
     return out
 
 
+XGB_EARLY_STOPPING_ROUNDS = 100
+
+
 def default_model_id(algorithm: str = "logistic_regression") -> str:
     return f"{ALGORITHMS[algorithm][2]}-retrained-{utcnow().strftime('%Y%m%dt%H%M%S')}"
 
@@ -305,8 +310,12 @@ def _make_estimator(algorithm: str, *, seed: int, n_estimators: int | None, max_
         except ImportError as exc:
             raise RetrainingError("xgboost is not installed (install the detection package's [xgboost] extra)") from exc
         neg, pos = int((y_train == 0).sum()), int((y_train == 1).sum())
-        return xgb.XGBClassifier(n_estimators=n_estimators or 400, max_depth=max_depth or 6, learning_rate=0.1,
-                                 subsample=0.8, colsample_bytree=0.8, tree_method="hist", objective="binary:logistic",
+        # The architecture selected in round 5 (xgb-multisource-v1): deep trees with a
+        # small learning rate, stopped early on the validation part (see _fit).
+        return xgb.XGBClassifier(n_estimators=n_estimators or 3000, max_depth=max_depth or 12, learning_rate=0.05,
+                                 min_child_weight=4, reg_lambda=3.0, subsample=0.8, colsample_bytree=0.8,
+                                 tree_method="hist", objective="binary:logistic", eval_metric="aucpr",
+                                 early_stopping_rounds=XGB_EARLY_STOPPING_ROUNDS,
                                  scale_pos_weight=(neg / pos) if pos else 1.0, n_jobs=-1, random_state=seed)
     raise RetrainingError(f"unknown algorithm {algorithm!r}; choose one of: {', '.join(ALGORITHMS)}")
 
@@ -365,6 +374,34 @@ def run_retraining(
     job.updated_at = utcnow()
     db.flush()
     return job
+
+
+COMPARISON_MAX_ROWS = 20_000
+
+
+def compare_with_active(db: Session, X_test, y_test, p_test, new_threshold: float) -> dict:
+    """Score the same held-out test sites with the model that is active now, so an
+    administrator can compare before activating the new one. Never fails retraining."""
+    current = active_model(db)
+    if current is None:
+        return {"active_model": None,
+                "note": "No model is active, so the rule-based engine decides verdicts. It works on the full "
+                        "address rather than on feature vectors and is not scored here."}
+    try:
+        directory = model_dir(get_settings().models_dir, current.id)
+        engine = load_model(directory, read_manifest(directory))
+        n = min(len(y_test), COMPARISON_MAX_ROWS)
+        old = [float(engine.predict_proba([float(v) for v in X_test[i]])) for i in range(n)]
+        t_console = get_runtime_settings(db).model_thresholds.suspicious / 100
+        at = {}
+        for label, t in (("at_console_suspicious_threshold", t_console), ("at_new_model_suspicious_threshold", new_threshold)):
+            at[label] = {"threshold": round(t, 6), "active_model": _metrics(y_test[:n], old, t),
+                         "new_model": _metrics(y_test[:n], p_test[:n], t)}
+        return {"active_model": current.id, "rows": n, **at,
+                "note": "Same held-out test sites for both models. The active model may have been trained on some of "
+                        "these sites, which would make it look better than it is."}
+    except Exception as exc:  # noqa: BLE001 - the comparison is informational
+        return {"active_model": current.id, "error": f"the active model could not be scored: {exc}"}
 
 
 def _split(np, X, y, groups, *, test_size: float, val_size: float, seed: int):
@@ -429,7 +466,13 @@ def _train(db: Session, job: RetrainingJob, *, model_id: str, algorithm: str, ba
     shared = len(g_tr & g_va) + len(g_tr & g_te) + len(g_va & g_te)
 
     model = _make_estimator(algorithm, seed=seed, n_estimators=n_estimators, max_depth=max_depth,
-                            y_train=y[train_idx]).fit(X[train_idx], y[train_idx])
+                            y_train=y[train_idx])
+    if algorithm == "xgboost":
+        # Early stopping watches the validation part, which also picks the thresholds;
+        # the test part stays unused until the final measurement.
+        model.fit(X[train_idx], y[train_idx], eval_set=[(X[val_idx], y[val_idx])], verbose=False)
+    else:
+        model.fit(X[train_idx], y[train_idx])
     pos = list(model.classes_).index(1)
     p_val = model.predict_proba(X[val_idx])[:, pos].tolist()
     y_val = y[val_idx].tolist()
@@ -466,6 +509,8 @@ def _train(db: Session, job: RetrainingJob, *, model_id: str, algorithm: str, ba
         "test_by_source_at_decision": _breakdown(y_test, p_test, src_test, decision),
         "test_by_url_shape_at_decision": _breakdown(y_test, p_test, shape_test, decision),
     }
+    evaluation["comparison_with_active_model"] = compare_with_active(
+        db, X[test_idx], y_test, p_test, recommended["suspicious"] if recommended else decision)
     split = {"rows": int(len(y)), "train_rows": int(len(train_idx)), "validation_rows": int(len(val_idx)),
              "test_rows": int(len(test_idx)), "test_phishing_share": round(float(y[test_idx].mean()), 6),
              "split": "GroupShuffleSplit by registrable domain into train/validation/test", "shared_domains": shared}
@@ -540,4 +585,5 @@ def _train(db: Session, job: RetrainingJob, *, model_id: str, algorithm: str, ba
             **{k: measured[k] for k in ("precision", "recall", "f1", "false_positive_rate", "confusion")},
             "decision_threshold": evaluation["decision_threshold"], "recommended_thresholds": recommended,
             "test_by_source_at_decision": evaluation["test_by_source_at_decision"],
-            "test_by_url_shape_at_decision": evaluation["test_by_url_shape_at_decision"]}
+            "test_by_url_shape_at_decision": evaluation["test_by_url_shape_at_decision"],
+            "comparison_with_active_model": evaluation["comparison_with_active_model"]}

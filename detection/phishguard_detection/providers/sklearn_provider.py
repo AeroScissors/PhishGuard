@@ -12,6 +12,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from ..explanations import explain
 from ..features import FeatureSet
 from ..verdicts import RiskLevel, Thresholds, classify_score
 from .artifacts import ModelManifest, load_model, read_manifest, verify_samples
@@ -65,7 +66,7 @@ class SklearnDetectionProvider(DetectionProvider):
             if self._explainer_kind == "global_importance":
                 text = f"{name} is one of the features this model relies on most (global importance, not specific to this link)."
             else:
-                text = f"{name} = {value:g} {'increased' if contrib > 0 else 'decreased'} the model's risk estimate."
+                text = explain(name, value, contrib)
             out.append({"feature": name, "value": value, "contribution": round(contrib, 6), "explanation": text})
         return out
 

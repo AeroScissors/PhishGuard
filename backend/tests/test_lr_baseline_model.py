@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from phishguard_detection import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, extract_features
+from phishguard_detection import FEATURE_NAMES, extract_features
 from phishguard_detection.schema import is_compatible
 
 from app.config import get_settings
@@ -203,7 +203,8 @@ def test_bundled_models_install_and_register_without_activating(admin, _models, 
     with SessionLocal() as db:
         first = install_bundled_models(db)
         db.commit()
-    assert [(r["model_id"], r["ok"], r["action"]) for r in first] == [(BASELINE, True, "installed")]
+    assert [(r["model_id"], r["ok"], r["action"]) for r in first] == [
+        (BASELINE, True, "installed"), ("xgb-multisource-v1", True, "installed")]
     assert (_models / BASELINE / "model.skops").is_file()
     with SessionLocal() as db:
         second = install_bundled_models(db)

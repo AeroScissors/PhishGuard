@@ -15,12 +15,13 @@ const EXPLAIN: Record<string, string> = {
   none: "No model reasons",
 };
 
+const pct = (v: number) => (v * 100).toFixed(1);
+
 function Suggested({ t }: { t: any }) {
   if (!t || typeof t.suspicious !== "number" || typeof t.high !== "number") return null;
-  const pct = (v: number) => (v * 100).toFixed(1);
   return (
     <p className="mt-2 text-[12px] text-muted">
-      Suggested thresholds: suspicious {pct(t.suspicious)}, high {pct(t.high)}{t.selected_on ? `, chosen on ${t.selected_on}` : ""}. Not applied; change them in Settings if you want them.
+      Suggested thresholds: suspicious {pct(t.suspicious)}, high {pct(t.high)}{t.selected_on ? `, chosen on ${t.selected_on}` : ""}. Not applied unless you choose them when activating, or set them in Settings.
     </p>
   );
 }
@@ -47,6 +48,7 @@ export function Models() {
   const [confirm, setConfirm] = useState<{ op: "activate" | "rollback" | "deactivate"; m?: any } | null>(null);
   const [ack, setAck] = useState(false);
   const [reason, setReason] = useState("");
+  const [applyThresholds, setApplyThresholds] = useState(true);
   const [err, setErr] = useState("");
 
   const scan = async () => {
@@ -61,7 +63,8 @@ export function Models() {
     if (!confirm) return;
     setBusy(confirm.op); setErr("");
     try {
-      if (confirm.op === "activate") await post(`/api/v1/models/${confirm.m.id}/activate`, { confirm: true, reason });
+      if (confirm.op === "activate") await post(`/api/v1/models/${confirm.m.id}/activate`, {
+        confirm: true, reason, apply_recommended_thresholds: !!confirm.m.recommended_thresholds && applyThresholds });
       else if (confirm.op === "rollback") await post(`/api/v1/models/${confirm.m.id}/rollback`);
       else await post("/api/v1/models/deactivate");
       setConfirm(null); void reload();
@@ -116,7 +119,7 @@ export function Models() {
                 </td>
                 <td className="text-right whitespace-nowrap">{can("admin") ? (
                   m.status === "active" ? <Button onClick={() => { setErr(""); setConfirm({ op: "rollback", m }); }}>Roll back</Button>
-                    : m.compatible && m.metrics_valid && m.status !== "rejected" ? <Button tone="primary" onClick={() => { setErr(""); setAck(false); setReason(""); setConfirm({ op: "activate", m }); }}>Activate</Button> : null
+                    : m.compatible && m.metrics_valid && m.status !== "rejected" ? <Button tone="primary" onClick={() => { setErr(""); setAck(false); setReason(""); setApplyThresholds(true); setConfirm({ op: "activate", m }); }}>Activate</Button> : null
                 ) : null}</td>
               </tr>
             ))}
@@ -143,6 +146,10 @@ export function Models() {
           <div className="flex flex-col gap-3 text-ink">
             <p className="text-muted">Every new check will use this model. The metrics shown come from its manifest and were not measured by PhishGuard.</p>
             <Field label="Reason">{(id) => <TextArea id={id} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+            {confirm.m.recommended_thresholds ? (
+              <Check label={`Also use its suggested thresholds (suspicious ${pct(confirm.m.recommended_thresholds.suspicious)}, high ${pct(confirm.m.recommended_thresholds.high)}) for trained-model verdicts`}
+                checked={applyThresholds} onChange={setApplyThresholds} />
+            ) : null}
             <Check label="I have reviewed this model's evaluation" checked={ack} onChange={setAck} />
             {!ack ? <p className="text-[13px] text-muted">Tick the box to enable activation.</p> : null}
           </div>

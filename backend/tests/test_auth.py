@@ -63,11 +63,19 @@ def test_unknown_user_same_error(client):
 
 
 def test_login_rate_limited(client):
-    for _ in range(20):
-        client.post("/api/v1/auth/login", json={"email": "x@example.com", "password": "nope-nope-nope"})
-    r = client.post("/api/v1/auth/login", json={"email": "x@example.com", "password": "nope-nope-nope"})
-    assert r.status_code == 429
-    assert r.headers.get("retry-after") == "60"
+    # The limit (20 per minute) uses fixed one-minute windows. If the minute changes
+    # during the test, the attempts split over two windows, so send up to 41: one
+    # window then always holds at least 21 (the old version failed at a minute boundary).
+    blocked = None
+    for n in range(1, 42):
+        r = client.post("/api/v1/auth/login", json={"email": "x@example.com", "password": "nope-nope-nope"})
+        if r.status_code == 429:
+            blocked = (n, r)
+            break
+        assert r.status_code == 401
+    assert blocked is not None, "no attempt was rate limited"
+    assert blocked[0] >= 21  # the first 20 attempts are never limited
+    assert blocked[1].headers.get("retry-after") == "60"
 
 
 def test_csrf_required_for_unsafe_methods(client):

@@ -322,7 +322,13 @@ test("each blocked attempt is recorded, not only the first", async () => {
   const before = await countVerdicts(host, "click");
   const page = await freshPage();
   for (let i = 0; i < 2; i++) {
-    if (i) { await page.goto(LINKS); await page.waitForTimeout(5_500); }
+    // Warn and block verdicts are kept for 5 seconds so that one attempt (pointer
+    // down, click and the navigation fallback) is checked once. Earlier tests check
+    // this same address, so wait out that window before each attempt; without the
+    // wait before the first one, it could reuse an earlier test's verdict and only
+    // one of the two attempts reached the server (the old flaky failure).
+    if (i) await page.goto(LINKS);
+    await page.waitForTimeout(5_500);
     await page.click("#high");
     await page.waitForURL((u) => isWarning(u.toString()));
   }
@@ -447,7 +453,33 @@ test("the shipped model is registered at start-up but not active", async () => {
   const models = await (await admin.get("/api/v1/models")).json();
   const baseline = models.items.find((m: any) => m.id === "lr-baseline-v1");
   expect(baseline?.status).toBe("registered");
+  const xgbModel = models.items.find((m: any) => m.id === "xgb-multisource-v1");
+  expect(xgbModel?.status).toBe("registered");
   expect(models.status.detection_mode).toBe("heuristic");
+});
+
+test("the shipped XGBoost model with its suggested thresholds warns in plain words, then rolls back", async () => {
+  const before = (await (await admin.get("/api/v1/settings")).json()).model_thresholds;
+  await adminPost("/api/v1/models/xgb-multisource-v1/activate", { confirm: true, reason: "E2E: shipped XGBoost model", apply_recommended_thresholds: true });
+  const host = "secure-login-verify.account-update.test";
+  try {
+    const applied = (await (await admin.get("/api/v1/settings")).json()).model_thresholds;
+    expect(applied.suspicious).toBeGreaterThan(80);
+    const page = await context.newPage();
+    await page.goto(`http://${host}/wp-admin/signin.php?user=a@b.test`).catch(() => {});
+    await page.waitForURL((u) => isWarning(u.toString()));
+    await expect(page.locator("#source")).toHaveText("PhishGuard link analysis (trained model)");
+    const reasons = await page.locator("#reasons li").allInnerTexts();
+    expect(reasons.length).toBeGreaterThan(0);
+    for (const r of reasons) expect(r).toMatch(/(raised|lowered) the risk estimate\.$/);
+    for (const r of reasons) expect(r).not.toContain("_");
+    await page.close();
+  } finally {
+    await adminPost("/api/v1/models/xgb-multisource-v1/rollback", {});
+    const r = await admin.put("/api/v1/settings", { data: { ...(await (await admin.get("/api/v1/settings")).json()), model_thresholds: before },
+      headers: { "X-CSRF-Token": csrf } });
+    expect(r.ok(), await r.text()).toBeTruthy();
+  }
 });
 
 test("with the shipped model active, the warning names the trained model, and rollback returns to rules", async () => {

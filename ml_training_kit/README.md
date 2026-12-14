@@ -6,10 +6,19 @@ PhishGuard application.
 
 Until an administrator activates a model, every PhishGuard verdict comes from
 heuristic rules and the console says
-**"Not trained — heuristic protection active."** PhishGuard ships one model
-trained with this kit, `lr-baseline-v1`, registered but not active; read
-"Training data" and "Evaluation" in `ML_TRAINING_HANDOVER.md` for why. The kit
-itself contains no trained model and no metrics.
+**"Not trained — heuristic protection active."** PhishGuard ships two models,
+`lr-baseline-v1` and `xgb-multisource-v1`, both registered but not active; read
+"Training data" and "Evaluation" in `ML_TRAINING_HANDOVER.md` and the model's
+own `metrics.json` for why. The kit itself contains no trained model and no
+metrics.
+
+Version 2.1.0 uses feature schema 1.1.0: 63 features, the original 35 followed
+by 28 new ones (top-level-domain risk, shared-hosting platforms, host-name
+character statistics, where phishing words appear, path and query statistics,
+all listed in `MODEL_INTEGRATION_SPEC.md`). Models
+trained with kit 2.0.0 on the 35 features of schema 1.0.0 still load. An
+XGBoost model trained with early stopping is exported with only its best
+rounds, so the server's probabilities match `predict_proba` exactly.
 
 ## What is in the kit
 

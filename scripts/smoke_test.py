@@ -33,7 +33,7 @@ def main() -> int:
     ap.add_argument("--setup-token")
     ap.add_argument("--insecure", action="store_true", help="accept a self-signed certificate")
     ap.add_argument("--model-cycle", action="store_true",
-                    help="also activate the shipped lr-baseline-v1 model, check one link with it, then roll it back")
+                    help="also activate each shipped model (lr-baseline-v1, xgb-multisource-v1), check one link with it, then roll it back")
     a = ap.parse_args()
     password = os.environ.get("PHISHGUARD_SMOKE_PASSWORD", "")
     if not password:
@@ -101,22 +101,33 @@ def main() -> int:
     expect("dashboard counts the checks", s == 200 and an.get("totals", {}).get("checked", 0) >= len(CASES), an.get("totals"))
 
     s, models = call("GET", "/api/v1/models")
-    shipped = next((m for m in models.get("items", []) if m.get("id") == "lr-baseline-v1"), None)
-    expect("shipped model lr-baseline-v1 is registered", s == 200 and shipped is not None and shipped.get("compatible"),
-           shipped)
-    if a.model_cycle and shipped:
+    s_settings, settings_before = call("GET", "/api/v1/settings")
+    for model_id, method, use_suggested in (("lr-baseline-v1", "linear_contribution", False),
+                                            ("xgb-multisource-v1", "tree_shap", True)):
+        shipped = next((m for m in models.get("items", []) if m.get("id") == model_id), None)
+        expect(f"shipped model {model_id} is registered", s == 200 and shipped is not None and shipped.get("compatible"),
+               shipped)
+        if not (a.model_cycle and shipped):
+            continue
         was_active = shipped.get("status") == "active"
         if not was_active:
-            s, body = call("POST", "/api/v1/models/lr-baseline-v1/activate", {"confirm": True, "reason": "smoke test"})
-            expect("shipped model activated", s == 200, body)
-        s, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
+            body = {"confirm": True, "reason": "smoke test"}
+            if use_suggested:
+                body["apply_recommended_thresholds"] = True
+            st, resp = call("POST", f"/api/v1/models/{model_id}/activate", body)
+            expect(f"{model_id} activated", st == 200, resp)
+        st, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
         det = v.get("detection", {})
-        expect("check uses the trained model", s == 200 and det.get("mode") == "trained_model"
-               and det.get("provider_version") == "lr-baseline-v1@1.0.0", det)
-        expect("model verdict is explained", det.get("explanation_method") == "linear_contribution" and bool(det.get("explanations")), det)
+        expect(f"check uses {model_id}", st == 200 and det.get("mode") == "trained_model"
+               and det.get("provider_version") == f"{model_id}@1.0.0", det)
+        expect(f"{model_id} verdict is explained", det.get("explanation_method") == method and bool(det.get("explanations")), det)
         if not was_active:
-            s, body = call("POST", "/api/v1/models/lr-baseline-v1/rollback", {})
-            expect("rolled back to rule-based detection", s == 200 and body.get("status", {}).get("detection_mode") == "heuristic", body)
+            st, resp = call("POST", f"/api/v1/models/{model_id}/rollback", {})
+            expect(f"{model_id} rolled back to rule-based detection",
+                   st == 200 and resp.get("status", {}).get("detection_mode") == "heuristic", resp)
+    if a.model_cycle and s_settings == 200:
+        st, _ = call("PUT", "/api/v1/settings", settings_before)
+        expect("settings restored after the model cycle", st == 200, st)
 
     print(f"\n{'All checks passed' if not failures else str(failures) + ' check(s) failed'}")
     return 1 if failures else 0

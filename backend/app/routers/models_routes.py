@@ -23,6 +23,7 @@ from ..errors import APIError
 from ..models import ModelVersion, RetrainingJob
 from ..schemas import ModelActivate, RetrainingCreate
 from ..services import dataset_export
+from ..services.settings_service import ThresholdSettings, get_runtime_settings, save_runtime_settings
 from ..services.model_registry import (
     NOT_TRAINED_STATUS,
     activate,
@@ -76,9 +77,20 @@ def scan_models(ctx: AdminContext = Depends(require_admin), db: Session = Depend
 
 @router.post("/models/{model_id}/activate", tags=["models"])
 def activate_model(model_id: str, body: ModelActivate, ctx: AdminContext = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
+    rec = None
+    if body.apply_recommended_thresholds:
+        target = db.get(ModelVersion, model_id)
+        rec = (target.recommended_thresholds if target is not None else None) or {}
+        if body.confirm and target is not None and not ("suspicious" in rec and "high" in rec):
+            raise APIError(422, "no_recommended_thresholds", "This model's manifest recommends no thresholds.")
     row = activate(db, model_id, ctx.user.id, confirm=body.confirm)
-    audit(db, action="model.activated", target_type="model", target_id=row.id,
-          details={"reason": body.reason, "previous_active_id": row.previous_active_id}, **_actor(ctx))
+    details = {"reason": body.reason, "previous_active_id": row.previous_active_id}
+    if body.apply_recommended_thresholds:
+        rs = get_runtime_settings(db)
+        new = ThresholdSettings(suspicious=round(float(rec["suspicious"]) * 100, 2), high=round(float(rec["high"]) * 100, 2))
+        details["model_thresholds"] = {"from": rs.model_thresholds.model_dump(), "to": new.model_dump()}
+        save_runtime_settings(db, rs.model_copy(update={"model_thresholds": new}), ctx.user.id)
+    audit(db, action="model.activated", target_type="model", target_id=row.id, details=details, **_actor(ctx))
     db.commit()
     provider_manager.invalidate()
     return {"model": model_as_dict(row), "status": provider_manager.status(db)}

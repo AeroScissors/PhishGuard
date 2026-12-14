@@ -33,8 +33,9 @@ does this by default. `phishguard-pipeline featurise` below uses URLs as given.
 
 ## The contract in one paragraph
 
-A binary classifier trained on vectors of **35 floats in the order below**
-(feature schema **1.0.0**), where **1 = phishing** and **0 = legitimate**, saved
+A binary classifier trained on vectors of **63 floats in the order below**
+(feature schema **1.1.0**; a model trained on the first 35 under schema 1.0.0
+still loads), where **1 = phishing** and **0 = legitimate**, saved
 in one of three formats: a scikit-learn linear model saved with **skops**
 (`model.skops`), a scikit-learn tree model exported to **PhishGuard tree JSON**
 (`model.json`), or an **XGBoost** model in XGBoost's own JSON (`model.json`).
@@ -42,7 +43,7 @@ Next to it, a `manifest.json` records the format, the schema, the exact feature
 names, the file's SHA-256, verification samples, provenance and held-out
 metrics. The kit's `MODEL_INTEGRATION_SPEC.md` has every rule.
 
-## Feature schema 1.0.0
+## Feature schema 1.1.0
 
 Source of truth: `detection/phishguard_detection/schema.py`
 (`FEATURE_NAMES`, `FEATURE_SCHEMA_VERSION`). Print it as JSON with
@@ -51,7 +52,7 @@ the console's Models page.
 
 Vector rules:
 
-- Exactly 35 values, in index order. The server builds it with
+- Exactly 63 values (35 for a schema 1.0.0 model), in index order. The server builds it with
   `FeatureSet.vector`: `[float(values[name]) for name in FEATURE_NAMES]`.
 - Booleans are `1.0` / `0.0`. Integers become floats. No missing values: every
   feature is always computed.
@@ -100,6 +101,34 @@ Vector rules:
 | 32 | `query_param_count` | int | integer as float | Number of query parameters. |
 | 33 | `has_embedded_url` | bool | 1.0 true, 0.0 false | Query or path contains another http(s) URL (possible redirect). |
 | 34 | `is_url_shortener` | bool | 1.0 true, 0.0 false | Registrable domain is a known URL shortening service. |
+| 35 | `host_digit_count` | int | integer as float | Number of ASCII digits in the hostname. |
+| 36 | `has_www` | bool | 1.0 true, 0.0 false | Hostname starts with 'www.'. |
+| 37 | `longest_host_label` | int | integer as float | Length of the longest dot-separated label of the hostname. |
+| 38 | `registrable_label_digit_ratio` | float | float | Share of digits in the registrable domain label (e.g. 'shop24' in shop24.com). |
+| 39 | `host_max_consonant_run` | int | integer as float | Longest run of consecutive consonant letters in the hostname (random-looking names have long runs). |
+| 40 | `host_vowel_ratio` | float | float | Share of vowels among the letters of the hostname. |
+| 41 | `subdomain_length` | int | integer as float | Length of the part of the hostname in front of the registrable domain. |
+| 42 | `host_numeric_label` | bool | 1.0 true, 0.0 false | A hostname label in front of the public suffix consists only of digits (not an IP address). |
+| 43 | `keyword_in_host` | int | integer as float | Number of distinct suspicious keywords in the hostname. |
+| 44 | `keyword_in_path` | int | integer as float | Number of distinct suspicious keywords in the decoded path. |
+| 45 | `keyword_in_query` | int | integer as float | Number of distinct suspicious keywords in the decoded query. |
+| 46 | `host_keyword_with_hyphen` | bool | 1.0 true, 0.0 false | The hostname contains a hyphen and a suspicious keyword (e.g. secure-login.example). |
+| 47 | `tld_risk_score` | float | float | Phishing log-odds of the generic top-level domain from data/tld_risk.json; 0 for country-code, rare and unlisted TLDs. |
+| 48 | `on_shared_hosting_platform` | bool | 1.0 true, 0.0 false | Hostname is a subdomain of a free or shared hosting platform where anyone can publish (data/hosting_platforms.json). |
+| 49 | `path_script_or_archive_ext` | bool | 1.0 true, 0.0 false | The last path segment ends in .php, .asp, .aspx, .jsp, .cgi, .exe or .zip. |
+| 50 | `path_html_ext` | bool | 1.0 true, 0.0 false | The last path segment ends in .htm or .html. |
+| 51 | `path_has_wordpress_dir` | bool | 1.0 true, 0.0 false | The path contains a WordPress directory such as /wp-content/ or /wp-admin/ (often seen on compromised sites). |
+| 52 | `path_token_count` | int | integer as float | Number of words in the path, split on / - _ . = & ?. |
+| 53 | `longest_path_token` | int | integer as float | Length of the longest word in the path. |
+| 54 | `path_digit_ratio` | float | float | Share of digits among the characters of the path. |
+| 55 | `path_random_token` | bool | 1.0 true, 0.0 false | The path contains a random-looking word: 12+ characters with at least 2 digits and 4 letters. |
+| 56 | `path_double_slash` | bool | 1.0 true, 0.0 false | The path contains '//'. |
+| 57 | `path_ends_slash` | bool | 1.0 true, 0.0 false | The path ends with '/'. |
+| 58 | `filename_length` | int | integer as float | Length of the last path segment. |
+| 59 | `path_upper_count` | int | integer as float | Number of upper-case letters in the path. |
+| 60 | `longest_query_value` | int | integer as float | Length of the longest query parameter value. |
+| 61 | `query_base64_like` | bool | 1.0 true, 0.0 false | The query contains a 24+ character run of base64-style characters (often an encoded e-mail address or token). |
+| 62 | `has_email_address` | bool | 1.0 true, 0.0 false | The decoded path or query contains an e-mail address. |
 
 ## Producing training data
 
@@ -112,13 +141,13 @@ phishguard-pipeline featurise labelled_urls.csv features.csv
 ```
 
 - Input CSV: columns `url,label`, label `0` (legitimate) or `1` (phishing).
-- Output CSV: `label` then the 35 features in schema order. Unparseable URLs are
+- Output CSV: `label` then the 63 features in schema order. Unparseable URLs are
   skipped and counted.
 
 PhishGuard can also export what it has learned in operation (console:
 **Retraining → Prepare dataset**, or `phishguard export-dataset`):
 
-- columns `sample_id, source, label, <35 features>`, plus a `.json` file with
+- columns `sample_id, source, label, <63 features>`, plus a `.json` file with
   the schema version, feature names, label meaning and counts;
 - **only administrator-approved** false-positive (label 0) and false-negative
   (label 1) reports; pending and rejected reports are never included;
@@ -172,14 +201,14 @@ PhishGuard)". Please make them honest:
   "artifact_file": "model.json",
   "artifact_sha256": "<sha256 of model.json>",
   "feature_schema_version": "1.0.0",
-  "feature_names": ["url_length", "hostname_length", "...all 35 in order..."],
+  "feature_names": ["url_length", "hostname_length", "...all 63 in order..."],
   "training_date": "2027-01-15",
   "dataset_provenance": "Where every training and test sample came from, licences, dates",
   "metrics": {"precision": 0.0, "recall": 0.0, "f1": 0.0, "false_positive_rate": 0.0},
   "evaluation_methodology": "Split strategy, validation and test sizes, class balance, leakage controls, how thresholds were chosen",
   "decision_threshold": 0.5,
   "recommended_thresholds": {"suspicious": 0.0, "high": 0.0, "selected_on": "validation", "method": "..."},
-  "verification_samples": [{"features": ["...35 numbers..."], "probability": 0.0}]
+  "verification_samples": [{"features": ["...63 numbers..."], "probability": 0.0}]
 }
 ```
 
@@ -202,7 +231,7 @@ Rules the server enforces:
   must point forward, split features must be 0-34, values finite, at most 5,000
   trees and 5,000,000 nodes.
 - XGBoost JSON is checked before XGBoost reads it: `binary:logistic`, `gbtree`,
-  35 features named as the schema, one output, at most 20,000 trees.
+  the schema's features (63, or 35 for 1.0.0) named as the schema, one output, at most 20,000 trees.
 - The two JSON formats need `verification_samples` (up to 500). The server
   recomputes them at registration, at activation and on every load, and refuses
   the model if any differs by more than 0.000001.

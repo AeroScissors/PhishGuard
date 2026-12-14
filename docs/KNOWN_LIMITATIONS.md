@@ -5,18 +5,32 @@ in practice.
 
 ## Detection
 
-- **The shipped model is not fit for production.** `lr-baseline-v1` warned on
-  87–93% of a set of real legitimate links, and on every one that had a path or
-  query, while catching about 95% of recent phishing URLs. It is registered but
-  not active. Retrain it with legitimate deep links before relying on it.
+- **No shipped model meets the detection targets.** The best one,
+  `xgb-multisource-v1`, caught 67.1% of phishing links on independent data
+  while warning on 1.50% of legitimate links (targets: over 90% and under 1%).
+  It catches far fewer phishing home pages (45.7%) than phishing links with a
+  path (79.6%). It is registered but not active.
+- **The XGBoost model warns on some popular and small legitimate sites.** On a
+  hand-picked set of 116 hard legitimate links it warned on 10.3%, including
+  Google Docs and Drive links, Zoom, Apple sign-in, a bank's online banking page
+  and link shorteners, and on 12.4% of a set of developer links from GitHub
+  lists (mostly small projects' API and documentation pages on new top-level
+  domains). Add such hosts to the allow list if you activate it.
+- **`lr-baseline-v1` is not fit for production.** It warned on 85.5% of the
+  round-5 independent legitimate links, and on every one that had a path or
+  query. It is kept for comparison only.
+- **Several public data sources could not be reached** from the training
+  environment (Kaggle, Mendeley, UCI, OpenPhish, PhishTank, the Tranco list and
+  the Common Crawl index API), so the model was trained without them and its
+  legitimate data leans on one Common Crawl snapshot.
 - **The heuristic rules miss most phishing.** On the same evaluation they warned
   on only 12–13% of recent phishing URLs, with a false-positive rate of
   0.5–0.9%. Treat their scores as rule weights, not probabilities.
-- **The legitimate evaluation set is a proxy.** No recent, formally labelled
-  legitimate URL dataset could be reached from the test environment, so it was
-  built from links in curated GitHub lists (developer-heavy, 14% github.com).
-  The phishing list's per-URL dates and overlap with the training data are not
-  known.
+- **The legitimate evaluation sets are proxies.** No formally labelled
+  legitimate URL dataset could be reached, so the independent sets are pages
+  from a separate Common Crawl snapshot and links from curated GitHub lists.
+  A page being crawled does not prove it is safe. The phishing lists' per-URL
+  dates are not all known.
 - **The URL is the only input.** PhishGuard never visits the page, so it cannot
   see page content, certificates, domain age or hosting. A clean-looking URL on a
   freshly registered domain, or a compromised legitimate site, will usually be
@@ -105,15 +119,19 @@ in practice.
   so some of their features differ from what the server computes at check time.
 - **Three model formats load:** scikit-learn linear models in skops,
   scikit-learn trees in PhishGuard tree JSON, and XGBoost JSON. LightGBM,
-  CatBoost, ONNX and `HistGradientBoostingClassifier` need a new engine
+  CatBoost, ONNX and `HistGradientBoostingClassifier` need a new engine (in
+  round 5, LightGBM and histogram gradient boosting scored within 0.3 points of
+  XGBoost on validation, so nothing was lost by not adding one)
   (MODEL_INTEGRATION.md). `phishguard-pipeline manifest` writes skops manifests
   only; use the kit's `make_manifest.py` for the other formats.
 - **Tree path contributions are not SHAP values.** Random forest and gradient
   boosting models are explained with per-link path contributions, which add up
   to the score but can split credit unevenly between features that work
   together. XGBoost models get exact TreeSHAP values.
-- **Suggested thresholds are only shown.** A model's recommended thresholds
-  appear on the Models page; the administrator has to set them in Settings.
+- **Suggested thresholds are applied only on request.** A model's recommended
+  thresholds appear on the Models page and are applied when the administrator
+  ticks the option while activating. Rolling back does not restore the earlier
+  thresholds; reset them in Settings.
 - **xgboost-cpu has no macOS wheel.** The server image is Linux; training on
   macOS needs the `xgboost` package of the same version.
 - **Model metrics are not verified for externally trained models.** They come

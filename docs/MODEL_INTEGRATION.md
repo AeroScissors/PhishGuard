@@ -36,10 +36,18 @@ bundled model directory:
 
 `phishguard install-bundled-models` runs the same step by hand.
 
-On independent data the model warns on nearly every legitimate link that has a
-path or query (see [TEST_REPORT.md](TEST_REPORT.md)), because in its training
-data legitimate URLs are mostly home pages. It is shipped so the full model path
-can be reviewed end to end, not as a recommended production model.
+On independent data `lr-baseline-v1` warns on nearly every legitimate link
+that has a path or query (see [TEST_REPORT.md](TEST_REPORT.md)), because in its
+training data legitimate URLs are mostly home pages. It is kept for comparison.
+
+`models/xgb-multisource-v1/` (manifest, metrics and an XGBoost `model.json`,
+feature schema 1.1.0) was trained in round 5 on four sources split by site.
+Its manifest carries `recommended_thresholds` (suspicious 0.881, high 0.984)
+chosen on validation sites, and its `metrics.json` holds the test-split and
+independent results. On independent data it caught 67.1% of phishing links at
+a 1.50% legitimate warning rate, short of the 90% and 1% targets, so it is
+installed and registered like the other model and never activated
+automatically.
 
 ## Detection modes
 
@@ -105,14 +113,20 @@ default, both editable in Settings.
 |---|---|---|---|
 | Register | Models → Scan for models | `POST /api/v1/models/scan` (admin) | `phishguard register-models` |
 | Inspect | Models page | `GET /api/v1/models`, `GET /api/v1/models/status` | — |
-| Activate | Tick the confirmation, Activate | `POST /api/v1/models/{id}/activate` with `{"confirm": true}` (admin) | — |
+| Activate | Tick the confirmation (and, optionally, the suggested thresholds), Activate | `POST /api/v1/models/{id}/activate` with `{"confirm": true}`, optionally `"apply_recommended_thresholds": true` (admin) | — |
 | Roll back | Roll back | `POST /api/v1/models/{id}/rollback` (admin) | — |
 | Use heuristics | Use heuristic rules | `POST /api/v1/models/deactivate` (admin) | — |
 
 Activation refuses with `400 confirmation_required` without the confirmation,
 `422 model_invalid` if validation fails, `422 metrics_required` if the
-manifest's metrics or methodology are missing or out of range, and
-`409 already_active`. Every lifecycle action is written to the audit log.
+manifest's metrics or methodology are missing or out of range,
+`422 no_recommended_thresholds` if `apply_recommended_thresholds` is asked for a
+model whose manifest has none (checked before anything changes), and
+`409 already_active`. With `apply_recommended_thresholds`, the model's
+suggested thresholds become the trained-model thresholds in Settings (as
+risk scores, probability times 100) and the audit entry records the old and new
+values. Rollback leaves the thresholds as they are. Every lifecycle action is
+written to the audit log.
 
 Rollback is allowed only on the active model. It reactivates the model that was
 active before it if that one still validates; otherwise it returns to
@@ -169,7 +183,7 @@ docker compose exec backend phishguard retrain \
    (label 1) reports, using the features stored with the verdict; with
    `--include-feeds`, active indicators of enabled, non-fixture feeds (label 1,
    features of the sanitised URL); with `--base-dataset`, a CSV of `label`,
-   optional `registrable_domain` and `source`, and the 35 features (0/1 or
+   optional `registrable_domain` and `source`, and the 63 features (0/1 or
    True/False for flags; at most 2 million rows and 2 GiB). Pending and rejected
    reports are never used. Rows with missing or non-numeric values are skipped
    and counted.
@@ -182,7 +196,13 @@ docker compose exec backend phishguard retrain \
    recommended thresholds (lowest scores with validation false-positive rate at
    most `--suspicious-fpr` and `--high-fpr`). Then measure the test part once:
    precision, recall, F1 and false-positive rate at those thresholds, also per
-   source and per URL shape.
+   source and per URL shape. XGBoost stops early on the validation part
+   (average precision, 100 rounds without improvement) and is saved with only
+   its best rounds. When a model is active, both it and the new model are
+   scored on the same test sites (up to 20,000 rows) at the console's
+   suspicious threshold and at the new model's, and the result is stored as
+   `comparison_with_active_model`; the active model may have been trained on
+   some of those sites.
 4. Save in the algorithm's format (skops for logistic regression, tree JSON for
    scikit-learn trees, XGBoost JSON for XGBoost) with verification samples from
    the test part to a staging directory, run `validate_artifact`, then rename
@@ -190,7 +210,8 @@ docker compose exec backend phishguard retrain \
    a retrain never overwrites a model.
 5. Register the model and record the job (status **"Model trained and
    registered, not active"**) and an audit entry. It is never activated, and the
-   recommended thresholds are never applied.
+   recommended thresholds are applied only if an administrator chooses them
+   when activating.
 
 The exit code is 0 only when a model was trained and registered.
 

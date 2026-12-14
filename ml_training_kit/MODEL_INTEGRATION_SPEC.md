@@ -1,13 +1,16 @@
 # Model integration specification
 
-Feature schema **1.0.0**, manifest format **1**. This is the contract between a
+Feature schema **1.1.0** (63 features), manifest format **1**. Models built on
+schema 1.0.0 (the first 35 features) are still accepted: the server gives them
+the first 35 values. This is the contract between a
 trained model and the PhishGuard server. The server enforces every "must"
 below; `scripts/verify_artifact.py` runs the same checks with the server's own
 code. Background and advice are in [ML_TRAINING_HANDOVER.md](ML_TRAINING_HANDOVER.md).
 
 ## 1. Input
 
-The model receives one row: a Python list of **35 floats** in the order of the
+The model receives one row: a Python list of **63 floats** (35 for a schema
+1.0.0 model) in the order of the
 table below. The server builds it as
 
 ```python
@@ -17,13 +20,13 @@ model.predict_proba([vector])   # or the tree/XGBoost engine's equivalent
 
 | Rule | Value |
 |---|---|
-| Length | 35 |
+| Length | 63 (schema 1.1.0) or 35 (schema 1.0.0) |
 | Element type | float (float64) |
 | Integer features | the integer as a float |
 | Boolean features | 1.0 true, 0.0 false |
 | Missing values | none: every feature is always computed |
 | Source | the URL text only, in the form the extension sends (no fragment, no userinfo, lower-case punycode host, no default port); nothing is fetched |
-| Column names | none: train on a numpy array, not a DataFrame (the XGBoost export sets the 35 feature names itself) |
+| Column names | none: train on a numpy array, not a DataFrame (the XGBoost export sets the feature names itself) |
 
 | Index | Name | Type | Meaning |
 | --- | --- | --- | --- |
@@ -62,6 +65,34 @@ model.predict_proba([vector])   # or the tree/XGBoost engine's equivalent
 | 32 | `query_param_count` | int | Number of query parameters. |
 | 33 | `has_embedded_url` | bool | Query or path contains another http(s) URL (possible redirect). |
 | 34 | `is_url_shortener` | bool | Registrable domain is a known URL shortening service. |
+| 35 | `host_digit_count` | int | Number of ASCII digits in the hostname. |
+| 36 | `has_www` | bool | Hostname starts with 'www.'. |
+| 37 | `longest_host_label` | int | Length of the longest dot-separated label of the hostname. |
+| 38 | `registrable_label_digit_ratio` | float | Share of digits in the registrable domain label (e.g. 'shop24' in shop24.com). |
+| 39 | `host_max_consonant_run` | int | Longest run of consecutive consonant letters in the hostname (random-looking names have long runs). |
+| 40 | `host_vowel_ratio` | float | Share of vowels among the letters of the hostname. |
+| 41 | `subdomain_length` | int | Length of the part of the hostname in front of the registrable domain. |
+| 42 | `host_numeric_label` | bool | A hostname label in front of the public suffix consists only of digits (not an IP address). |
+| 43 | `keyword_in_host` | int | Number of distinct suspicious keywords in the hostname. |
+| 44 | `keyword_in_path` | int | Number of distinct suspicious keywords in the decoded path. |
+| 45 | `keyword_in_query` | int | Number of distinct suspicious keywords in the decoded query. |
+| 46 | `host_keyword_with_hyphen` | bool | The hostname contains a hyphen and a suspicious keyword (e.g. secure-login.example). |
+| 47 | `tld_risk_score` | float | Phishing log-odds of the generic top-level domain from data/tld_risk.json; 0 for country-code, rare and unlisted TLDs. |
+| 48 | `on_shared_hosting_platform` | bool | Hostname is a subdomain of a free or shared hosting platform where anyone can publish (data/hosting_platforms.json). |
+| 49 | `path_script_or_archive_ext` | bool | The last path segment ends in .php, .asp, .aspx, .jsp, .cgi, .exe or .zip. |
+| 50 | `path_html_ext` | bool | The last path segment ends in .htm or .html. |
+| 51 | `path_has_wordpress_dir` | bool | The path contains a WordPress directory such as /wp-content/ or /wp-admin/ (often seen on compromised sites). |
+| 52 | `path_token_count` | int | Number of words in the path, split on / - _ . = & ?. |
+| 53 | `longest_path_token` | int | Length of the longest word in the path. |
+| 54 | `path_digit_ratio` | float | Share of digits among the characters of the path. |
+| 55 | `path_random_token` | bool | The path contains a random-looking word: 12+ characters with at least 2 digits and 4 letters. |
+| 56 | `path_double_slash` | bool | The path contains '//'. |
+| 57 | `path_ends_slash` | bool | The path ends with '/'. |
+| 58 | `filename_length` | int | Length of the last path segment. |
+| 59 | `path_upper_count` | int | Number of upper-case letters in the path. |
+| 60 | `longest_query_value` | int | Length of the longest query parameter value. |
+| 61 | `query_base64_like` | bool | The query contains a 24+ character run of base64-style characters (often an encoded e-mail address or token). |
+| 62 | `has_email_address` | bool | The decoded path or query contains an e-mail address. |
 
 The machine-readable version is `feature_schema.json`. The only valid way to
 compute these values is the kit's `phishguard_detection` package.
@@ -88,8 +119,9 @@ Not supported: pickle and joblib in any form, XGBoost binary or UBJSON files,
 `HistGradientBoostingClassifier` (use XGBoost instead), LightGBM, CatBoost,
 pipelines, custom classes and `FunctionTransformer` with your own function.
 
-For every format the model must take 35 inputs and return the probability of
-class 1 (phishing). For skops, `n_features_in_` is 35, `classes_` is `[0, 1]`,
+For every format the model must take as many inputs as its manifest's
+`feature_names` (63, or 35 for schema 1.0.0) and return the probability of
+class 1 (phishing). For skops, `n_features_in_` equals that count, `classes_` is `[0, 1]`,
 and `predict_proba` returns two probabilities per row.
 
 **Tree JSON.** Export with `phishguard_detection.providers.tree_export.export_sklearn_tree_model(model, X_check, path)`.
@@ -97,7 +129,7 @@ The file holds, per tree, `children_left`, `children_right`, `feature`,
 `threshold` and `value`. The server refuses a file when:
 
 - a child index does not point to a later node (so a tree cannot loop), or a
-  split feature is outside 0-34;
+  split feature is outside the model's feature range (0-62, or 0-34);
 - a threshold or value is not a finite number, or a forest leaf probability is
   outside 0-1;
 - `feature_names` differ from the schema, or `kind` is not one of
@@ -110,7 +142,7 @@ scikit-learn does.
 **XGBoost JSON.** Save with `booster.save_model("model.json")` or use
 `tree_export.export_xgboost_model`. Before XGBoost reads the file, the server
 checks that it is JSON (not binary), that `objective` is `binary:logistic`,
-`booster` is `gbtree`, `num_feature` is 35, it has one output, `feature_names`
+`booster` is `gbtree`, `num_feature` equals the number of `feature_names`, it has one output, `feature_names`
 equal the schema in order, and it has 1 to 20,000 trees. It runs with one
 thread per prediction, behind a lock. The server uses `xgboost-cpu` 3.4.1; the
 model must be saved by XGBoost 2.0 or later.
@@ -147,13 +179,13 @@ macOS, where `xgboost-cpu` has no wheel, install `xgboost==3.4.1`.
 | `artifact_file` | string | `model.skops` or `model.json` |
 | `artifact_sha256` | string | lower-case hex SHA-256 of the artifact; checked on every load, on the same bytes that are parsed |
 | `feature_schema_version` | string | same major version as the server (`1.x.x`) |
-| `feature_names` | list of 35 strings | exactly the names above, in order |
+| `feature_names` | list of 63 (or 35) strings | exactly the names above, in order |
 | `training_date` | string | ISO-8601 date (`2027-01-15`) or date-time |
 | `dataset_provenance` | string | at least 10 characters: sources, licences, date ranges |
 | `metrics` | object | `precision`, `recall`, `f1`, `false_positive_rate`, each a number from 0 to 1, measured once on the held-out test split |
 | `evaluation_methodology` | string | at least 20 characters: split, test size and balance, leakage controls, how the threshold was chosen |
 | `decision_threshold` | number | optional, strictly between 0 and 1, default 0.5. Sets the verdict's `prediction` label only |
-| `verification_samples` | list | required for the two JSON formats, optional for skops; at most 500 items of `{"features": [35 numbers], "probability": p}` |
+| `verification_samples` | list | required for the two JSON formats, optional for skops; at most 500 items of `{"features": [63 or 35 numbers], "probability": p}` |
 | `recommended_thresholds` | object | optional: `{"suspicious": s, "high": h, "selected_on": "...", "method": "..."}` with `0 < s < h < 1` |
 
 **Verification samples.** The server recomputes every sample with the loaded
@@ -225,11 +257,11 @@ model is never activated automatically.
 ## 9. Retraining
 
 - Export: console Retraining → Prepare dataset, or `phishguard export-dataset`.
-  Columns `sample_id, source, label` and the 35 features; approved feedback
+  Columns `sample_id, source, label` and the 63 features; approved feedback
   only; optional threat-feed rows computed from sanitised URLs.
 - Built-in retraining: `phishguard retrain` on the server's command line trains
   from approved feedback, enabled feeds and an optional base dataset (`label`,
-  optional `registrable_domain` and `source`, the 35 features), registers the
+  optional `registrable_domain` and `source`, the 63 features), registers the
   model under a new id and never activates it. The web service never trains.
   - `--algorithm`: `logistic_regression` (skops), `random_forest`,
     `extra_trees`, `gradient_boosting` (tree JSON) or `xgboost` (XGBoost JSON).

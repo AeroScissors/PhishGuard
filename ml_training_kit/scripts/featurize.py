@@ -5,7 +5,7 @@
 
 Input: a CSV with the columns url,label (label 1 = phishing, 0 = legitimate)
 and, optionally, source. Output: a CSV with label, registrable_domain, source,
-then the 35 features in schema order. registrable_domain and source are not
+then the 63 features in schema order. registrable_domain and source are not
 model features: the first keeps all URLs of one site on the same side of the
 split, the second lets train_example.py report metrics per source. URLs are
 analysed as text only; nothing is fetched.

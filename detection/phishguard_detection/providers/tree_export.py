@@ -138,6 +138,12 @@ def export_xgboost_model(model, X_check, out_file: Path, *, n_samples: int = DEF
     booster = model.get_booster() if hasattr(model, "get_booster") else model
     if not isinstance(booster, xgb.Booster):
         raise ExportError("expected an XGBClassifier or xgboost.Booster")
+    # A model trained with early stopping predicts with the trees up to its best
+    # iteration only (XGBClassifier.predict_proba does). Keep just those trees, so
+    # the saved file gives the same scores as the model that was evaluated.
+    best = getattr(model, "best_iteration", None) if hasattr(model, "get_booster") else None
+    if best is not None and best + 1 < booster.num_boosted_rounds():
+        booster = booster[: best + 1]
     names = feature_names_for_count(booster.num_features())
     if names is None:
         raise ExportError(f"model was trained on {booster.num_features()} features, "

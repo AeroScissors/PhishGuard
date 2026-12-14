@@ -7,18 +7,19 @@ reviews.
 
 > **Detection status:** out of the box, verdicts come from explainable
 > heuristic rules on the URL text, and the product says so everywhere:
-> **"Not trained — heuristic protection active."** A trained logistic
-> regression model, `lr-baseline-v1`, ships with the install and is registered
-> at start-up, but it is **not active**: an administrator has to activate it.
-> On an independent evaluation it warned on every legitimate link that had a
-> path or query, so it is not recommended for production use yet (see
-> [Trained model](#trained-model)). A low risk rating is never a guarantee that
-> a link is safe.
+> **"Not trained — heuristic protection active."** Two trained models ship
+> with the install and are registered at start-up, but neither is **active**:
+> an administrator has to activate one. The better of them, the XGBoost model
+> `xgb-multisource-v1`, caught 67% of phishing links on independent data while
+> warning on 1.5% of legitimate ones. That misses the project's targets (over
+> 90% caught, under 1% legitimate warned), so it is not switched on by default
+> (see [Trained models](#trained-models)). A low risk rating is never a
+> guarantee that a link is safe.
 
 ## What is in this release
 
-- **Detection engine:** 35 versioned URL features (schema 1.0.0) and weighted
-  rules. Each signal reports its feature, value, contribution and a plain
+- **Detection engine:** 63 versioned URL features (schema 1.1.0; models built
+  on the 35 features of schema 1.0.0 still load) and weighted rules. Each signal reports its feature, value, contribution and a plain
   explanation. The URL is never visited.
 - **Policy:** admin block and allow lists (block always wins, conflicts are
   shown), optional threat feeds, configurable thresholds and actions, and risk
@@ -34,14 +35,15 @@ reviews.
 - **Models:** a replaceable provider interface and a model registry that
   validates, activates and rolls back trained models in three safe formats
   (scikit-learn linear models in skops, scikit-learn tree models in PhishGuard's
-  data-only tree JSON, XGBoost JSON), each with per-link explanations. The
-  `lr-baseline-v1` model in `models/` is installed and registered at start-up,
-  never activated automatically. See [Model integration](docs/MODEL_INTEGRATION.md).
+  data-only tree JSON, XGBoost JSON), each with per-link explanations in plain
+  words. The `lr-baseline-v1` and `xgb-multisource-v1` models in `models/` are
+  installed and registered at start-up, never activated automatically. See [Model integration](docs/MODEL_INTEGRATION.md).
 - **Retraining:** `phishguard retrain` trains a new model (logistic regression,
   random forest, extra trees, gradient boosting or XGBoost) from
   administrator-approved console feedback, enabled public threat feeds and an
   optional labelled base dataset, picks thresholds on a validation split,
-  evaluates it once on held-out sites, and registers it without activating it.
+  evaluates it once on held-out sites, compares it with the active model on
+  the same sites, and registers it without activating it.
 - **ML training kit:** `python scripts/build_ml_training_kit.py` builds
   `ML_TRAINING_KIT.zip`, which lets a developer train a compatible model (for
   example in a Kaggle CPU notebook) without the rest of PhishGuard. Its sources
@@ -83,31 +85,50 @@ PHISHGUARD_SMOKE_PASSWORD='<a new strong password>' \
 Add `--model-cycle` to also activate the shipped model, check a link with it
 and roll back to rules.
 
-## Trained model
+## Trained models
 
-`models/lr-baseline-v1/` holds a scikit-learn logistic regression model trained
-on the PhiUSIIL phishing URL dataset (UCI 967, CC BY 4.0) with PhishGuard's own
-35 URL features. The install copies it into the server's models directory and
-registers it after checking its SHA-256 hash, feature schema and that the
-artifact contains only trusted types. It is not activated.
+`models/xgb-multisource-v1/` holds an XGBoost model (623 trees, native XGBoost
+JSON, 21.9 MB) trained on 438,546 of a pool of 730,827 URLs, with the 63 features of schema
+1.1.0. Its data came from PhiUSIIL, Phishing.Database, a Hugging Face phishing
+dataset and the Common Crawl URL index, split by site so no site is in both
+training and test. It was chosen over random forest, extra trees, gradient
+boosting, histogram gradient boosting, LightGBM and logistic regression because
+it caught the most phishing on validation sites at a 1% legitimate warning rate.
 
-The metrics in its manifest come from the training run (held-out sites from the
-same dataset): precision 0.996, recall 0.987, false-positive rate 0.003. On
-independent data the picture is different. On recent public phishing URLs and a
-set of real legitimate links taken from curated GitHub lists, it caught about
-95% of phishing links but also warned on 87–93% of the legitimate ones,
-including every legitimate link with a path or query. The heuristic rules
-warned on 0.5–0.9% of the same legitimate links but caught only 12–13% of the
-phishing links. Full numbers are in the [Test report](docs/TEST_REPORT.md).
+| Data | Phishing caught | Legitimate links warned |
+|---|---|---|
+| Held-out test sites from the training sources (suspicious threshold 0.881) | 75.9% | 0.93% |
+| Independent sets never used for training or thresholds (0.881) | 67.1% | 1.50% (deep links 1.37%) |
+| Independent sets, high threshold 0.984 | 50.0% | 0.19% |
+| `lr-baseline-v1` on the same independent sets (0.5) | 95.8% | 85.5% |
+| Heuristic rules on the same independent sets | 11.4% | 0.55% |
 
-To try it anyway, on a test install:
+It misses more phishing home pages (45.7% caught) than phishing links with a
+path (79.6%), and it warns more often on small sites' documentation pages on
+new top-level domains and on some popular sign-in and file-sharing links (for
+example Google Docs, Zoom and link shorteners). Explanations name the facts of
+the address that moved the score, such as "The web address uses HTTPS, which
+lowered the risk estimate." Full numbers, sources and licences are in the
+round-5 evaluation reports kept with the release notes.
 
-1. In the console, open **Models**, review the metrics and evaluation notes for
-   `lr-baseline-v1`, and choose **Activate**. Confirm the warning.
-2. Checks now report the trained model, its version and the features that
-   pushed the score up or down. Cached verdicts are cleared when you activate.
+`models/lr-baseline-v1/` holds the earlier logistic regression model trained on
+PhiUSIIL alone. It warns on almost every legitimate link with a path or query
+and is kept only for comparison.
+
+Both are installed after checking their SHA-256 hash, feature schema and
+format. To try one on a test install:
+
+1. In the console, open **Models**, review the metrics and evaluation notes,
+   and choose **Activate**. For `xgb-multisource-v1`, leave **Also use its
+   suggested thresholds** ticked: its scores are meant to be read at 0.881
+   (suspicious) and 0.984 (high), not the default 0.5 and 0.8. Confirm the
+   warning.
+2. Checks now report the trained model, its version and the facts that pushed
+   the score up or down. Cached verdicts are cleared when you activate. Allow
+   and block lists and threat feeds still take precedence.
 3. To go back, choose **Roll back** on the active model, or **Return to
-   heuristics** at the top of the page.
+   heuristics** at the top of the page. Rolling back does not change the
+   thresholds; reset them in **Settings** if you applied suggested ones.
 
 To retrain with your own data (for example legitimate deep links your staff
 use), on the server:
@@ -118,14 +139,15 @@ docker compose exec backend phishguard retrain --algorithm xgboost --base-datase
 ```
 
 The base CSV has a `label` column (1 phishing, 0 legitimate), optional
-`registrable_domain` and `source` columns and the 35 features, as written by the
+`registrable_domain` and `source` columns and the 63 features, as written by the
 ML training kit's `featurize.py`. Approved false-positive and false-negative
 reports are always added; `--include-feeds` adds enabled threat feeds.
 `--algorithm` is `logistic_regression` (default), `random_forest`,
 `extra_trees`, `gradient_boosting` or `xgboost`. The command prints the test
-results by source and by URL shape and the suggested thresholds. The new model
-is registered with a new id and has to be activated in the console; the
-suggested thresholds are shown there and never applied.
+results by source and by URL shape, the suggested thresholds and, when a model
+is active, both models' results on the same held-out sites. The new model is
+registered with a new id and has to be activated in the console; its suggested
+thresholds are applied only if you choose them when activating.
 
 To evaluate a model on your own URL lists without visiting any of them:
 

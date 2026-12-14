@@ -88,6 +88,9 @@ class FeedbackReview(StrictModel):
 class ModelActivate(StrictModel):
     confirm: bool = False
     reason: str = Field(default="", max_length=500)
+    # Also set the trained-model thresholds to the ones the model's manifest
+    # recommends (chosen on its validation data). Off unless asked for.
+    apply_recommended_thresholds: bool = False
 
 
 class RetrainingCreate(StrictModel):

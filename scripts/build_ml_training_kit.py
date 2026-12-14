@@ -32,7 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 KIT_SRC = ROOT / "ml_training_kit"
 DETECTION = ROOT / "detection" / "phishguard_detection"
-KIT_VERSION = "2.0.0"
+KIT_VERSION = "2.1.0"
 
 # Files copied unchanged from the server's detection package.
 VENDORED = [

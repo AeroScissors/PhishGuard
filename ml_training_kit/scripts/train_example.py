@@ -19,7 +19,7 @@ their internal Tree type, and that refusal is deliberate.
 
 What it does:
   1. Reads featurize.py output (label, registrable_domain, optional source,
-     35 features). --per-domain-cap keeps at most N rows per site and label.
+     63 features of schema 1.1.0). --per-domain-cap keeps at most N rows per site and label.
   2. Splits by registrable domain into train / validation / test, so no site
      is in two parts.
   3. Fits the model on the training part only. --disable-features sets the

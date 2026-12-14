@@ -8,6 +8,52 @@ Playwright). Nothing here was estimated.
 All test data uses reserved or synthetic names (`.test`, `.example`,
 `192.0.2.0/24`). No test contacts a real phishing site or a real threat feed.
 
+## Fifth round: trained XGBoost model (13-14 December 2026)
+
+Runs made after adding feature schema 1.1.0, the shipped `xgb-multisource-v1`
+model, plain-English explanations, the suggested-threshold option and the
+comparison in retraining, on the final `develop` code. These numbers replace
+earlier ones where they differ. The full round-5 reports (dataset audit, model
+comparison, independent evaluation, explainability checks) are kept with the
+release notes.
+
+### Test suites
+
+| Suite | Result |
+|---|---|
+| Detection engine, including 3 new explanation tests | **127 passed** |
+| Backend API (real PostgreSQL 16 and Redis), including 7 new tests for the shipped XGBoost model | **105 passed**, 0 failed |
+| Threat intelligence | **8 passed** |
+| Model pipeline | **2 passed** |
+| Admin console unit (Vitest) and production build | **15 passed**; build OK |
+| Extension unit (Vitest) and TypeScript check | **26 passed**; typecheck clean |
+| Extension end-to-end, real Chromium against a fresh backend per run, including a new XGBoost activation test | final two runs **25 passed**; all 9 full runs after the flaky-test fix passed |
+| Ruff (`F`, `E9`, `B`; `B008` ignored for FastAPI `Depends`) on product code | clean |
+| `pip-audit` on `constraints.txt` | no known vulnerabilities |
+| `npm audit` (console and extension) | 0 vulnerabilities |
+| Docker Compose clean install, fresh volumes | all services healthy; both shipped models registered, neither active; **smoke test with `--model-cycle`: 23 of 23 checks passed** |
+| `phishguard retrain --algorithm xgboost` in the container on 60,000 real labelled URLs, with `xgb-multisource-v1` active | exit 0 in 28 s; registered, not activated; compared with the active model on the same 12,053 held-out rows |
+
+**Flaky end-to-end test fixed.** "each blocked attempt is recorded, not only
+the first" failed because the previous test had checked the same URL about a
+second earlier, and the extension keeps a block verdict for 5 seconds, so the
+first click never reached the server. The test now waits 5.5 seconds before
+each attempt. A backend rate-limit test that could fail at a minute boundary
+was also fixed.
+
+### Model results
+
+| Data | Phishing caught | Legitimate warned |
+|---|---|---|
+| Test sites from the training sources, threshold 0.881 | 75.9% | 0.93% |
+| Independent sets, threshold 0.881 | 67.1% | 1.50% (deep links 1.37%, home pages 1.72%) |
+| Independent sets, threshold 0.984 | 50.0% | 0.19% |
+| Independent sets, heuristic rules | 11.4% | 0.55% |
+| Independent sets, `lr-baseline-v1` at 0.5 | 95.8% | 85.5% |
+
+The targets (over 90% caught, under 1% warned) were not met. Feature
+computation plus scoring took 1.9 ms (median) and explanations 13 ms.
+
 ## Fourth round: tree models and lr-multisource-v2 review (13 December 2026)
 
 Runs made after adding the `phishguard_tree_json` and `xgboost_json` model

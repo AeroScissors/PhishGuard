@@ -1,12 +1,49 @@
 # Final report
 
-PhishGuard, `develop` branch, 13 December 2026. Nothing has been merged into
+PhishGuard, `develop` branch, 14 December 2026. Nothing has been merged into
 `main`. Test evidence is in [TEST_REPORT.md](TEST_REPORT.md); everything marked
 complete below was built and exercised by at least one of those runs.
 
-**This is not a production-readiness claim.** The shipped model is not fit for
-production use, the heuristic rules catch only a small share of phishing on
+**This is not a production-readiness claim.** No shipped model meets the
+detection targets, the heuristic rules catch only a small share of phishing on
 independent data, and several environments were not tested (see "Untested" and "Unverified").
+
+## Fifth round: trained XGBoost model (13-14 December 2026)
+
+### Tested
+
+- Dataset from seven reachable public sources (URL text only), cleaned,
+  deduplicated, capped per site, split by registrable domain, with independent
+  sets that share no site with the training data.
+- Logistic regression, random forest, extra trees, scikit-learn gradient
+  boosting, histogram gradient boosting, XGBoost and LightGBM trained and
+  compared on validation; XGBoost selected by a rule fixed in advance.
+- Feature schema 1.1.0 (63 features) with exact training-serving parity;
+  schema 1.0.0 models still load.
+- `xgb-multisource-v1` shipped, registered, not active; plain-English
+  per-link explanations from TreeSHAP; activation with the model's suggested
+  thresholds (optional, audited); rollback.
+- `phishguard retrain --algorithm xgboost` on real labelled URLs, with the
+  comparison against the active model; never activates.
+- Docker clean install and smoke test; all suites (see TEST_REPORT.md).
+
+### Untested
+
+- The XGBoost model with real Gmail, Outlook Web or Google Search.
+- Docker on Windows or macOS.
+- Real company traffic.
+
+### Partial
+
+- Detection targets not met: 67.1% of independent phishing caught at a 1.50%
+  legitimate warning rate. The model is not activated by default.
+- Kaggle, Mendeley, UCI, OpenPhish, PhishTank, Tranco and the Common Crawl
+  index API could not be reached, so their data is not used.
+
+### Deferred
+
+- Activation decision for `xgb-multisource-v1` (product owner).
+- Merge to `main`.
 
 ## Fourth round: tree models and lr-multisource-v2 review (13 December 2026)
 
