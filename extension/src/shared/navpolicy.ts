@@ -92,3 +92,23 @@ export class RecentAllows {
     return true;
   }
 }
+
+/**
+ * The check a pointerdown starts early. The click or navigation that follows
+ * takes that answer once, so one attempt makes one history record.
+ */
+export class OneUse<T> {
+  private readonly items = new Map<string, { value: T; exp: number }>();
+  constructor(private readonly ttlMs = 10_000) {}
+
+  set(key: string, value: T, now = Date.now()): void {
+    this.items.set(key, { value, exp: now + this.ttlMs });
+  }
+
+  take(key: string, now = Date.now()): T | undefined {
+    for (const [k, e] of this.items) if (e.exp <= now) this.items.delete(k);
+    const hit = this.items.get(key);
+    this.items.delete(key);
+    return hit?.value;
+  }
+}

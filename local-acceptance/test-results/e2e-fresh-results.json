@@ -1,7 +1,7 @@
 {
   "config": {
-    "configFile": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\playwright.config.ts",
-    "rootDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/tests/e2e",
+    "configFile": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\playwright.config.ts",
+    "rootDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/tests/e2e",
     "forbidOnly": false,
     "fullyParallel": false,
     "globalSetup": null,
@@ -16,7 +16,7 @@
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/test-results",
+        "outputDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -24,7 +24,7 @@
         },
         "id": "",
         "name": "",
-        "testDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/tests/e2e",
+        "testDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/tests/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"

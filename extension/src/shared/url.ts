@@ -63,6 +63,15 @@ export function isSameHost(a: URL, b: URL): boolean {
   return a.protocol === b.protocol ? a.host === b.host : a.hostname === b.hostname;
 }
 
+/** A page of the paired PhishGuard server itself: same scheme, host and port only. */
+export function isServerPage(u: URL, serverUrl: string): boolean {
+  try {
+    return u.origin === new URL(serverUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
 export function displayHost(u: string): string {
   try {
     return new URL(u).hostname;

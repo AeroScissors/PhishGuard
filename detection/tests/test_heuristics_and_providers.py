@@ -187,7 +187,10 @@ def test_symlink_artifact_refused(tmp_path):
     target.write_bytes(b"x")
     d = tmp_path / "m"
     d.mkdir()
-    (d / "model.skops").symlink_to(target)
+    try:
+        (d / "model.skops").symlink_to(target)
+    except OSError as e:  # Windows allows symlinks only with Developer Mode or admin rights
+        pytest.skip(f"cannot create a symlink here: {e}")
     _write_manifest(d)
     report = validate_artifact(d, read_manifest(d))
     assert not report.ok

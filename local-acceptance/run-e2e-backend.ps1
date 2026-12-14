@@ -11,5 +11,9 @@ $env:OPENBLAS_NUM_THREADS = '2'
 $qaPython = Join-Path $PSScriptRoot '../.venv/Scripts/python.exe'
 Push-Location (Join-Path $PSScriptRoot '../backend')
 & $qaPython -m alembic upgrade head
+# Windows PowerShell 5.1 puts a UTF-8 byte-order mark in front of text piped to a
+# program; utf-8-sig drops it so the stored password is exactly the one given.
+$env:PYTHONIOENCODING = 'utf-8-sig'
 'synthetic-e2e-password-only-42' | & $qaPython -m app.cli create-admin --email e2e-admin@phishguard.test --name 'E2E admin'
+Remove-Item Env:PYTHONIOENCODING
 & $qaPython -m uvicorn app.main:app --host 127.0.0.1 --port 8099 --log-level warning

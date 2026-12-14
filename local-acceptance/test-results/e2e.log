@@ -52,7 +52,7 @@ Running 27 tests using 1 worker
       503 |     expect(v?.detection_mode).toBe("heuristic");
       504 |     const full = await (await admin.get(`/api/v1/verdicts/${v.id}`)).json();
       505 |     expect(full.shadow?.model_version).toBe("lr-baseline-v1@1.0.0");
-        at C:\Users\Ignee\Desktop\Projects\PhishGuard\extension\tests\e2e\extension.spec.ts:502:33
+        at C:\Users\USER\Desktop\Projects\PhishGuard\extension\tests\e2e\extension.spec.ts:502:33
 
     Error Context: test-results\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\error-context.md
 

@@ -59,91 +59,54 @@ reviews.
 
 ## Install
 
-Requirements: Docker Engine with Compose v2 (or Docker Desktop on Windows), 2
-CPU cores, 4 GB RAM.
-
-**1. Start the server.**
+Needs Docker Desktop (or Docker Engine with Compose v2), 2 CPU cores and 4 GB
+RAM.
 
 ```bash
 git clone https://github.com/AeroScissors/PhishGuard.git
 cd PhishGuard
 git checkout develop
 docker compose up -d --build
-```
-
-If the build stops with a certificate error on a company network, put the
-network's CA certificate in `deploy/certs/` and build again (see
-`deploy/certs/README.md`).
-
-**2. Trust the certificate.** The gateway generates a self-signed certificate.
-For a local Windows trial, trust only this installation's public certificate in
-your own user's store (do not disable certificate checks in the browser), then
-restart Chrome:
-
-```powershell
-docker compose cp gateway:/etc/nginx/tls/tls.crt "$env:TEMP\phishguard-local-tls.crt"
-Import-Certificate -FilePath "$env:TEMP\phishguard-local-tls.crt" -CertStoreLocation Cert:\CurrentUser\Root
-```
-
-On a real server, use your own certificate instead (see
-[Installation](docs/INSTALLATION.md#use-your-own-certificate)).
-
-**3. Create the administrator.**
-
-```bash
 docker compose exec backend phishguard setup-token
 ```
 
-This prints a one-time token and a link such as
-`https://localhost/setup#token=...`. Open the link (the token is filled in for
-you), create the administrator account, and the console opens **Get started**.
+1. **Trust the certificate** (local Windows trial; on a server use your own
+   certificate). Then restart Chrome:
 
-**4. Get started.** This page walks through checking a link, reading a
-verdict, connecting the extension, the verdict history, a block rule and the
-model's metrics. Its demonstration links use reserved example domains and
-documentation IP addresses that do not exist, so nothing is opened. It also
-offers **Turn on with warnings only** for the recommended trained model: the
-model can then warn but never blocks (see [Trained models](#trained-models) for
-what it catches and misses).
+   ```powershell
+   docker compose cp gateway:/etc/nginx/tls/tls.crt "$env:TEMP\phishguard-local-tls.crt"
+   Import-Certificate -FilePath "$env:TEMP\phishguard-local-tls.crt" -CertStoreLocation Cert:\CurrentUser\Root
+   ```
 
-**5. Install and connect the extension.**
+2. **Create the administrator:** open the link `setup-token` printed
+   (`https://localhost/setup#token=...`; the token is filled in).
+3. **Install the extension:** in the console open **Browser extension**,
+   download `phishguard-extension.zip` and unzip it. In `chrome://extensions`
+   turn on **Developer mode**, choose **Load unpacked** and pick the folder.
+4. **Connect it:** click the PhishGuard icon, press **Connect**, then **Approve
+   and connect** in the console tab that opens. The popup shows **Protection
+   active**. (Only an administrator can approve; the pairing code is single-use
+   and expires after 10 minutes.)
 
-1. On **Browser extension** in the console, download
-   `phishguard-extension.zip` and unzip it.
-2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load
-   unpacked** and pick the unzipped folder. (Chrome allows extensions from
-   outside the Chrome Web Store only this way, or through device policy.)
-3. Click the PhishGuard icon in the toolbar and press **Connect**. The popup
-   finds the server at `https://localhost` by itself. A console tab opens: sign
-   in as an administrator if asked and choose **Approve and connect**. The popup
-   then shows **Protection active**.
+Company CA certificates, other servers, employee computers, policy deployment,
+backups and a command-line install check are in
+[Installation](docs/INSTALLATION.md) and [Extension](docs/EXTENSION.md).
 
-Approving creates a single-use pairing code that expires after 10 minutes and
-is handed only to the extension tab that asked for it; the extension then
-enrols with it and stores its own device key. A web page cannot choose the
-server or pair the extension without that request.
+## Demo
 
-Only administrators can approve. For an employee's computer, either approve on
-that computer, or create an enrolment code under **Browser extension →
-Advanced** and enter it in the extension's settings under **Connect to a
-different server**. That is also where to connect to a server that is not
-`https://localhost`. For many managed computers, deploy the server address and
-code through browser policy ([Extension](docs/EXTENSION.md#managed-deployment)).
+The demonstration links use reserved addresses that do not exist, so nothing
+is ever opened; every result comes from the real detection engine.
 
-Full steps for Linux and Windows, custom ports, backups and upgrades are in
-[Installation](docs/INSTALLATION.md).
-
-To check the install:
-
-```bash
-PHISHGUARD_SMOKE_PASSWORD='<a new strong password>' \
-  python3 scripts/smoke_test.py https://<your-server> --email admin@<your-domain> \
-  --setup-token <token> --insecure
-```
-
-Add `--model-cycle` to also activate the recommended model in monitoring
-mode, confirm the rules still decide, switch to warnings only, check a link
-with the model and roll back to rules.
+1. **Get started:** optionally choose **Turn on with warnings only** (the
+   trained model then warns but never blocks), then click the four
+   demonstration links. With the model on, the ordinary site is Low risk and
+   the look-alike sign-in, raw IP and punycode links are flagged, each with
+   plain-English reasons.
+2. **Browser:** paste `http://192.0.2.44/office365/login.php?email=user` into
+   the popup's **Check a link**, or open it in a tab to see the warning page.
+3. **Console:** **Verdict history** and **Dashboard** show every check, **Add a
+   demo block rule** on Get started shows a policy block, and **Models and
+   metrics** shows the model's evaluation.
 
 ## Trained models
 

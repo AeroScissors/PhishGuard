@@ -1,7 +1,7 @@
 {
   "config": {
-    "configFile": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\playwright.config.ts",
-    "rootDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/tests/e2e",
+    "configFile": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\playwright.config.ts",
+    "rootDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/tests/e2e",
     "forbidOnly": false,
     "fullyParallel": false,
     "globalSetup": null,
@@ -16,7 +16,7 @@
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/test-results",
+        "outputDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -24,7 +24,7 @@
         },
         "id": "",
         "name": "",
-        "testDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/tests/e2e",
+        "testDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/tests/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -865,9 +865,9 @@
                   "duration": 316,
                   "error": {
                     "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"registered\"\u001b[39m\nReceived: \u001b[31m\"inactive\"\u001b[39m",
-                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"registered\"\u001b[39m\nReceived: \u001b[31m\"inactive\"\u001b[39m\n    at C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts:462:28",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"registered\"\u001b[39m\nReceived: \u001b[31m\"inactive\"\u001b[39m\n    at C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts:462:28",
                     "location": {
-                      "file": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
+                      "file": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
                       "column": 28,
                       "line": 462
                     },
@@ -876,11 +876,11 @@
                   "errors": [
                     {
                       "location": {
-                        "file": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
+                        "file": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
                         "column": 28,
                         "line": 462
                       },
-                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"registered\"\u001b[39m\nReceived: \u001b[31m\"inactive\"\u001b[39m\n\n  460 |   const models = await (await admin.get(\"/api/v1/models\")).json();\n  461 |   const baseline = models.items.find((m: any) => m.id === \"lr-baseline-v1\");\n> 462 |   expect(baseline?.status).toBe(\"registered\");\n      |                            ^\n  463 |   const xgbModel = models.items.find((m: any) => m.id === \"xgb-multisource-v1\");\n  464 |   expect(xgbModel?.status).toBe(\"registered\");\n  465 |   expect(models.status.detection_mode).toBe(\"heuristic\");\n    at C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts:462:28"
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"registered\"\u001b[39m\nReceived: \u001b[31m\"inactive\"\u001b[39m\n\n  460 |   const models = await (await admin.get(\"/api/v1/models\")).json();\n  461 |   const baseline = models.items.find((m: any) => m.id === \"lr-baseline-v1\");\n> 462 |   expect(baseline?.status).toBe(\"registered\");\n      |                            ^\n  463 |   const xgbModel = models.items.find((m: any) => m.id === \"xgb-multisource-v1\");\n  464 |   expect(xgbModel?.status).toBe(\"registered\");\n  465 |   expect(models.status.detection_mode).toBe(\"heuristic\");\n    at C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts:462:28"
                     }
                   ],
                   "stdout": [],
@@ -892,21 +892,21 @@
                     {
                       "name": "error-context",
                       "contentType": "text/markdown",
-                      "path": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-the-shipped-mode-47e58--at-start-up-but-not-active\\error-context.md"
+                      "path": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-the-shipped-mode-47e58--at-start-up-but-not-active\\error-context.md"
                     },
                     {
                       "name": "error-context",
                       "contentType": "text/markdown",
-                      "path": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-the-shipped-mode-47e58--at-start-up-but-not-active\\error-context.md"
+                      "path": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-the-shipped-mode-47e58--at-start-up-but-not-active\\error-context.md"
                     },
                     {
                       "name": "trace",
                       "contentType": "application/zip",
-                      "path": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-the-shipped-mode-47e58--at-start-up-but-not-active\\trace.zip"
+                      "path": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-the-shipped-mode-47e58--at-start-up-but-not-active\\trace.zip"
                     }
                   ],
                   "errorLocation": {
-                    "file": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
+                    "file": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
                     "column": 28,
                     "line": 462
                   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cacheSecondsFor, NavigationSequence, needsClickCheck, RecentAllows, sessionAllowDone, SHORT_CACHE_SECONDS, type SessionAllow } from "../../src/shared/navpolicy";
+import { cacheSecondsFor, NavigationSequence, needsClickCheck, OneUse, RecentAllows, sessionAllowDone, SHORT_CACHE_SECONDS, type SessionAllow } from "../../src/shared/navpolicy";
 import type { Verdict } from "../../src/shared/types";
 
 const u = (s: string) => new URL(s);
@@ -77,5 +77,17 @@ describe("RecentAllows", () => {
     expect(r.consume("http://a.test/", 1_000)).toBe(false);
     r.add("http://b.test/", 0);
     expect(r.consume("http://b.test/", 6_000)).toBe(false);
+  });
+});
+
+describe("OneUse", () => {
+  it("hands a prefetched check to the one attempt that follows, then forgets it", () => {
+    // Regression: the pointerdown prefetch and the click were both recorded in history.
+    const p = new OneUse<string>(10_000);
+    p.set("http://a.test/", "verdict-a", 0);
+    expect(p.take("http://a.test/", 500)).toBe("verdict-a");
+    expect(p.take("http://a.test/", 600)).toBeUndefined(); // a second attempt is checked and recorded again
+    p.set("http://b.test/", "verdict-b", 0);
+    expect(p.take("http://b.test/", 11_000)).toBeUndefined();
   });
 });

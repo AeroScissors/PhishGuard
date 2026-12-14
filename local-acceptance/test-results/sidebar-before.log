@@ -1,5 +1,5 @@
 
- RUN  v4.1.12 C:/Users/Ignee/Desktop/Projects/PhishGuard/frontend
+ RUN  v4.1.12 C:/Users/USER/Desktop/Projects/PhishGuard/frontend
 
  ❯ tests/shell-status.test.tsx (1 test | 1 failed) 1204ms
    × refreshes the persistent sidebar after model activation 1202ms

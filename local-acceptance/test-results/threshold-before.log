@@ -1,5 +1,5 @@
 
- RUN  v4.1.12 C:/Users/Ignee/Desktop/Projects/PhishGuard/frontend
+ RUN  v4.1.12 C:/Users/USER/Desktop/Projects/PhishGuard/frontend
 
  ❯ tests/settings-thresholds.test.tsx (1 test | 1 failed) 167ms
    × accepts the recommended fractional model thresholds in the settings form 166ms

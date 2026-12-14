@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSameHost, normaliseForCache, parseHttpUrl, unwrapRedirector } from "../../src/shared/url";
+import { isSameHost, isServerPage, normaliseForCache, parseHttpUrl, unwrapRedirector } from "../../src/shared/url";
 import { validateServerUrl } from "../../src/shared/api";
 
 describe("parseHttpUrl", () => {
@@ -51,5 +51,21 @@ describe("validateServerUrl", () => {
     expect(validateServerUrl("https://user:pw@pg.example.com")).toBeNull();
     expect(validateServerUrl("https://pg.example.com/?x=1")).toBeNull();
     expect(validateServerUrl("nonsense")).toBeNull();
+  });
+});
+
+describe("isServerPage", () => {
+  const server = "https://localhost";
+  it("matches only the paired server's exact origin", () => {
+    expect(isServerPage(new URL("https://localhost/verdicts"), server)).toBe(true);
+    expect(isServerPage(new URL("https://localhost:443/start?x=1"), server)).toBe(true);
+  });
+  it("never matches look-alikes, other ports, schemes or subdomains", () => {
+    expect(isServerPage(new URL("https://localhost:8443/"), server)).toBe(false);
+    expect(isServerPage(new URL("http://localhost/"), server)).toBe(false);
+    expect(isServerPage(new URL("https://evil.localhost/"), server)).toBe(false);
+    expect(isServerPage(new URL("https://localhost.evil.test/"), server)).toBe(false);
+    expect(isServerPage(new URL("https://localhost@evil.test/"), server)).toBe(false);
+    expect(isServerPage(new URL("https://localhost/"), "")).toBe(false);
   });
 });

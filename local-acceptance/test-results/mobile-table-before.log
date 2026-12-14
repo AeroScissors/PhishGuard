@@ -1,10 +1,10 @@
 {"monitoringLinkColumnWidth":59.78125}
-file:///C:/Users/Ignee/Desktop/Projects/PhishGuard/local-acceptance/capture-console.mjs:36
+file:///C:/Users/USER/Desktop/Projects/PhishGuard/local-acceptance/capture-console.mjs:36
       if (linkWidth < 200) throw new Error('Monitoring URLs collapse into an unreadable narrow column on phones');
                                  ^
 
 Error: Monitoring URLs collapse into an unreadable narrow column on phones
-    at file:///C:/Users/Ignee/Desktop/Projects/PhishGuard/local-acceptance/capture-console.mjs:36:34
+    at file:///C:/Users/USER/Desktop/Projects/PhishGuard/local-acceptance/capture-console.mjs:36:34
     at runNextTicks (node:internal/process/task_queues:65:5)
     at process.processImmediate (node:internal/timers:541:9)
 

@@ -84,7 +84,7 @@ class SklearnDetectionProvider(DetectionProvider):
         if level is RiskLevel.LOW:
             summary = "The trained model found no strong phishing indicators. This is not a guarantee that the website is safe."
         else:
-            summary = f"The trained model estimates a {score:.0f}% phishing likelihood."
+            summary = f"Trained model risk score: {score:.1f} / 100. This is a model score, not a certainty."
         return ProviderResult(
             prediction="phishing" if proba >= self._manifest.decision_threshold else "benign",
             risk_score=score,

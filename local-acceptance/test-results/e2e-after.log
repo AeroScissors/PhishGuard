@@ -52,7 +52,7 @@ Running 27 tests using 1 worker
       463 |   const xgbModel = models.items.find((m: any) => m.id === "xgb-multisource-v1");
       464 |   expect(xgbModel?.status).toBe("registered");
       465 |   expect(models.status.detection_mode).toBe("heuristic");
-        at C:\Users\Ignee\Desktop\Projects\PhishGuard\extension\tests\e2e\extension.spec.ts:462:28
+        at C:\Users\USER\Desktop\Projects\PhishGuard\extension\tests\e2e\extension.spec.ts:462:28
 
     Error Context: test-results\extension-the-shipped-mode-47e58--at-start-up-but-not-active\error-context.md
 

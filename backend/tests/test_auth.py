@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -17,7 +18,8 @@ def test_initial_setup_with_one_time_token(client, db):
 
     token_file = get_settings().data_dir / "setup_token"
     assert token_file.exists()
-    assert oct(token_file.stat().st_mode & 0o777) == "0o600"
+    if os.name == "posix":  # Windows has no POSIX mode bits (it uses ACLs); the server runs in a Linux container
+        assert oct(token_file.stat().st_mode & 0o777) == "0o600"
     token = token_file.read_text().strip()
 
     bad = client.post("/api/v1/auth/setup", json={"setup_token": "x" * 20, "email": "a@example.com", "password": PASSWORD})

@@ -1,6 +1,6 @@
 # Reproduction command ledger
 
-Run from `C:\Users\Ignee\Desktop\Projects\PhishGuard` unless stated otherwise.
+Run from `C:\Users\USER\Desktop\Projects\PhishGuard` unless stated otherwise.
 Date and source: LOCAL_QA_REPORT.md. Passwords/tokens below are placeholders or
 explicit throwaway test credentials, never the installed administrator secret.
 

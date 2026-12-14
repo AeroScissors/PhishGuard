@@ -128,8 +128,13 @@ $("check-form").addEventListener("submit", async (e) => {
   if (!url) { out.textContent = "Paste a link to check."; return; }
   out.textContent = "Checking…";
   const res = await send({ type: "checkUrl", url });
-  if (res?.ok) renderResult(res.verdict);
-  else out.textContent = res?.error ?? "Could not check this link.";
+  if (!res?.ok) { out.textContent = res?.error ?? "Could not check this link."; return; }
+  renderResult(res.verdict);
+  const s = await send({ type: "status" }); // the counters now include this check
+  if (s?.stats) {
+    $("n-checked").textContent = s.stats.checked.toLocaleString();
+    $("n-flagged").textContent = s.stats.flagged.toLocaleString();
+  }
 });
 
 $("use-page").addEventListener("click", async () => {

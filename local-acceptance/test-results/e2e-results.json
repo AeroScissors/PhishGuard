@@ -1,7 +1,7 @@
 {
   "config": {
-    "configFile": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\playwright.config.ts",
-    "rootDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/tests/e2e",
+    "configFile": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\playwright.config.ts",
+    "rootDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/tests/e2e",
     "forbidOnly": false,
     "fullyParallel": false,
     "globalSetup": null,
@@ -16,7 +16,7 @@
     "preserveOutput": "always",
     "projects": [
       {
-        "outputDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/test-results",
+        "outputDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/test-results",
         "repeatEach": 1,
         "retries": 0,
         "metadata": {
@@ -24,7 +24,7 @@
         },
         "id": "",
         "name": "",
-        "testDir": "C:/Users/Ignee/Desktop/Projects/PhishGuard/extension/tests/e2e",
+        "testDir": "C:/Users/USER/Desktop/Projects/PhishGuard/extension/tests/e2e",
         "testIgnore": [],
         "testMatch": [
           "**/*.@(spec|test).?(c|m)[jt]s?(x)"
@@ -933,9 +933,9 @@
                   "duration": 237,
                   "error": {
                     "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"monitor\"\u001b[39m\nReceived: \u001b[31mundefined\u001b[39m",
-                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"monitor\"\u001b[39m\nReceived: \u001b[31mundefined\u001b[39m\n    at C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts:502:33",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"monitor\"\u001b[39m\nReceived: \u001b[31mundefined\u001b[39m\n    at C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts:502:33",
                     "location": {
-                      "file": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
+                      "file": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
                       "column": 33,
                       "line": 502
                     },
@@ -944,11 +944,11 @@
                   "errors": [
                     {
                       "location": {
-                        "file": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
+                        "file": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
                         "column": 33,
                         "line": 502
                       },
-                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"monitor\"\u001b[39m\nReceived: \u001b[31mundefined\u001b[39m\n\n  500 |     const res = await (await admin.get(`/api/v1/verdicts?page_size=50&q=${encodeURIComponent(host)}`)).json();\n  501 |     const v = res.items.find((x: any) => x.hostname === host && x.enforcement_mode === \"monitor\");\n> 502 |     expect(v?.enforcement_mode).toBe(\"monitor\");\n      |                                 ^\n  503 |     expect(v?.detection_mode).toBe(\"heuristic\");\n  504 |     const full = await (await admin.get(`/api/v1/verdicts/${v.id}`)).json();\n  505 |     expect(full.shadow?.model_version).toBe(\"lr-baseline-v1@1.0.0\");\n    at C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts:502:33"
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m\"monitor\"\u001b[39m\nReceived: \u001b[31mundefined\u001b[39m\n\n  500 |     const res = await (await admin.get(`/api/v1/verdicts?page_size=50&q=${encodeURIComponent(host)}`)).json();\n  501 |     const v = res.items.find((x: any) => x.hostname === host && x.enforcement_mode === \"monitor\");\n> 502 |     expect(v?.enforcement_mode).toBe(\"monitor\");\n      |                                 ^\n  503 |     expect(v?.detection_mode).toBe(\"heuristic\");\n  504 |     const full = await (await admin.get(`/api/v1/verdicts/${v.id}`)).json();\n  505 |     expect(full.shadow?.model_version).toBe(\"lr-baseline-v1@1.0.0\");\n    at C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts:502:33"
                     }
                   ],
                   "stdout": [],
@@ -960,21 +960,21 @@
                     {
                       "name": "error-context",
                       "contentType": "text/markdown",
-                      "path": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\\error-context.md"
+                      "path": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\\error-context.md"
                     },
                     {
                       "name": "error-context",
                       "contentType": "text/markdown",
-                      "path": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\\error-context.md"
+                      "path": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\\error-context.md"
                     },
                     {
                       "name": "trace",
                       "contentType": "application/zip",
-                      "path": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\\trace.zip"
+                      "path": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\test-results\\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\\trace.zip"
                     }
                   ],
                   "errorLocation": {
-                    "file": "C:\\Users\\Ignee\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
+                    "file": "C:\\Users\\USER\\Desktop\\Projects\\PhishGuard\\extension\\tests\\e2e\\extension.spec.ts",
                     "column": 33,
                     "line": 502
                   }

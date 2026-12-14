@@ -15,10 +15,10 @@
 import { ApiError, NetworkError, api, validateServerUrl, type ApiOptions } from "./shared/api";
 import { buildRules, matchesEntry, RULE_ID_BASE, type BlockingEntry } from "./shared/dnr";
 import { offlineVerdict, verdictFromServer } from "./shared/decision";
-import { normaliseForCache, parseHttpUrl, sha256Hex, unwrapRedirector } from "./shared/url";
+import { isServerPage, normaliseForCache, parseHttpUrl, sha256Hex, unwrapRedirector } from "./shared/url";
 import { DEFAULT_LOCAL_SERVER, PAIRING_TTL_MS, cleanDeviceName, defaultDeviceName, handoffError, newPairingState, pairingUrl, type PendingPairing } from "./shared/pairing";
 import { RecentCounts, addVerdict, freshStats, type Stats } from "./shared/stats";
-import { cacheSecondsFor, NavigationSequence, RecentAllows, SESSION_ALLOW_TTL_MS, sessionAllowDone, type SessionAllow } from "./shared/navpolicy";
+import { cacheSecondsFor, NavigationSequence, OneUse, RecentAllows, SESSION_ALLOW_TTL_MS, sessionAllowDone, type SessionAllow } from "./shared/navpolicy";
 import { DEFAULT_CONFIG, type Disposition, type ExtensionState, type OfflineBehaviour, type ServerConfig, type Trigger, type Verdict } from "./shared/types";
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -187,6 +187,8 @@ async function checkUrlUncounted(raw: string, trigger: Trigger, opts: CheckOpts)
   const target = unwrapRedirector(outer) ?? outer;
   const state = await getState();
   if (!state.apiKey || !state.serverUrl) return null; // not enrolled: protection inactive (shown on the badge)
+  // The PhishGuard console itself is not browsing: its pages are not checked or recorded. Manual checks still are.
+  if (trigger !== "manual" && isServerPage(target, state.serverUrl)) return null;
   const cfg = await effectiveConfig(state);
   const normalised = normaliseForCache(target);
   const key = await sha256Hex(normalised);
@@ -288,6 +290,17 @@ async function showWarning(tabId: number, verdict: Verdict, target: string, disp
 
 const navSeq = new NavigationSequence();
 const recentAllows = new RecentAllows();
+const prefetches = new OneUse<Promise<Verdict | null>>();
+
+function attemptKey(url: string): string | null {
+  const u = parseHttpUrl(url);
+  return u ? normaliseForCache(unwrapRedirector(u) ?? u) : null;
+}
+
+function takePrefetch(url: string): Promise<Verdict | null> | undefined {
+  const k = attemptKey(url);
+  return k ? prefetches.take(k) : undefined;
+}
 
 /** A failure inside the extension is treated like an unreachable server, never as a silent pass. */
 async function safeCheck(url: string, trigger: Trigger, opts: CheckOpts = {}): Promise<Verdict | null> {
@@ -310,9 +323,9 @@ async function handleClick(tab: chrome.tabs.Tab, url: string, disposition: Dispo
   // another navigation (address bar, back button, a second click) meanwhile.
   const seq = disposition === "current_tab" ? navSeq.begin(tab.id) : 0;
   const stale = () => disposition === "current_tab" && !navSeq.isCurrent(tab.id!, seq);
-  // A real click is a distinct attempt, even if a hover prefetch or another
-  // tab is checking this URL concurrently. Preserve a separate history record.
-  const verdict = await safeCheck(url, trigger, { bypassCache: true });
+  // The check this click's own pointerdown started is used once; otherwise a
+  // real click is a distinct attempt and gets its own check and history record.
+  const verdict = await (takePrefetch(url) ?? safeCheck(url, trigger, { bypassCache: true }));
   if (stale()) return;
   const u = parseHttpUrl(url);
   if (verdict === null || verdict.action === "allow") {
@@ -419,7 +432,8 @@ chrome.webNavigation.onBeforeNavigate.addListener((d) => {
     // The browser is already redirecting a rule match to the warning page,
     // unless a temporary allow rule was in force when this request started.
     if (matchesBlockingRule(u) && !hadSessionAllow) return;
-    const verdict = await safeCheck(d.url, "navigation");
+    // A page that opens a clicked link by script (webmail) uses the click's prefetch.
+    const verdict = await (takePrefetch(d.url) ?? safeCheck(d.url, "navigation"));
     if (!verdict || verdict.action === "allow") return;
     // If the tab has moved on to another site, do not replace the newer page.
     if (!navSeq.isCurrent(d.tabId, seq) && !(await tabStillOnHost(d.tabId, u.hostname))) return;
@@ -518,7 +532,10 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, sendResponse) => {
 async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: boolean, content: boolean): Promise<unknown> {
   switch (msg.type) {
     case "prefetch":
-      if (content) void checkUrl(msg.url, "click", { count: false }); // the click check that follows is the one counted
+      if (content) {
+        const k = attemptKey(msg.url);
+        if (k) prefetches.set(k, safeCheck(msg.url, "click", { bypassCache: true })); // as the click itself would
+      }
       return { ok: true };
     case "navigate":
       if (!content || !sender.tab) return { ok: false };
@@ -742,6 +759,7 @@ async function manualCheck(url: string, invalidMessage: string): Promise<unknown
   const state = await getState();
   if (!state.apiKey) return { ok: false, error: "Connect this browser to PhishGuard first." };
   const v = await checkUrl(url, "manual");
+  await statsQueue; // so the popup reads counters that include this check
   return v ? { ok: true, verdict: v } : { ok: false, error: invalidMessage };
 }
 

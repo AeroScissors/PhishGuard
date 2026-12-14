@@ -1,5 +1,5 @@
 
- RUN  v4.1.12 C:/Users/Ignee/Desktop/Projects/PhishGuard/frontend
+ RUN  v4.1.12 C:/Users/USER/Desktop/Projects/PhishGuard/frontend
 
  ❯ tests/settings-thresholds.test.tsx (2 tests | 1 failed) 322ms
    × uses the saved settings as its baseline so the previous value can be restored 151ms
