@@ -97,13 +97,17 @@ These test links use made-up addresses, so nothing real is opened.
 
 ## Mac or Linux
 
-Setup is for Windows. On Mac or Linux, run these two commands in the
-PhishGuard folder, then follow [Installation](docs/INSTALLATION.md):
+Needs Docker (Docker Desktop on a Mac), Chrome and Git. In a terminal:
 
 ```bash
-docker compose up -d --build
-docker compose exec backend phishguard setup-token
+git clone -b develop https://github.com/AeroScissors/PhishGuard.git && cd PhishGuard && ./phishguard-setup.sh
 ```
+
+It starts PhishGuard, makes the computer trust it (a Mac asks for your
+password), opens the console and puts the extension in `~/PhishGuard-extension`.
+Load that folder unpacked in Chrome, click the PhishGuard icon, press
+**Connect** and approve the browser in the console. More in
+[Installation](docs/INSTALLATION.md).
 
 ## Problems?
 

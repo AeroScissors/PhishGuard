@@ -22,18 +22,36 @@ no published port.
 - Ports 80 and 443 free on the host, or other ports set in `.env`.
 - Internet access during the build (Docker Hub, PyPI, npm).
 
-## Install on Linux
+## Install on macOS or Linux
 
 ```bash
-git clone https://github.com/AeroScissors/PhishGuard.git phishguard
+git clone -b develop https://github.com/AeroScissors/PhishGuard.git phishguard
 cd phishguard
-git checkout develop          # until the work is merged to main
-docker compose up -d --build
+./phishguard-setup.sh
 ```
 
-The first build takes a few minutes. Then:
+The script runs `docker compose up -d --build` (the first build takes a few
+minutes), waits until PhishGuard is ready, makes this computer trust its
+certificate, copies the extension to `~/PhishGuard-extension` and opens
+`https://localhost/setup` with the one-time setup token. There you create the
+first administrator (password at least 12 characters). Running it again is
+safe; your data is kept.
+
+- **macOS:** the certificate goes into the System keychain
+  (`sudo security add-trusted-cert`), so the script asks for your password.
+- **Linux:** the certificate goes into your own Chrome certificate database
+  (`~/.pki/nssdb`) with `certutil` (package `libnss3-tools` or `nss-tools`), so
+  no `sudo` is needed. Chrome installed as a Snap or Flatpak keeps its own
+  database; add the certificate there by hand.
+
+Then load `~/PhishGuard-extension` unpacked in Chrome (`chrome://extensions`,
+Developer mode, **Load unpacked**), click the PhishGuard icon, press **Connect**
+and approve the browser in the console.
+
+**By hand, or on a server without a desktop:**
 
 ```bash
+docker compose up -d --build
 docker compose ps             # every service "healthy", secrets "exited (0)"
 docker compose exec backend phishguard setup-token
 ```
@@ -203,7 +221,8 @@ folder using **Load unpacked**, not the extension ZIP.
 ## Install the browser extension
 
 On the computer where PhishGuard Setup ran, load the folder Setup prepared
-unpacked; the extension connects by itself. Elsewhere see
+unpacked; the extension connects by itself. After `phishguard-setup.sh`, load
+`~/PhishGuard-extension` unpacked and press **Connect**. Elsewhere see
 [EXTENSION.md](EXTENSION.md). In short: download the ZIP from the console's
 **Browser extension** page, load it unpacked, press **Connect** in the popup and
 approve the browser in the console. For other servers use an enrolment code in
