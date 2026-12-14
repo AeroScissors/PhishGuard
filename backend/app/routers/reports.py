@@ -99,7 +99,8 @@ def export_verdicts(ctx: AdminContext = Depends(require_analyst), db: Session = 
                     "score", "score_type", "detection_mode", "device", "summary", "user_proceeded"])
         yield buf.getvalue()
         for v in db.execute(q).scalars():
-            buf.seek(0); buf.truncate(0)
+            buf.seek(0)
+            buf.truncate(0)
             w.writerow([v.created_at.isoformat(), _csv_safe(v.url_sanitized), _csv_safe(v.hostname or ""), v.risk_level, v.action,
                         v.decision_source, "" if v.risk_score is None else round(v.risk_score, 2), v.score_type,
                         v.detection_mode, _csv_safe(names.get(v.device_id or "", "")), _csv_safe(v.summary), v.user_proceeded])

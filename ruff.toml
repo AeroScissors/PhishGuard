@@ -1,0 +1,25 @@
+# Lint settings for every Python package in this repository: ruff check .
+target-version = "py312"
+line-length = 160
+extend-exclude = [
+  "training/round5",          # research scripts kept exactly as they were run (see their README)
+  "ml_training_kit/notebooks", # notebook template; shell cells call the kit's own scripts
+  "**/node_modules",
+]
+
+[lint]
+# Errors and pyflakes, bugbear, and the flake8-bandit security checks.
+select = ["E4", "E7", "E9", "F", "B", "S"]
+ignore = [
+  "S101",  # assert is used in tests
+  "S311",  # random is used for sampling and splits, never for secrets
+  "B008",  # FastAPI dependencies are declared in argument defaults
+]
+
+[lint.per-file-ignores]
+"**/tests/**" = ["S105", "S106", "S108", "S603"]  # throwaway test passwords, temp paths, running the kit scripts
+"backend/app/config.py" = ["S105"]                 # development-only key; production refuses to start without PHISHGUARD_SECRET_KEY
+"backend/app/routers/auth.py" = ["S105"]           # a file name, not a password
+"scripts/build_ml_training_kit.py" = ["S603", "S607"]  # runs git and the kit's own scripts with fixed arguments
+"scripts/smoke_test.py" = ["S310"]                 # the base URL is the operator's own server
+"deploy/backend/init-secrets.py" = ["S103"]        # 0750 on the secrets directory: owner root, group 999, no access for others

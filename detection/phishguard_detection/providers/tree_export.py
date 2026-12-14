@@ -57,8 +57,8 @@ def _tree_dict(tree, value) -> dict:
     return {
         "children_left": [int(v) for v in t.children_left],
         "children_right": [int(v) for v in t.children_right],
-        "feature": [int(v) if l != -1 else 0 for v, l in zip(t.feature, t.children_left, strict=True)],
-        "threshold": [float(v) if l != -1 else 0.0 for v, l in zip(t.threshold, t.children_left, strict=True)],
+        "feature": [int(v) if left != -1 else 0 for v, left in zip(t.feature, t.children_left, strict=True)],
+        "threshold": [float(v) if left != -1 else 0.0 for v, left in zip(t.threshold, t.children_left, strict=True)],
         "value": [float(v) for v in value],
     }
 
