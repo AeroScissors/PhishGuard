@@ -236,7 +236,7 @@ export function MonitoringPanel({ mode }: { mode: Enforcement }) {
                   {mon.model_stricter_examples.map((x: any) => (
                     <tr key={x.verdict_id}>
                       <td className="whitespace-nowrap text-muted">{when(x.created_at)}</td>
-                      <td className="max-w-[340px] break-all"><Link className="text-action hover:underline" to={`/verdicts/${x.verdict_id}`}>{x.url}</Link></td>
+                      <td className="min-w-[220px] max-w-[340px] break-all"><Link className="text-action hover:underline" to={`/verdicts/${x.verdict_id}`}>{x.url}</Link></td>
                       <td><RiskBadge level={x.heuristic_risk} /></td>
                       <td><RiskBadge level={x.model_risk} /><span className="block text-[12px] text-muted num">{typeof x.model_score === "number" ? `${x.model_score.toFixed(1)} / 100` : ""}</span></td>
                       <td className="capitalize">{x.would_action}</td>
