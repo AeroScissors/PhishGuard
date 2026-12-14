@@ -105,7 +105,7 @@ async function cacheGet(key: string): Promise<Verdict | null> {
 
 async function cachePut(key: string, v: Verdict, configuredSeconds: number): Promise<void> {
   // Allow verdicts are kept for the configured time; warn and block verdicts
-  // only for a few seconds, so each new attempt is checked and recorded.
+  // are never cached, so rapid attempts are checked and recorded.
   const seconds = cacheSecondsFor(v, configuredSeconds);
   if (seconds <= 0) return;
   await chrome.storage.session.set({ [`vc:${key}`]: { v, exp: Date.now() + seconds * 1000 } satisfies CacheEntry });
@@ -278,7 +278,9 @@ async function handleClick(tab: chrome.tabs.Tab, url: string, disposition: Dispo
   // another navigation (address bar, back button, a second click) meanwhile.
   const seq = disposition === "current_tab" ? navSeq.begin(tab.id) : 0;
   const stale = () => disposition === "current_tab" && !navSeq.isCurrent(tab.id!, seq);
-  const verdict = await safeCheck(url, trigger);
+  // A real click is a distinct attempt, even if a hover prefetch or another
+  // tab is checking this URL concurrently. Preserve a separate history record.
+  const verdict = await safeCheck(url, trigger, { bypassCache: true });
   if (stale()) return;
   const u = parseHttpUrl(url);
   if (verdict === null || verdict.action === "allow") {

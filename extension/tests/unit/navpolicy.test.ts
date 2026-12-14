@@ -29,10 +29,10 @@ describe("cacheSecondsFor", () => {
   it("keeps allow verdicts for the configured time", () => {
     expect(cacheSecondsFor(verdict("allow"), 600)).toBe(600);
   });
-  it("keeps warn and block verdicts only briefly, so repeated attempts are recorded", () => {
+  it("does not cache warn and block verdicts, so rapid attempts are recorded", () => {
     expect(cacheSecondsFor(verdict("warn"), 600)).toBe(SHORT_CACHE_SECONDS);
     expect(cacheSecondsFor(verdict("block"), 600)).toBe(SHORT_CACHE_SECONDS);
-    expect(cacheSecondsFor(verdict("block"), 2)).toBe(2);
+    expect(cacheSecondsFor(verdict("block"), 2)).toBe(0);
   });
   it("never caches offline results or when caching is off", () => {
     expect(cacheSecondsFor(verdict("warn", "offline"), 600)).toBe(0);

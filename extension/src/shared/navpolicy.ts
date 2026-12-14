@@ -17,8 +17,8 @@ export function needsClickCheck(link: URL, page: URL | null): boolean {
   return unwrapRedirector(link) !== null;
 }
 
-/** Warn and block verdicts are kept only briefly, so repeated attempts are each checked and recorded. */
-export const SHORT_CACHE_SECONDS = 5;
+/** Every new warning/block attempt must reach the server and receive its own record. */
+export const SHORT_CACHE_SECONDS = 0;
 
 export function cacheSecondsFor(v: Verdict, configuredSeconds: number): number {
   if (configuredSeconds <= 0 || v.origin !== "server") return 0;

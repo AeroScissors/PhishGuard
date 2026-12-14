@@ -334,13 +334,8 @@ test("each blocked attempt is recorded, not only the first", async () => {
   const before = await countVerdicts(host, "click");
   const page = await freshPage();
   for (let i = 0; i < 2; i++) {
-    // Warn and block verdicts are kept for 5 seconds so that one attempt (pointer
-    // down, click and the navigation fallback) is checked once. Earlier tests check
-    // this same address, so wait out that window before each attempt; without the
-    // wait before the first one, it could reuse an earlier test's verdict and only
-    // one of the two attempts reached the server (the old flaky failure).
+    // No cache-expiry sleep: even immediate repeated attempts need history records.
     if (i) await page.goto(LINKS);
-    await page.waitForTimeout(5_500);
     await page.click("#high");
     await page.waitForURL((u) => isWarning(u.toString()));
   }
@@ -501,7 +496,12 @@ test("in monitoring mode the model is recorded but the rules decide what the emp
     const page = await context.newPage();
     await page.goto(`http://${host}/kyc/confirm.php?id=5`);
     await expect(page.locator("#landing")).toHaveText(`Landing page on ${host}`);
-    await page.close();
+    // A typed-address fallback is asynchronous. Rendering the destination does
+    // not mean its check has been recorded; wait for that observable outcome.
+    await expect.poll(async () => {
+      const recorded = await (await admin.get(`/api/v1/verdicts?page_size=50&q=${encodeURIComponent(host)}`)).json();
+      return recorded.items.some((x: any) => x.hostname === host && x.enforcement_mode === "monitor");
+    }).toBe(true);
     const res = await (await admin.get(`/api/v1/verdicts?page_size=50&q=${encodeURIComponent(host)}`)).json();
     const v = res.items.find((x: any) => x.hostname === host && x.enforcement_mode === "monitor");
     expect(v?.enforcement_mode).toBe("monitor");
@@ -509,6 +509,7 @@ test("in monitoring mode the model is recorded but the rules decide what the emp
     const full = await (await admin.get(`/api/v1/verdicts/${v.id}`)).json();
     expect(full.shadow?.model_version).toBe("lr-baseline-v1@1.0.0");
     expect(["warn", "block"]).toContain(full.shadow?.would_action);
+    await page.close();
   } finally {
     await adminPost("/api/v1/models/lr-baseline-v1/rollback", {});
   }
