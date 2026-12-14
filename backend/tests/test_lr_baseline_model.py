@@ -105,9 +105,9 @@ def test_activation_inference_explanations_and_rollback(client, device, admin, _
     assert before["detection"]["mode"] == "heuristic"
     assert _check(client, device, url)["cache"]["hit"] is True
 
-    r = admin.post(f"/api/v1/models/{BASELINE}/activate", json={"confirm": True, "reason": "integration test"})
+    r = admin.post(f"/api/v1/models/{BASELINE}/activate", json={"enforcement": "warn_only", "confirm": True, "reason": "integration test"})
     assert r.status_code == 200, r.text
-    assert r.json()["status"]["status_text"] == "Trained model active: lr-baseline-v1@1.0.0"
+    assert r.json()["status"]["status_text"] == "Trained model active: lr-baseline-v1@1.0.0 (warnings only: never blocks)"
 
     # Activation must not serve the cached heuristic verdict.
     after = _check(client, device, url)
@@ -151,8 +151,13 @@ def test_model_warning_and_block_actions(client, device, admin, _models):
     """The browser receives the model's risk level and the configured action."""
     _install_baseline(_models)
     admin.post("/api/v1/models/scan")
-    admin.post(f"/api/v1/models/{BASELINE}/activate", json={"confirm": True})
-    high = _check(client, device, "http://secure-paypa1-login.test/account/verify/update.php?id=1")
+    admin.post(f"/api/v1/models/{BASELINE}/activate", json={"enforcement": "warn_only", "confirm": True})
+    url = "http://secure-paypa1-login.test/account/verify/update.php?id=1"
+    capped = _check(client, device, url)
+    assert capped["risk_level"] == "high" and capped["action"] == "warn" and capped["enforcement"]["action_capped"] is True
+    r = admin.post("/api/v1/models/enforcement", json={"mode": "enforce", "confirm": True})
+    assert r.status_code == 200, r.text
+    high = _check(client, device, url)
     assert high["risk_level"] == "high" and high["action"] == "block"
     assert high["reasons"], "the warning page needs reasons"
     low = _check(client, device, "https://www.example.com")
@@ -163,7 +168,7 @@ def test_model_warning_and_block_actions(client, device, admin, _models):
 def test_allowlist_still_overrides_model(client, device, admin, _models):
     _install_baseline(_models)
     admin.post("/api/v1/models/scan")
-    admin.post(f"/api/v1/models/{BASELINE}/activate", json={"confirm": True})
+    admin.post(f"/api/v1/models/{BASELINE}/activate", json={"enforcement": "warn_only", "confirm": True})
     url = "https://docs.example.org/guide/getting-started"
     assert _check(client, device, url)["action"] != "allow"
     r = admin.post("/api/v1/allowlist", json={"match_type": "host_and_subdomains", "value": "example.org", "reason": "integration test"})
@@ -178,7 +183,7 @@ def test_tampered_shipped_artifact_refused(admin, _models):
         fh.write(b"x")
     result = admin.post("/api/v1/models/scan").json()["results"][0]
     assert result["ok"] is False and "integrity: SHA-256 mismatch" in result["messages"]
-    r = admin.post(f"/api/v1/models/{BASELINE}/activate", json={"confirm": True})
+    r = admin.post(f"/api/v1/models/{BASELINE}/activate", json={"enforcement": "warn_only", "confirm": True})
     assert r.status_code == 422
 
 
@@ -309,7 +314,7 @@ def test_retrain_from_feedback_feed_and_base_dataset(client, device, admin, _mod
     assert jobs[0]["status"] == "trained_registered"
 
     # The retrained model can be activated and explains itself like the baseline.
-    assert admin.post("/api/v1/models/lr-retrained-test/activate", json={"confirm": True}).status_code == 200
+    assert admin.post("/api/v1/models/lr-retrained-test/activate", json={"enforcement": "warn_only", "confirm": True}).status_code == 200
     det = _check(client, device, "http://secure-login-99.paypa1-verify3.test/account/verify/update.php?id=9")["detection"]
     assert det["provider_version"] == "lr-retrained-test@1.0.0" and det["explanation_method"] == "linear_contribution"
 

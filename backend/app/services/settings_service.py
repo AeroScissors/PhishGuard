@@ -10,6 +10,19 @@ from ..models import SettingRow, utcnow
 from ..redis_client import get_redis
 
 Action = Literal["allow", "warn", "block"]
+# How much a trained model may decide on its own:
+# monitor   - the model scores every link and its result is recorded for review, but
+#             the heuristic rules still decide what the browser does;
+# warn_only - the model decides, but never blocks: a model "block" becomes "warn";
+# enforce   - the model's verdicts follow the action map, so High risk can block.
+# Admin block and allow lists and exact threat-feed matches are policy, not model
+# output, and apply the same way in every mode.
+ModelEnforcement = Literal["monitor", "warn_only", "enforce"]
+ENFORCEMENT_LABELS = {
+    "monitor": "Monitoring only: the model is scored and recorded, the heuristic rules decide",
+    "warn_only": "Warnings only: the model can warn but never blocks",
+    "enforce": "Full enforcement: the model can block",
+}
 
 
 class ThresholdSettings(BaseModel):
@@ -47,6 +60,9 @@ class RuntimeSettings(BaseModel):
     retention_days_audit: int = Field(default=365, ge=30, le=3650)
     store_feature_values: bool = True
     sandbox_enabled: bool = False
+    # Changed only through POST /api/v1/models/enforcement (audited, enforce needs
+    # confirmation), never through the general settings form.
+    model_enforcement: ModelEnforcement = "monitor"
 
 
 _KEY = "runtime"

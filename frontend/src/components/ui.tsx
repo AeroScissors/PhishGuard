@@ -158,6 +158,7 @@ export function Confirm({ open, title, children, confirmLabel, tone = "primary",
   onConfirm: () => void; onCancel: () => void; error?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -165,10 +166,10 @@ export function Confirm({ open, title, children, confirmLabel, tone = "primary",
     if (!open && d.open) d.close();
   }, [open]);
   return (
-    <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onCancel(); }}
+    <dialog ref={ref} aria-labelledby={titleId} onCancel={(e) => { e.preventDefault(); onCancel(); }}
       className="m-auto w-[min(520px,92vw)] rounded-panel border border-rule bg-panel p-0 text-ink backdrop:bg-ink/40">
       <div className="p-6">
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
         <div className="mt-2 text-sm text-muted">{children}</div>
         {error ? <p className="mt-3 text-sm text-high">{error}</p> : null}
         <div className="mt-6 flex justify-end gap-2">

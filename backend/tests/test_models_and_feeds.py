@@ -62,13 +62,13 @@ def test_register_activate_and_rollback(client, device, admin):
     scan = admin.post("/api/v1/models/scan").json()["results"]
     assert all(r["ok"] for r in scan), scan
     assert admin.post("/api/v1/models/fixture-a/activate", json={"confirm": False}).status_code == 400
-    r = admin.post("/api/v1/models/fixture-a/activate", json={"confirm": True, "reason": "test"})
+    r = admin.post("/api/v1/models/fixture-a/activate", json={"enforcement": "warn_only", "confirm": True, "reason": "test"})
     assert r.status_code == 200, r.text
     assert r.json()["status"]["detection_mode"] == "trained_model"
     body = client.post("/api/v1/check", json={"url": "https://www.example.com/"}, headers=device["headers"]).json()
     assert body["detection"]["mode"] == "trained_model"
     assert body["detection"]["score_type"] == "model_probability"
-    assert admin.post("/api/v1/models/fixture-b/activate", json={"confirm": True}).status_code == 200
+    assert admin.post("/api/v1/models/fixture-b/activate", json={"enforcement": "warn_only", "confirm": True}).status_code == 200
     rb = admin.post("/api/v1/models/fixture-b/rollback").json()
     assert rb["rolled_back_to"] == "fixture-a"
     rb = admin.post("/api/v1/models/fixture-a/rollback").json()
@@ -85,14 +85,14 @@ def test_incompatible_or_unmetered_models_refused(admin):
     for mid in ("old-schema", "no-metrics"):
         if mid in items:
             assert items[mid]["can_activate"] is False
-        r = admin.post(f"/api/v1/models/{mid}/activate", json={"confirm": True})
+        r = admin.post(f"/api/v1/models/{mid}/activate", json={"enforcement": "warn_only", "confirm": True})
         assert r.status_code in (404, 422), (mid, r.text)
 
 
 def test_tampered_active_model_falls_back_to_heuristics(client, device, admin):
     d = _fixture_model("fixture-a")
     admin.post("/api/v1/models/scan")
-    admin.post("/api/v1/models/fixture-a/activate", json={"confirm": True})
+    admin.post("/api/v1/models/fixture-a/activate", json={"enforcement": "warn_only", "confirm": True})
     with open(d / "model.skops", "ab") as fh:
         fh.write(b"tamper")
     from app.services.model_registry import provider_manager
@@ -106,7 +106,7 @@ def test_tampered_active_model_falls_back_to_heuristics(client, device, admin):
 
 
 def test_model_id_traversal_rejected(admin):
-    r = admin.post("/api/v1/models/..%2F..%2Fetc/activate", json={"confirm": True})
+    r = admin.post("/api/v1/models/..%2F..%2Fetc/activate", json={"enforcement": "warn_only", "confirm": True})
     assert r.status_code in (404, 422)
 
 

@@ -83,7 +83,7 @@ def test_activation_with_suggested_thresholds_explanations_history_and_rollback(
     admin.post("/api/v1/models/scan")
     assert admin.get("/api/v1/settings").json()["model_thresholds"] == {"suspicious": 50.0, "high": 80.0}
     r = admin.post(f"/api/v1/models/{XGB}/activate",
-                   json={"confirm": True, "reason": "integration test", "apply_recommended_thresholds": True})
+                   json={"enforcement": "warn_only", "confirm": True, "reason": "integration test", "apply_recommended_thresholds": True})
     assert r.status_code == 200, r.text
     rec = _manifest()["recommended_thresholds"]
     applied = {"suspicious": round(rec["suspicious"] * 100, 2), "high": round(rec["high"] * 100, 2)}
@@ -96,7 +96,8 @@ def test_activation_with_suggested_thresholds_explanations_history_and_rollback(
     det = body["detection"]
     assert det["mode"] == "trained_model" and det["provider_version"] == f"{XGB}@1.0.0"
     assert det["explanation_method"] == "tree_shap"
-    assert body["risk_level"] == "high" and body["action"] == "block"
+    # Warnings-only mode: the model's High risk warns instead of blocking.
+    assert body["risk_level"] == "high" and body["action"] == "warn" and body["enforcement"]["action_capped"] is True
 
     # TreeSHAP values, recomputed here with XGBoost itself.
     import xgboost as xgb
@@ -133,14 +134,14 @@ def test_activation_with_suggested_thresholds_explanations_history_and_rollback(
 def test_activation_without_the_option_keeps_thresholds(admin, _models):
     _install(_models)
     admin.post("/api/v1/models/scan")
-    assert admin.post(f"/api/v1/models/{XGB}/activate", json={"confirm": True}).status_code == 200
+    assert admin.post(f"/api/v1/models/{XGB}/activate", json={"enforcement": "warn_only", "confirm": True}).status_code == 200
     assert admin.get("/api/v1/settings").json()["model_thresholds"] == {"suspicious": 50.0, "high": 80.0}
 
 
 def test_suggested_thresholds_refused_for_a_model_without_them(admin, _models):
     _install(_models, "lr-baseline-v1")
     admin.post("/api/v1/models/scan")
-    r = admin.post("/api/v1/models/lr-baseline-v1/activate", json={"confirm": True, "apply_recommended_thresholds": True})
+    r = admin.post("/api/v1/models/lr-baseline-v1/activate", json={"enforcement": "warn_only", "confirm": True, "apply_recommended_thresholds": True})
     assert r.status_code == 422 and r.json()["error"]["code"] == "no_recommended_thresholds"
     assert admin.get("/api/v1/models/status").json()["status_text"] == NOT_TRAINED_STATUS
 
@@ -161,7 +162,7 @@ def test_xgboost_retraining_compares_with_the_active_model_and_never_activates(a
 
     _install(_models)
     admin.post("/api/v1/models/scan")
-    assert admin.post(f"/api/v1/models/{XGB}/activate", json={"confirm": True}).status_code == 200
+    assert admin.post(f"/api/v1/models/{XGB}/activate", json={"enforcement": "warn_only", "confirm": True}).status_code == 200
     path = tmp_path / "base.csv"
     with path.open("w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)

@@ -3,7 +3,8 @@ import { useApi } from "../lib/useApi";
 import { download, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { MODE_LABEL, count, when } from "../lib/format";
-import { Button, Check, Confirm, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Panel, Table, TextArea, cx } from "../components/ui";
+import { Button, Check, Confirm, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Panel, Select, Table, TextArea, cx } from "../components/ui";
+import { ENFORCEMENT_TEXT, EnforcementPanel, ModelOnboarding, MonitoringPanel, type Enforcement } from "./ModelSetup";
 
 const FORMAT: Record<string, string> = { skops: "skops (linear model)", phishguard_tree_json: "PhishGuard tree JSON", xgboost_json: "XGBoost JSON" };
 const EXPLAIN: Record<string, string> = {
@@ -15,7 +16,7 @@ const EXPLAIN: Record<string, string> = {
   none: "No model reasons",
 };
 
-const pct = (v: number) => (v * 100).toFixed(1);
+const pct = (v: number) => (v * 100).toFixed(2);
 
 function Suggested({ t }: { t: any }) {
   if (!t || typeof t.suspicious !== "number" || typeof t.high !== "number") return null;
@@ -43,6 +44,9 @@ export function Models() {
   const { can } = useAuth();
   const { data, error, loading, reload } = useApi<any>("/api/v1/models");
   const schema = useApi<any>("/api/v1/models/schema");
+  const ob = useApi<any>("/api/v1/models/onboarding");
+  const [startMode, setStartMode] = useState<"monitor" | "warn_only">("monitor");
+  const reloadAll = () => { void reload(); void ob.reload(); };
   const [scanMsg, setScanMsg] = useState<string>("");
   const [busy, setBusy] = useState("");
   const [confirm, setConfirm] = useState<{ op: "activate" | "rollback" | "deactivate"; m?: any } | null>(null);
@@ -56,7 +60,7 @@ export function Models() {
     try {
       const r = await post<{ results: any[] }>("/api/v1/models/scan");
       setScanMsg(r.results.length ? r.results.map((x) => `${x.model_id ?? "Models folder"}: ${x.ok ? "registered" : (x.messages ?? ["rejected"]).join(", ")}`).join(". ") : "No model artifacts found in the models directory.");
-      void reload();
+      reloadAll();
     } catch (e: any) { setScanMsg(e.message); } finally { setBusy(""); }
   };
   const run = async () => {
@@ -64,10 +68,10 @@ export function Models() {
     setBusy(confirm.op); setErr("");
     try {
       if (confirm.op === "activate") await post(`/api/v1/models/${confirm.m.id}/activate`, {
-        confirm: true, reason, apply_recommended_thresholds: !!confirm.m.recommended_thresholds && applyThresholds });
+        confirm: true, reason, apply_recommended_thresholds: !!confirm.m.recommended_thresholds && applyThresholds, enforcement: startMode });
       else if (confirm.op === "rollback") await post(`/api/v1/models/${confirm.m.id}/rollback`);
       else await post("/api/v1/models/deactivate");
-      setConfirm(null); void reload();
+      setConfirm(null); reloadAll();
     } catch (e: any) { setErr(e.message); } finally { setBusy(""); }
   };
   const status = data?.status;
@@ -96,6 +100,11 @@ export function Models() {
         </Panel>
       ) : null}
       {scanMsg ? <Notice tone="info">{scanMsg}</Notice> : null}
+      {ob.data?.state === "ready" ? <ModelOnboarding ob={ob.data} onDone={reloadAll} /> : null}
+      {status?.detection_mode === "trained_model" ? <>
+        <EnforcementPanel key={status.model_enforcement} status={status} onChanged={reloadAll} />
+        <MonitoringPanel mode={(status.model_enforcement ?? "monitor") as Enforcement} />
+      </> : null}
       <Panel title="Registered models" pad={false}>
         {data && !items.length ? (
           <Empty title="No trained model yet">
@@ -106,7 +115,7 @@ export function Models() {
           <Table head={["Model", "Status", "Metrics (from manifest)", "Checks", ""]}>
             {items.map((m) => (
               <tr key={m.id}>
-                <td className="min-w-[220px]"><span className="font-medium">{m.model_version}</span>
+                <td className="min-w-[220px]"><span className="font-medium">{m.model_version}</span>{m.recommended ? <span className="ml-2 text-[12px] font-medium text-low">Recommended</span> : null}
                   <span className="block text-[13px] text-muted">{m.algorithm}, trained {when(m.training_date)}</span>
                   {m.artifact_format ? <span className="block text-[13px] text-muted">{FORMAT[m.artifact_format] ?? m.artifact_format}{m.explanation_method ? `. ${EXPLAIN[m.explanation_method] ?? m.explanation_method}` : ""}</span> : null}
                   <span className="block text-[13px] text-muted break-all">SHA-256 {m.artifact_sha256?.slice(0, 16)}…</span></td>
@@ -119,7 +128,7 @@ export function Models() {
                 </td>
                 <td className="text-right whitespace-nowrap">{can("admin") ? (
                   m.status === "active" ? <Button onClick={() => { setErr(""); setConfirm({ op: "rollback", m }); }}>Roll back</Button>
-                    : m.compatible && m.metrics_valid && m.status !== "rejected" ? <Button tone="primary" onClick={() => { setErr(""); setAck(false); setReason(""); setApplyThresholds(true); setConfirm({ op: "activate", m }); }}>Activate</Button> : null
+                    : m.compatible && m.metrics_valid && m.status !== "rejected" ? <Button tone="primary" onClick={() => { setErr(""); setAck(false); setReason(""); setApplyThresholds(true); setStartMode("monitor"); setConfirm({ op: "activate", m }); }}>Activate</Button> : null
                 ) : null}</td>
               </tr>
             ))}
@@ -144,7 +153,12 @@ export function Models() {
         confirmLabel={confirm?.op === "activate" ? "Activate model" : confirm?.op === "rollback" ? "Roll back" : "Use heuristics"}>
         {confirm?.op === "activate" ? (
           <div className="flex flex-col gap-3 text-ink">
-            <p className="text-muted">Every new check will use this model. The metrics shown come from its manifest and were not measured by PhishGuard.</p>
+            <p className="text-muted">Every new check will be scored by this model. The metrics shown come from its manifest and were not measured by PhishGuard.</p>
+            <Field label="Start in" hint={ENFORCEMENT_TEXT[startMode].body + " Blocking by the model is a separate step after activation."}>{(id) => (
+              <Select id={id} value={startMode} onChange={(e) => setStartMode(e.target.value as "monitor" | "warn_only")}>
+                <option value="monitor">{ENFORCEMENT_TEXT.monitor.title}</option>
+                <option value="warn_only">{ENFORCEMENT_TEXT.warn_only.title}</option>
+              </Select>)}</Field>
             <Field label="Reason">{(id) => <TextArea id={id} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
             {confirm.m.recommended_thresholds ? (
               <Check label={`Also use its suggested thresholds (suspicious ${pct(confirm.m.recommended_thresholds.suspicious)}, high ${pct(confirm.m.recommended_thresholds.high)}) for trained-model verdicts`}

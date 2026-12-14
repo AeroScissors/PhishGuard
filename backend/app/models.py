@@ -112,6 +112,12 @@ class Verdict(Base):
     cached: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     user_proceeded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # Trained-model enforcement in force for this check ("" when no trained model was active).
+    enforcement_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="", server_default="")
+    # True when warnings-only mode turned a model "block" into "warn".
+    action_capped: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # Monitoring mode: what the trained model would have decided (not enforced).
+    shadow: Mapped[dict | None] = mapped_column(JSON)
 
 
 class Feedback(Base):
@@ -197,6 +203,9 @@ class ModelVersion(Base):
     explanation_method: Mapped[str] = mapped_column(String(40), nullable=False, default="", server_default="")
     # Thresholds the trainer picked on validation data. Shown to admins, never applied automatically.
     recommended_thresholds: Mapped[dict | None] = mapped_column(JSON)
+    # Further results reported by the training run in metrics.json (for example an
+    # independent evaluation). Shown to admins as reported, never measured by PhishGuard.
+    evaluation_report: Mapped[dict | None] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="registered")  # registered | active | inactive | invalid
     compatible: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     metrics_valid: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

@@ -74,6 +74,9 @@ def verdict_dict(v: Verdict, device_names: dict[str, str] | None = None, full: b
         "trigger": v.trigger,
         "cached": v.cached,
         "user_proceeded": v.user_proceeded,
+        "enforcement_mode": v.enforcement_mode or None,
+        "action_capped": v.action_capped,
+        "model_would": (v.shadow or {}).get("risk_level") if v.shadow else None,
         "top_reason": next((e.get("explanation") for e in (v.explanations or []) if e.get("contribution", 0) > 0), v.summary),
     }
     if full:
@@ -85,6 +88,7 @@ def verdict_dict(v: Verdict, device_names: dict[str, str] | None = None, full: b
             "model_version": v.model_version,
             "feature_schema_version": v.feature_schema_version,
             "latency_ms": v.latency_ms,
+            "shadow": v.shadow,
         })
     return d
 
@@ -424,6 +428,9 @@ def get_settings_route(ctx: AdminContext = Depends(require_viewer), db: Session 
 @router.put("/settings", tags=["settings"])
 def put_settings(body: RuntimeSettings, ctx: AdminContext = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
     before = get_runtime_settings(db).model_dump(mode="json")
+    if body.model_enforcement != before.get("model_enforcement"):
+        raise APIError(422, "use_enforcement_endpoint",
+                       "Change the trained-model enforcement mode on the Models page (POST /api/v1/models/enforcement).")
     if body.sandbox_enabled and not before.get("sandbox_enabled"):
         raise APIError(409, "sandbox_unavailable",
                        "Sandboxed analysis cannot be enabled from the console in this release. See docs/KNOWN_LIMITATIONS.md.")

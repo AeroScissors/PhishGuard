@@ -10,7 +10,9 @@ measurements written to its manifest); the registry never invents them.
 
 from __future__ import annotations
 
+import json
 import logging
+import math
 import threading
 
 from sqlalchemy import select
@@ -29,6 +31,45 @@ from ..redis_client import get_redis
 log = logging.getLogger("phishguard.models")
 
 NOT_TRAINED_STATUS = "Not trained — heuristic protection active."
+
+MAX_REPORT_BYTES = 1024 * 1024
+REPORT_KEYS = ("test_at_suspicious", "test_at_high", "test_ranking", "independent_evaluation")
+
+
+def _clean_report(value, depth: int = 0):
+    """Keep numbers, booleans, short strings and small nested objects only."""
+    if isinstance(value, bool) or value is None:
+        return value
+    if isinstance(value, (int, float)):
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        return value[:600]
+    if isinstance(value, dict) and depth < 4:
+        out = {}
+        for k, v in list(value.items())[:60]:
+            if isinstance(k, str) and len(k) <= 80:
+                out[k] = _clean_report(v, depth + 1)
+        return out
+    return None
+
+
+def read_evaluation_report(directory) -> dict | None:
+    """Results the training run wrote to metrics.json, beyond the manifest metrics.
+
+    metrics.json is not covered by the artifact hash, so it is only displayed
+    (labelled as reported by the training run) and never used for a decision.
+    """
+    path = directory / "metrics.json"
+    try:
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > MAX_REPORT_BYTES:
+            return None
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    report = {k: _clean_report(raw[k]) for k in REPORT_KEYS if isinstance(raw.get(k), dict)}
+    return report or None
 
 
 def scan_and_register(db: Session) -> list[dict]:
@@ -73,6 +114,7 @@ def register_model(db: Session, model_id: str) -> dict:
     row.artifact_format = manifest.artifact_format
     row.explanation_method = report.explanation_method
     row.recommended_thresholds = dict(manifest.recommended_thresholds) if manifest.recommended_thresholds else None
+    row.evaluation_report = read_evaluation_report(directory)
     row.compatible = report.compatible
     row.metrics_valid = report.metrics_ok
     row.validation_messages = list(report.messages)
@@ -100,6 +142,9 @@ def model_as_dict(row: ModelVersion) -> dict:
         "explanation_method": row.explanation_method,
         # Picked by the trainer on validation data. Not applied: admins set thresholds in Settings.
         "recommended_thresholds": row.recommended_thresholds,
+        "evaluation_report": row.evaluation_report,
+        "evaluation_report_source": "reported by the training run in metrics.json, not measured by PhishGuard",
+        "recommended": row.id == get_settings().recommended_model_id,
         "status": row.status,
         "compatible": row.compatible,
         "metrics_valid": row.metrics_valid,
@@ -226,8 +271,15 @@ class ProviderManager:
             text = "TEST MODE — mock predictions (never used in production)."
         else:
             text = f"Trained model active: {provider.version}"
+        enforcement = None
+        if mode == "trained_model":
+            from .settings_service import get_runtime_settings
+
+            enforcement = get_runtime_settings(db).model_enforcement
+            text += {"monitor": " (monitoring only: heuristic rules decide)", "warn_only": " (warnings only: never blocks)",
+                     "enforce": " (full enforcement: can block)"}[enforcement]
         return {"detection_mode": mode, "provider_version": provider.version, "active_model_id": self._active_id,
-                "status_text": text, "load_error": self._load_error}
+                "status_text": text, "load_error": self._load_error, "model_enforcement": enforcement}
 
 
 provider_manager = ProviderManager()

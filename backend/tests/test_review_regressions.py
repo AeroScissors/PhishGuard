@@ -90,7 +90,7 @@ def test_policy_version_changes_with_every_kind_of_policy_change(client, device,
     # model activation
     _fixture_model("review-model")
     assert admin.post("/api/v1/models/scan").status_code == 200
-    assert admin.post("/api/v1/models/review-model/activate", json={"confirm": True}).status_code == 200
+    assert admin.post("/api/v1/models/review-model/activate", json={"enforcement": "warn_only", "confirm": True}).status_code == 200
     seen.append(pv())
     # back to heuristics
     assert admin.post("/api/v1/models/deactivate").status_code == 200
@@ -104,7 +104,7 @@ def test_model_activation_invalidates_cached_verdicts(client, device, admin):
     assert check(client, device, URL).json()["cache"]["hit"] is True
     _fixture_model("review-model")
     admin.post("/api/v1/models/scan")
-    assert admin.post("/api/v1/models/review-model/activate", json={"confirm": True}).status_code == 200
+    assert admin.post("/api/v1/models/review-model/activate", json={"enforcement": "warn_only", "confirm": True}).status_code == 200
     after = check(client, device, URL).json()
     assert after["cache"]["hit"] is False
     assert after["detection"]["mode"] == "trained_model"

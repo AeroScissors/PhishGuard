@@ -4,6 +4,7 @@ import { useApi } from "../lib/useApi";
 import { post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { MATCH_LABEL, MODE_LABEL, SOURCE_LABEL, TRIGGER_LABEL, score, when } from "../lib/format";
+import { ShadowResult } from "./ModelSetup";
 import { ActionText, Button, Check, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Pager, Panel, RiskBadge, Select, Table, TextArea, riskBarClass, cx } from "../components/ui";
 
 export function Verdicts() {
@@ -125,7 +126,7 @@ export function VerdictDetail() {
         <Panel title="Verdict">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
             <dt className="text-muted">Risk</dt><dd><RiskBadge level={v.risk_level} /></dd>
-            <dt className="text-muted">Action</dt><dd><ActionText action={v.action} />{v.user_proceeded ? ", user continued past the warning" : ""}</dd>
+            <dt className="text-muted">Action</dt><dd><ActionText action={v.action} />{v.user_proceeded ? ", user continued past the warning" : ""}{v.action_capped ? <span className="block text-muted">The model would have blocked. Warnings-only mode turned this into a warning.</span> : null}</dd>
             <dt className="text-muted">Decided by</dt><dd>{SOURCE_LABEL[v.decision_source] ?? v.decision_source}</dd>
             <dt className="text-muted">Detection</dt><dd>{MODE_LABEL[v.detection_mode] ?? v.detection_mode}{v.model_version ? `, ${v.model_version}` : ""}</dd>
             <dt className="text-muted">Score</dt><dd className="num">{score(v.risk_score, v.score_type)}{v.score_type === "heuristic_score" ? <span className="block text-muted">A rule-based risk score, not a probability.</span> : null}</dd>
@@ -156,6 +157,7 @@ export function VerdictDetail() {
           {v.threat_intel?.matched ? <div className="px-5 pb-5 text-sm">Matched threat feed: {(v.threat_intel.matches ?? []).map((m: any) => `${m.feed_name}${m.is_fixture ? " (test fixture)" : ""}`).join(", ") || "unknown"}.</div> : null}
         </Panel>
       </div>
+      <ShadowResult v={v} />
       {v.feedback?.length ? (
         <Panel title="Reports about this verdict" pad={false}>
           <Table head={["Kind", "Comment", "Status", "Sent"]}>

@@ -52,14 +52,14 @@ describe("models page", () => {
       { path: "/api/v1/models/schema", body: { version: "1.0.0", features: [] } }, { method: "POST", path: "/api/v1/models/m1/activate", body: { status } }]);
     renderAt(<Models />);
     await userEvent.click(await screen.findByRole("button", { name: "Activate" }));
-    const dialog = screen.getByRole("dialog", { hidden: true });
+    const dialog = screen.getByText(/^Activate rf-2027-01/).closest("dialog")!;
     const go = within(dialog).getByRole("button", { name: "Activate model", hidden: true });
     expect(go).toBeDisabled();
     await userEvent.click(within(dialog).getByLabelText("I have reviewed this model's evaluation"));
     expect(go).toBeEnabled();
     await userEvent.click(go);
     await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/m1/activate"))).toBe(true));
-    expect(calls.find((c) => c.url.endsWith("/m1/activate"))!.body).toMatchObject({ confirm: true });
+    expect(calls.find((c) => c.url.endsWith("/m1/activate"))!.body).toMatchObject({ confirm: true, enforcement: "monitor" });
   });
 
   it("shows the model format, explanation method and suggested thresholds without applying them", async () => {
@@ -70,8 +70,65 @@ describe("models page", () => {
       { path: "/api/v1/models/schema", body: { version: "1.0.0", features: [] } }]);
     renderAt(<Models />);
     expect(await screen.findByText("XGBoost JSON. Per-link reasons: SHAP values")).toBeInTheDocument();
-    expect(screen.getByText(/Suggested thresholds: suspicious 42\.0, high 77\.5, chosen on validation\. Not applied/)).toBeInTheDocument();
+    expect(screen.getByText(/Suggested thresholds: suspicious 42\.00, high 77\.50, chosen on validation\. Not applied/)).toBeInTheDocument();
     expect(calls.some((c) => c.method && c.method !== "GET")).toBe(false);
+  });
+
+  const XGB = { id: "xgb-multisource-v1", model_version: "xgb-multisource-v1@1.0.0", algorithm: "xgboost.XGBClassifier", artifact_sha256: "ef".repeat(32), feature_schema_version: "1.1.0",
+    server_feature_schema_version: "1.1.0", training_date: "2026-12-13T00:00:00Z", metrics: { precision: 0.977 }, metrics_source: "manifest", status: "registered", compatible: true,
+    metrics_valid: true, validation_messages: [], can_activate: true, recommended: true, recommended_thresholds: { suspicious: 0.88096, high: 0.984082 },
+    evaluation_report_source: "Reported by the training run in metrics.json, not measured by PhishGuard",
+    evaluation_report: { test_at_suspicious: { threshold: 0.88096, recall: 0.759, fpr: 0.0093 }, independent_evaluation: { targets_met: false,
+      at_suspicious: { threshold: 0.88096, recall: 0.671, fpr: 0.015 }, at_high: { threshold: 0.984082, recall: 0.5, fpr: 0.0019 },
+      by_source: { "github_curated (legitimate)": { flag_rate_suspicious: 0.124 } } } } };
+  const onboarding = (state = "ready") => ({ path: "/api/v1/models/onboarding", body: { recommended_model_id: XGB.id, state, model: XGB, suggested_thresholds: { suspicious: 88.1, high: 98.41 },
+    active_model_id: null, enforcement: { mode: "monitor", applies: false, model_thresholds: { suspicious: 50, high: 80 } } } });
+
+  it("guides an administrator through activating the shipped model in monitoring mode", async () => {
+    const calls = mockApi([me(), onboarding(), { path: "/api/v1/models", body: { items: [XGB], status, empty_state: null, feature_schema_version: "1.1.0" } },
+      { path: "/api/v1/models/schema", body: { version: "1.1.0", features: [] } }, { method: "POST", path: `/api/v1/models/${XGB.id}/activate`, body: { status } }]);
+    renderAt(<Models />);
+    expect(await screen.findByRole("heading", { name: "Set up trained detection" })).toBeInTheDocument();
+    expect(screen.getByText(/Suspicious from/)).toHaveTextContent("Suspicious from 88.10, High risk from 98.41");
+    expect(screen.getByText(/does not meet the project targets/)).toBeInTheDocument();
+    expect(screen.getByText("67.1%")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Full enforcement/ })).toBeNull();
+    const go = screen.getByRole("button", { name: "Activate in monitoring mode" });
+    expect(go).toBeDisabled();
+    await userEvent.click(screen.getByLabelText("I have reviewed this model's results and limitations"));
+    await userEvent.click(go);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/activate"))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith("/activate"))!.body).toMatchObject({ confirm: true, apply_recommended_thresholds: true, enforcement: "monitor" });
+  });
+
+  it("turns on blocking by the model only behind a second confirmation", async () => {
+    const active = { ...status, detection_mode: "trained_model", provider_version: "xgb-multisource-v1@1.0.0", model_enforcement: "monitor", status_text: "Trained model active (monitoring only)" };
+    const calls = mockApi([me(), onboarding("active"), { path: "/api/v1/models", body: { items: [{ ...XGB, status: "active" }], status: active, empty_state: null, feature_schema_version: "1.1.0" } },
+      { path: "/api/v1/models/schema", body: { version: "1.1.0", features: [] } },
+      { path: "/api/v1/models/monitoring", body: { checks_with_trained_model: 0, monitoring: { checks: 0 } } },
+      { method: "POST", path: "/api/v1/models/enforcement", body: { mode: "enforce" } }]);
+    renderAt(<Models />);
+    expect(await screen.findByRole("heading", { name: "What the model may do" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Set up trained detection" })).toBeNull();
+    await userEvent.click(screen.getByRole("radio", { name: /Full enforcement/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Change mode" }));
+    const dialog = screen.getByText("Let the model block links?").closest("dialog")!;
+    const go = within(dialog).getByRole("button", { name: "Turn on blocking", hidden: true });
+    expect(go).toBeDisabled();
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+    await userEvent.click(within(dialog).getByLabelText("I have reviewed the model's results on our traffic"));
+    await userEvent.click(go);
+    await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/models/enforcement"))).toBe(true));
+    expect(calls.find((c) => c.url.endsWith("/models/enforcement"))!.body).toMatchObject({ mode: "enforce", confirm: true });
+  });
+
+  it("shows viewers the set-up guide without any activation control", async () => {
+    mockApi([me(VIEWER), onboarding(), { path: "/api/v1/models", body: { items: [XGB], status, empty_state: null, feature_schema_version: "1.1.0" } },
+      { path: "/api/v1/models/schema", body: { version: "1.1.0", features: [] } }]);
+    renderAt(<Models />);
+    expect(await screen.findByRole("heading", { name: "Set up trained detection" })).toBeInTheDocument();
+    expect(screen.getByText("An administrator activates models.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Activate/ })).toBeNull();
   });
 
   it("states that training is not configured", async () => {

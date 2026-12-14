@@ -91,6 +91,15 @@ class ModelActivate(StrictModel):
     # Also set the trained-model thresholds to the ones the model's manifest
     # recommends (chosen on its validation data). Off unless asked for.
     apply_recommended_thresholds: bool = False
+    # Every activation starts in a conservative mode. Full enforcement (the model
+    # may block) is a separate, confirmed step: POST /api/v1/models/enforcement.
+    enforcement: Literal["monitor", "warn_only"] = "monitor"
+
+
+class EnforcementUpdate(StrictModel):
+    mode: Literal["monitor", "warn_only", "enforce"]
+    confirm: bool = False
+    reason: str = Field(default="", max_length=500)
 
 
 class RetrainingCreate(StrictModel):

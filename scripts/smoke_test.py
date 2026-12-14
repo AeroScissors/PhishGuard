@@ -115,7 +115,15 @@ def main() -> int:
             if use_suggested:
                 body["apply_recommended_thresholds"] = True
             st, resp = call("POST", f"/api/v1/models/{model_id}/activate", body)
-            expect(f"{model_id} activated", st == 200, resp)
+            expect(f"{model_id} activated in monitoring mode", st == 200
+                   and resp.get("status", {}).get("model_enforcement") == "monitor", resp)
+            st, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
+            expect(f"{model_id} monitors without deciding", st == 200 and v.get("detection", {}).get("mode") == "heuristic"
+                   and v.get("enforcement", {}).get("model_enforcement") == "monitor", v.get("detection"))
+            st, resp = call("POST", "/api/v1/models/enforcement", {"mode": "enforce", "reason": "smoke test"})
+            expect("blocking by the model needs explicit confirmation", st == 400, resp)
+            st, resp = call("POST", "/api/v1/models/enforcement", {"mode": "warn_only", "reason": "smoke test"})
+            expect(f"{model_id} switched to warnings only", st == 200 and resp.get("mode") == "warn_only", resp)
         st, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
         det = v.get("detection", {})
         expect(f"check uses {model_id}", st == 200 and det.get("mode") == "trained_model"

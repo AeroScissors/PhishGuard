@@ -92,7 +92,7 @@ def test_tree_model_register_activate_explain_rollback(client, device, admin, mo
     assert item["recommended_thresholds"]["high"] == 0.9
     assert item["status"] == "registered", "scan must never activate a model"
 
-    r = admin.post(f"/api/v1/models/{model_id}/activate", json={"confirm": True, "reason": "test"})
+    r = admin.post(f"/api/v1/models/{model_id}/activate", json={"enforcement": "warn_only", "confirm": True, "reason": "test"})
     assert r.status_code == 200, r.text
     body = client.post("/api/v1/check", json={"url": PROBE}, headers=device["headers"]).json()
     det = body["detection"]
@@ -127,7 +127,7 @@ def test_tampered_tree_model_refused_at_activation(admin, models_root):
     m = json.loads((d / "manifest.json").read_text())
     m["artifact_sha256"] = sha256_file(d / "model.json")  # hash rewritten too: samples still catch it
     (d / "manifest.json").write_text(json.dumps(m))
-    r = admin.post("/api/v1/models/fixture-rf/activate", json={"confirm": True})
+    r = admin.post("/api/v1/models/fixture-rf/activate", json={"enforcement": "warn_only", "confirm": True})
     assert r.status_code == 422
     assert "does not behave as trained" in json.dumps(r.json())
 

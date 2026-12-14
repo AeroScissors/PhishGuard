@@ -7,6 +7,7 @@ import time
 from sqlalchemy.orm import Session
 
 from phishguard_detection.features import extract_from_parsed
+from phishguard_detection.providers import HeuristicDetectionProvider
 from phishguard_detection.sanitize import sanitize_url, url_fingerprint
 from phishguard_detection.url_parsing import URLParseError, UnsupportedSchemeError, parse_url
 from phishguard_detection.verdicts import Thresholds
@@ -16,7 +17,7 @@ from ..models import Device, Verdict
 from ..redis_client import get_redis
 from .model_registry import provider_manager
 from .policy import PRECEDENCE_TEXT, list_cache, match_rules, policy_version
-from .settings_service import RuntimeSettings, get_runtime_settings
+from .settings_service import ENFORCEMENT_LABELS, RuntimeSettings, get_runtime_settings
 from .threat_intel import lookup
 
 RISK_ORDER = {"low": 0, "suspicious": 1, "high": 2, "unknown": 1}
@@ -25,6 +26,9 @@ MODE_LABELS = {
     "trained_model": "Trained machine-learning model",
     "test_mock": "TEST MOCK (not a real detection)",
 }
+MONITOR_LABEL = "Heuristic rules (a trained model is running in monitoring mode)"
+_HEURISTIC = HeuristicDetectionProvider()
+SHADOW_EXPLANATIONS = 8
 
 
 def _thresholds(rs: RuntimeSettings, mode: str) -> Thresholds:
@@ -58,7 +62,15 @@ def evaluate(db: Session, raw_url: str) -> dict:
     features = extract_from_parsed(parsed)
     provider = provider_manager.current(db)
     mode = provider.mode.value
+    # The enforcement mode only applies to a real trained model, never to the
+    # heuristics or the test mock.
+    enforcement = rs.model_enforcement if mode == "trained_model" else None
     result = provider.predict(features, _thresholds(rs, mode))
+    shadow = None
+    if enforcement == "monitor":
+        shadow = _shadow(result, rs)
+        mode = "heuristic"
+        result = _HEURISTIC.predict(features, _thresholds(rs, mode))
 
     rules = list_cache.rules(db)
     # A cached decision must not outlive a temporary allow or block rule.
@@ -97,6 +109,10 @@ def evaluate(db: Session, raw_url: str) -> dict:
     else:
         source = mode
         action = getattr(rs.actions, risk_level)
+    action_capped = False
+    if source == "trained_model" and enforcement == "warn_only" and action == "block":
+        # Warnings-only mode: a trained model never blocks on its own.
+        action, action_capped = "warn", True
 
     decision = {
         "url": sanitize_url(parsed),
@@ -111,7 +127,7 @@ def evaluate(db: Session, raw_url: str) -> dict:
         "reasons": _reasons(explanations) if source in ("heuristic", "trained_model", "test_mock") or ti["matched"] else [summary],
         "detection": {
             "mode": mode,
-            "label": MODE_LABELS[mode],
+            "label": MONITOR_LABEL if enforcement == "monitor" else MODE_LABELS[mode],
             "provider_version": result.model_version,
             "prediction": result.prediction,
             "risk_score": result.risk_score,
@@ -120,6 +136,11 @@ def evaluate(db: Session, raw_url: str) -> dict:
             "explanations": explanations,
             "feature_schema_version": features.schema_version,
             "latency_ms": round(result.latency_ms, 3),
+        },
+        "enforcement": {
+            "model_enforcement": enforcement,
+            "label": ENFORCEMENT_LABELS[enforcement] if enforcement else None,
+            "action_capped": action_capped,
         },
         "threat_intelligence": ti,
         "policy": {
@@ -131,10 +152,28 @@ def evaluate(db: Session, raw_url: str) -> dict:
         "_internal": {
             "fingerprint": fingerprint,
             "features": features.values if rs.store_feature_values else None,
+            "shadow": shadow,
         },
     }
     redis.set_json(cache_key, decision, ttl)
     return decision
+
+
+def _shadow(result, rs: RuntimeSettings) -> dict:
+    """What the trained model would have decided, recorded in monitoring mode."""
+    top = sorted((e for e in result.explanations if e.get("contribution")),
+                 key=lambda e: abs(e.get("contribution", 0)), reverse=True)[:SHADOW_EXPLANATIONS]
+    return {
+        "model_version": result.model_version,
+        "risk_level": result.risk_level.value,
+        "risk_score": result.risk_score,
+        "score_type": result.score_type.value,
+        "would_action": getattr(rs.actions, result.risk_level.value),
+        "thresholds": rs.model_thresholds.model_dump(),
+        "explanation_method": result.explanation_method,
+        "explanations": top,
+        "latency_ms": round(result.latency_ms, 3),
+    }
 
 
 def _unknown_decision(rs: RuntimeSettings, code: str, message: str) -> dict:
@@ -152,10 +191,11 @@ def _unknown_decision(rs: RuntimeSettings, code: str, message: str) -> dict:
         "detection": {"mode": "none", "label": "Not analysed", "provider_version": "", "prediction": "unknown",
                       "risk_score": None, "score_type": "none", "explanation_method": "none", "explanations": [],
                       "feature_schema_version": "", "latency_ms": 0.0, "error": code},
+        "enforcement": {"model_enforcement": None, "label": None, "action_capped": False},
         "threat_intelligence": {"matched": False, "exact": False, "matches": []},
         "policy": {"matched_rules": [], "conflicts": [], "precedence": PRECEDENCE_TEXT},
         "cache": {"hit": False, "ttl_seconds": 0},
-        "_internal": {"fingerprint": None, "features": None},
+        "_internal": {"fingerprint": None, "features": None, "shadow": None},
     }
 
 
@@ -183,6 +223,9 @@ def check_and_record(db: Session, raw_url: str, device: Device | None, trigger: 
         policy=decision["policy"],
         threat_intel=decision["threat_intelligence"],
         trigger=trigger,
+        enforcement_mode=decision["enforcement"]["model_enforcement"] or "",
+        action_capped=decision["enforcement"]["action_capped"],
+        shadow=internal.get("shadow"),
         cached=decision["cache"]["hit"],
         latency_ms=round((time.perf_counter() - start) * 1000, 3),
     )

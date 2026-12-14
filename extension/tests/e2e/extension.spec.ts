@@ -460,7 +460,7 @@ test("the shipped model is registered at start-up but not active", async () => {
 
 test("the shipped XGBoost model with its suggested thresholds warns in plain words, then rolls back", async () => {
   const before = (await (await admin.get("/api/v1/settings")).json()).model_thresholds;
-  await adminPost("/api/v1/models/xgb-multisource-v1/activate", { confirm: true, reason: "E2E: shipped XGBoost model", apply_recommended_thresholds: true });
+  await adminPost("/api/v1/models/xgb-multisource-v1/activate", { confirm: true, reason: "E2E: shipped XGBoost model", apply_recommended_thresholds: true, enforcement: "warn_only" });
   const host = "secure-login-verify.account-update.test";
   try {
     const applied = (await (await admin.get("/api/v1/settings")).json()).model_thresholds;
@@ -482,8 +482,28 @@ test("the shipped XGBoost model with its suggested thresholds warns in plain wor
   }
 });
 
+test("in monitoring mode the model is recorded but the rules decide what the employee sees", async () => {
+  await adminPost("/api/v1/models/lr-baseline-v1/activate", { confirm: true, reason: "E2E: monitoring mode" });
+  const host = "account-review.wallet-verify.test";
+  try {
+    const page = await context.newPage();
+    await page.goto(`http://${host}/kyc/confirm.php?id=5`);
+    await expect(page.locator("#landing")).toHaveText(`Landing page on ${host}`);
+    await page.close();
+    const res = await (await admin.get(`/api/v1/verdicts?page_size=50&q=${encodeURIComponent(host)}`)).json();
+    const v = res.items.find((x: any) => x.hostname === host && x.enforcement_mode === "monitor");
+    expect(v?.enforcement_mode).toBe("monitor");
+    expect(v?.detection_mode).toBe("heuristic");
+    const full = await (await admin.get(`/api/v1/verdicts/${v.id}`)).json();
+    expect(full.shadow?.model_version).toBe("lr-baseline-v1@1.0.0");
+    expect(["warn", "block"]).toContain(full.shadow?.would_action);
+  } finally {
+    await adminPost("/api/v1/models/lr-baseline-v1/rollback", {});
+  }
+});
+
 test("with the shipped model active, the warning names the trained model, and rollback returns to rules", async () => {
-  await adminPost("/api/v1/models/lr-baseline-v1/activate", { confirm: true, reason: "E2E: shipped model" });
+  await adminPost("/api/v1/models/lr-baseline-v1/activate", { confirm: true, reason: "E2E: shipped model", enforcement: "warn_only" });
   const host = "account-review.wallet-verify.test";
   try {
     const page = await context.newPage();
