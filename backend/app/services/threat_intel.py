@@ -6,6 +6,8 @@ from datetime import timedelta
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from phishguard_detection import FEATURE_SCHEMA_VERSION, extract_features
+
 from phishguard_detection.sanitize import sanitize_url, url_fingerprint
 from phishguard_detection.url_parsing import URLParseError, parse_url
 from phishguard_ti import FeedFetchError, FeedParseError, get_provider
@@ -80,7 +82,7 @@ def sync_feed(db: Session, feed: ThreatFeed, *, transport=None) -> dict:
         return {"ok": False, "error": feed.last_error}
 
     key = settings.secret_bytes
-    incoming: dict[str, tuple[str, str]] = {}
+    incoming: dict[str, tuple[str, str, dict]] = {}
     invalid = result.skipped
     duplicates = 0
     for raw in result.urls:
@@ -93,7 +95,7 @@ def sync_feed(db: Session, feed: ThreatFeed, *, transport=None) -> dict:
         if fp in incoming:
             duplicates += 1
         else:
-            incoming[fp] = (parsed.host, sanitize_url(parsed))
+            incoming[fp] = (parsed.host, sanitize_url(parsed), extract_features(parsed.normalized).values)
 
     now = utcnow()
     existing = {
@@ -101,15 +103,18 @@ def sync_feed(db: Session, feed: ThreatFeed, *, transport=None) -> dict:
         for row in db.execute(select(ThreatIndicator).where(ThreatIndicator.feed_id == feed.id)).scalars()
     }
     added = 0
-    for fp, (host, sanitized) in incoming.items():
+    for fp, (host, sanitized, features) in incoming.items():
         row = existing.get(fp)
         if row is None:
             db.add(ThreatIndicator(feed_id=feed.id, url_fingerprint=fp, hostname=host, url_sanitized=sanitized,
+                                   features=features, feature_schema_version=FEATURE_SCHEMA_VERSION,
                                    first_seen=now, last_seen=now, active=True))
             added += 1
         else:
             row.last_seen = now
             row.active = True
+            row.features = features
+            row.feature_schema_version = FEATURE_SCHEMA_VERSION
     removed = 0
     for fp, row in existing.items():
         if fp not in incoming and row.active:

@@ -17,8 +17,7 @@ from pathlib import Path
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from phishguard_detection import FEATURE_SCHEMA, FEATURE_SCHEMA_VERSION, extract_features
-from phishguard_detection.url_parsing import URLParseError
+from phishguard_detection import FEATURE_SCHEMA, FEATURE_SCHEMA_VERSION
 
 from ..config import get_settings
 from ..models import Feedback, RetrainingJob, ThreatFeed, ThreatIndicator, Verdict, utcnow
@@ -71,12 +70,11 @@ def build_rows(db: Session, include_feedback: bool, include_feeds: bool):
              .where(ThreatIndicator.active.is_(True), ThreatFeed.enabled.is_(True), ThreatFeed.is_fixture.is_(False))
              .limit(MAX_FEED_ROWS))
         for ind in db.execute(q).scalars():
-            try:
-                fs = extract_features(ind.url_sanitized)
-            except URLParseError:
-                skipped["unparseable"] += 1
+            vec = _row_from_stored(ind.features, ind.feature_schema_version)
+            if vec is None:
+                skipped["schema_mismatch_or_no_features"] += 1
                 continue
-            rows.append([f"feed:{ind.feed_id}:{ind.id}", "threat_feed_sanitised_url", 1, *fs.vector])
+            rows.append([f"feed:{ind.feed_id}:{ind.id}", "threat_feed_original_features", 1, *vec])
     return rows, skipped
 
 
@@ -102,7 +100,7 @@ def create_job(db: Session, params: dict, user_id: str) -> RetrainingJob:
                 "label_meaning": {"0": "benign", "1": "phishing"}, "rows": len(rows), "label_counts": labels,
                 "skipped": skipped, "created_at": utcnow().isoformat(),
                 "notes": ["Labels come only from administrator-approved feedback and, if selected, threat-feed URLs.",
-                          "Threat-feed features are computed from sanitised URLs (query values redacted)."]}
+                          "Threat-feed features are captured before URL sanitisation; legacy rows without features are excluded until resync."]}
         path.with_suffix(".json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         job.dataset_file = path.name
     if not rows:

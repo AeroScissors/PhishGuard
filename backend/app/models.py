@@ -181,6 +181,8 @@ class ThreatIndicator(Base):
     url_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     hostname: Mapped[str] = mapped_column(String(260), nullable=False, index=True)
     url_sanitized: Mapped[str] = mapped_column(String(600), nullable=False)
+    features: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    feature_schema_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
     first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)

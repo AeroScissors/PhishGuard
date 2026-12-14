@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from phishguard_detection import FEATURE_NAMES, extract_features
+from phishguard_detection import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, extract_features
 from phishguard_detection.schema import is_compatible
 
 from app.config import get_settings
@@ -290,7 +290,8 @@ def test_retrain_from_feedback_feed_and_base_dataset(client, device, admin, _mod
         for i in range(5):
             u = f"http://wallet-unlock{i}.example.test/kyc/verify"
             db.add(ThreatIndicator(feed_id=feed.id, url_fingerprint=f"fp-{i}", hostname=f"wallet-unlock{i}.example.test",
-                                   url_sanitized=u, active=True))
+                                   url_sanitized=u, active=True, features=extract_features(u).values,
+                                   feature_schema_version=FEATURE_SCHEMA_VERSION))
         db.commit()
     base = _base_dataset(tmp_path / "base.csv", PHISH_URLS, BENIGN_URLS)
     with SessionLocal() as db:
@@ -299,7 +300,7 @@ def test_retrain_from_feedback_feed_and_base_dataset(client, device, admin, _mod
         job_id, status, counts, result = job.id, job.status, job.label_counts, job.params.get("result")
     assert status == "trained_registered", counts
     assert counts["by_source"]["reviewed_feedback"] == {"benign_0": 1, "phishing_1": 1}
-    assert counts["by_source"]["threat_feed_sanitised_url"] == {"benign_0": 0, "phishing_1": 5}
+    assert counts["by_source"]["threat_feed_original_features"] == {"benign_0": 0, "phishing_1": 5}
     assert counts["by_source"]["base_dataset"] == {"benign_0": 60, "phishing_1": 60}
     assert result["shared_domains"] == 0 and result["test_rows"] > 0
     manifest = json.loads((_models / "lr-retrained-test" / "manifest.json").read_text())

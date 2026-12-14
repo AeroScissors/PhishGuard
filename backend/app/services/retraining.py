@@ -10,7 +10,7 @@ What a run does:
    * administrator-approved feedback (false positive -> 0, false negative -> 1),
      using the feature vector stored when the link was checked;
    * optionally, active indicators of enabled, non-fixture threat feeds,
-     labelled 1 (features computed from the sanitised feed URL);
+     labelled 1 (original feature vectors captured at ingestion);
    * optionally, a base dataset CSV in the training kit's featurize.py format
      (label, registrable_domain, the schema features) or the console export format.
      Console labels alone are rarely enough to train on, so retraining is
@@ -61,11 +61,10 @@ from phishguard_detection.providers.artifacts import (
     sha256_file,
     validate_artifact,
 )
-from phishguard_detection.url_parsing import URLParseError
 
 from ..config import get_settings
 from ..models import Feedback, RetrainingJob, ThreatFeed, ThreatIndicator, Verdict, utcnow
-from .dataset_export import MAX_FEED_ROWS
+from .dataset_export import MAX_FEED_ROWS, _row_from_stored
 from .model_registry import active_model, register_model
 from .settings_service import get_runtime_settings
 
@@ -150,12 +149,13 @@ def collect_console_rows(db: Session, rows: LabelledRows, *, include_feedback: b
              .where(ThreatIndicator.active.is_(True), ThreatFeed.enabled.is_(True), ThreatFeed.is_fixture.is_(False))
              .limit(MAX_FEED_ROWS))
         for ind in db.execute(q).scalars():
-            try:
-                fs = extract_features(ind.url_sanitized)
-            except URLParseError:
-                rows.skip("feed_unparseable")
+            stored = _row_from_stored(ind.features, ind.feature_schema_version)
+            vec = _finite_vector(stored) if stored is not None else None
+            if vec is None:
+                rows.skip("feed_schema_mismatch_or_no_features")
                 continue
-            rows.add("threat_feed_sanitised_url", 1, fs.metadata.get("registrable_domain") or ind.hostname, fs.vector)
+            group = extract_features("https://" + ind.hostname).metadata.get("registrable_domain") or ind.hostname
+            rows.add("threat_feed_original_features", 1, group, vec)
 
 
 def collect_base_rows(path: Path, rows: LabelledRows) -> None:
@@ -518,7 +518,7 @@ def _train(db: Session, job: RetrainingJob, *, model_id: str, algorithm: str, ba
     sources_text = "; ".join(f"{src}: {c['benign_0']} benign, {c['phishing_1']} phishing" for src, c in sorted(rows.sources.items()))
     provenance = (f"Built-in PhishGuard retraining (job {job.id}). Rows by source: {sources_text}."
                   + (f" Base dataset file: {base_dataset.name}." if base_dataset else "")
-                  + (" Threat-feed rows use features of sanitised feed URLs (query values redacted)." if include_feeds else ""))
+                  + (" Threat-feed rows use original feature vectors captured before URL sanitisation." if include_feeds else ""))
     methodology = (f"{algorithm} on the {len(FEATURE_NAMES)} features of feature schema {FEATURE_SCHEMA_VERSION}. Sites split by registrable domain (seed {seed}): "
                    f"{split['train_rows']} training, {split['validation_rows']} validation and {split['test_rows']} "
                    f"test rows, {shared} sites in more than one part. Decision threshold "
