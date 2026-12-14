@@ -37,6 +37,19 @@ export function startSite(port) {
       res.end(page);
       return;
     }
+    if (req.url?.startsWith("/redirect-to-slow-high")) {
+      res.writeHead(302, { location: "http://paypal-secure-login.account-verify.test/signin/slow-verify.php?session=2" });
+      res.end();
+      return;
+    }
+    if (req.url?.startsWith("/signin/slow-verify.php")) {
+      // A phishing page that takes a while to answer: the warning should replace it before it renders.
+      setTimeout(() => {
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        res.end(`<!doctype html><title>Landing ${host}</title><h1 id="landing">Landing page on ${host}</h1>`);
+      }, 6000);
+      return;
+    }
     if (req.url?.startsWith("/redirect-to-high")) {
       res.writeHead(302, { location: "http://paypal-secure-login.account-verify.test/signin/verify.php?session=1" });
       res.end();

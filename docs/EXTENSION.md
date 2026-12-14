@@ -72,10 +72,11 @@ available); the policy keys are read by the code and covered only by its design.
 | `storage` | Enrolment state, verdict cache, approvals (session storage), managed policy. |
 | `declarativeNetRequest` | Administrator block rules enforced by the browser itself. |
 | `webNavigation` | Fallback checks for navigations not started by a watched click (typed addresses, scripts, redirects). |
+| `webRequest` | Seeing server redirects of top-level pages as they happen (`onBeforeRedirect`), so the destination is checked before it answers. Read-only: no blocking or changing of requests. |
 | `alarms` | Sync configuration and block rules every 10 minutes. |
 | host permissions `<all_urls>` | Content script on every page to see link clicks; reaching the self-hosted server without CORS; DNR redirects. |
 
-No `tabs`, `history`, `cookies`, `webRequest` or `scripting` permission is
+No `tabs`, `history`, `cookies`, `webRequestBlocking` or `scripting` permission is
 requested. The content script never changes pages; it only watches clicks.
 
 ## What is sent to the server

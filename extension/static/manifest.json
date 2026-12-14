@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "Checks links against your organisation's self-hosted PhishGuard server before you open them.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "declarativeNetRequest", "webNavigation", "alarms"],
+  "permissions": ["storage", "declarativeNetRequest", "webNavigation", "webRequest", "alarms"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [{

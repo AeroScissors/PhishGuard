@@ -16,7 +16,7 @@ caught after the navigation has started, and which were tested.
 | Link added to the page after load | Same as a normal click (clicks are watched on the window) | No | Yes |
 | Administrator block rule (any flow) | declarativeNetRequest redirect to the warning page | No | Yes |
 | Typed address, bookmark, address bar suggestion | `webNavigation.onBeforeNavigate` check, then the tab is sent to the warning page | **Possibly.** The request may already be on its way while the check runs. | Yes (typed address) |
-| Server redirect (link to a safe page that redirects to a bad one) | Re-checked on `onCommitted` with redirect qualifiers | **Yes.** The bad page has started loading. | Yes |
+| Server redirect (link to a safe page that redirects to a bad one) | Checked as soon as the redirect happens (`webRequest.onBeforeRedirect`), and again on `onCommitted` if that check did not warn | **Yes**, the request to the bad site is already sent, but the warning usually replaces it before its page renders | Yes, including a destination that takes 6 seconds to answer: the warning appears before it answers |
 | Page handles the click itself (SPA routers, `window.open`, custom handlers) | Left to the page; top-level navigation caught by the fallback | Possibly | Yes for `window.open` on a look-alike webmail page; SPA routers no |
 | In-page route changes with `history.pushState` | **Not checked.** No navigation happens, so there is nothing to check. Only same-site in practice. | n/a | Link present in the test page; not asserted |
 | Links inside iframes that navigate only the frame | **Not checked.** Only top-level navigations are checked. | n/a | No |
@@ -48,8 +48,13 @@ themselves:
   HTTP redirect). Either way the destination site may start loading before the
   warning replaces it. Which of the two Google uses was not checked: the test
   environment's network does not allow direct requests to Google, and no result
-  was clicked. A follow-up could watch `webRequest.onBeforeRedirect` to start
-  the check earlier, but MV3 still cannot hold the request. Links
+  was clicked. Since 14 December 2026 the extension starts the check the moment
+  the browser follows an HTTP redirect (`webRequest.onBeforeRedirect`), instead
+  of waiting for the destination to answer, so if Google forwards by HTTP
+  redirect the warning usually appears before the destination renders. MV3
+  still cannot hold the request itself, so the destination is still contacted.
+  This adds the `webRequest` permission (read-only; the extension does not
+  block or change requests with it). Links
   that Google still sends through `/url?q=` are checked before the click.
 - When the page cancels the click itself, PhishGuard does not interfere, so the
   page keeps working; the resulting navigation is checked by the fallback.

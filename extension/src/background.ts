@@ -394,6 +394,34 @@ chrome.webNavigation.onBeforeNavigate.addListener((d) => {
   })().catch((e) => console.warn("PhishGuard navigation check failed", e));
 });
 
+/**
+ * Server redirects (HTTP 3xx) are seen here as soon as the redirect response
+ * arrives, before the browser has the destination's response. Starting the
+ * check now means a slow or large phishing page is usually replaced by the
+ * warning before it renders. MV3 still cannot hold the request, so the
+ * destination is contacted either way. Redirect wrappers such as Google's
+ * /goto links resolve through this path.
+ */
+const earlyRedirects = new Map<number, { url: string; done: Promise<boolean> }>();
+
+chrome.webRequest.onBeforeRedirect.addListener((d) => {
+  if (d.frameId !== 0 || d.tabId < 0) return;
+  const u = parseHttpUrl(d.redirectUrl);
+  if (!u) return;
+  const normalised = normaliseForCache(u);
+  const seq = navSeq.current(d.tabId);
+  const done = (async () => {
+    if ((await isApproved(d.tabId, normalised)) || matchesBlockingRule(u)) return false;
+    const verdict = await safeCheck(d.redirectUrl, "redirect");
+    if (!verdict || verdict.action === "allow") return false;
+    if (!navSeq.isCurrent(d.tabId, seq) && !(await tabStillOnHost(d.tabId, u.hostname))) return false;
+    if (await isApproved(d.tabId, normalised)) return false;
+    await showWarning(d.tabId, verdict, d.redirectUrl, "current_tab", true);
+    return true;
+  })().catch((e) => { console.warn("PhishGuard early redirect check failed", e); return false; });
+  earlyRedirects.set(d.tabId, { url: normalised, done });
+}, { urls: ["http://*/*", "https://*/*"], types: ["main_frame"] });
+
 chrome.webNavigation.onCommitted.addListener((d) => {
   if (d.frameId !== 0) return;
   const seq = navSeq.current(d.tabId);
@@ -404,6 +432,12 @@ chrome.webNavigation.onCommitted.addListener((d) => {
     await endSessionAllowIfDone(d.tabId, { kind: "committed", url: normaliseForCache(u), hostname: u.hostname });
     if (!redirected) return;
     if ((await isApproved(d.tabId, normaliseForCache(u))) || matchesBlockingRule(u)) return;
+    // The early check on the redirect already handled this address.
+    const early = earlyRedirects.get(d.tabId);
+    if (early && early.url === normaliseForCache(u)) {
+      earlyRedirects.delete(d.tabId);
+      if (await early.done) return;
+    }
     const verdict = await safeCheck(d.url, "redirect");
     if (!verdict || verdict.action === "allow") return;
     if (!navSeq.isCurrent(d.tabId, seq) && !(await tabStillOnHost(d.tabId, u.hostname))) return;
@@ -413,6 +447,7 @@ chrome.webNavigation.onCommitted.addListener((d) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   navSeq.forget(tabId);
+  earlyRedirects.delete(tabId);
   void endSessionAllow(tabId);
 });
 

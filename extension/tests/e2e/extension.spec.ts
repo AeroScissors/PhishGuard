@@ -206,6 +206,18 @@ test("a safe link that redirects to a high-risk page is caught after the redirec
   await page.close();
 });
 
+test("a server redirect is checked as soon as it happens, before the destination answers", async () => {
+  const page = await freshPage();
+  const started = Date.now();
+  await page.click("#redirect-slow");
+  // The destination takes 6 seconds to answer. Checking only when it commits would take longer than this.
+  await page.waitForURL((u) => isWarning(u.toString()), { timeout: 4000 });
+  expect(Date.now() - started).toBeLessThan(4000);
+  await expect(page.locator("#host")).toHaveText("paypal-secure-login.account-verify.test");
+  await expect(page.locator("#landing")).toHaveCount(0);
+  await page.close();
+});
+
 test("a false-positive report reaches the console's review queue", async () => {
   const page = await freshPage();
   await page.click("#suspicious");
