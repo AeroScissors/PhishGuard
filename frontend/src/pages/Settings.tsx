@@ -11,7 +11,7 @@ const TABS: { id: Tab; label: string; admin?: boolean }[] = [
   { id: "users", label: "Users", admin: true }, { id: "audit", label: "Audit log", admin: true }, { id: "account", label: "Your account" },
 ];
 
-function NumberField({ label, hint, value, onChange, min, max, step = 1, disabled }: { label: string; hint?: string; value: number; onChange: (n: number) => void; min: number; max: number; step?: number; disabled?: boolean }) {
+function NumberField({ label, hint, value, onChange, min, max, step = 1, disabled }: { label: string; hint?: string; value: number; onChange: (n: number) => void; min: number; max: number; step?: number | "any"; disabled?: boolean }) {
   return <Field label={label} hint={hint}>{(id) => <Input id={id} type="number" min={min} max={max} step={step} disabled={disabled} value={value} onChange={(e) => onChange(Number(e.target.value))} />}</Field>;
 }
 
@@ -20,7 +20,7 @@ const ACTION_OPTS = [["allow", "Allow"], ["warn", "Warn, user may continue"], ["
 function RuntimeSettings({ section }: { section: "detection" | "data" }) {
   const { can } = useAuth();
   const ro = !can("admin");
-  const { data, error, loading, reload } = useApi<any>("/api/v1/settings");
+  const { data, error, loading, reload, setData } = useApi<any>("/api/v1/settings");
   const [s, setS] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -39,7 +39,7 @@ function RuntimeSettings({ section }: { section: "detection" | "data" }) {
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setMsg(null);
-    try { const saved = await put("/api/v1/settings", s); setS(saved); setMsg({ tone: "ok", text: "Settings saved. Cached verdicts were cleared, so new checks use them now." }); }
+    try { const saved = await put("/api/v1/settings", s); setData(saved); setS(saved); setMsg({ tone: "ok", text: "Settings saved. Cached verdicts were cleared, so new checks use them now." }); }
     catch (er: any) { setMsg({ tone: "error", text: er.message }); } finally { setBusy(false); }
   };
   const dirty = JSON.stringify(s) !== JSON.stringify(data);
@@ -51,10 +51,10 @@ function RuntimeSettings({ section }: { section: "detection" | "data" }) {
           <Panel title="Risk thresholds">
             <p className="mb-4 max-w-[72ch] text-sm text-muted">Scores run from 0 to 100. A link at or above the suspicious threshold is Suspicious; at or above the high threshold it is High risk. Heuristic scores are rule-based, not probabilities.</p>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <NumberField disabled={ro} label="Heuristic: suspicious from" value={s.heuristic_thresholds.suspicious} min={0} max={100} onChange={(v) => set("heuristic_thresholds.suspicious", v)} />
-              <NumberField disabled={ro} label="Heuristic: high risk from" value={s.heuristic_thresholds.high} min={0} max={100} onChange={(v) => set("heuristic_thresholds.high", v)} />
-              <NumberField disabled={ro} label="Trained model: suspicious from" value={s.model_thresholds.suspicious} min={0} max={100} onChange={(v) => set("model_thresholds.suspicious", v)} />
-              <NumberField disabled={ro} label="Trained model: high risk from" value={s.model_thresholds.high} min={0} max={100} onChange={(v) => set("model_thresholds.high", v)} />
+              <NumberField disabled={ro} label="Heuristic: suspicious from" value={s.heuristic_thresholds.suspicious} min={0} max={100} step="any" onChange={(v) => set("heuristic_thresholds.suspicious", v)} />
+              <NumberField disabled={ro} label="Heuristic: high risk from" value={s.heuristic_thresholds.high} min={0} max={100} step="any" onChange={(v) => set("heuristic_thresholds.high", v)} />
+              <NumberField disabled={ro} label="Trained model: suspicious from" value={s.model_thresholds.suspicious} min={0} max={100} step="any" onChange={(v) => set("model_thresholds.suspicious", v)} />
+              <NumberField disabled={ro} label="Trained model: high risk from" value={s.model_thresholds.high} min={0} max={100} step="any" onChange={(v) => set("model_thresholds.high", v)} />
             </div>
           </Panel>
           <Panel title="What browsers do">
