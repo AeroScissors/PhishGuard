@@ -57,13 +57,24 @@ export function EvaluationTable({ report }: { report: any }) {
   const shown = rows.filter(([, r]) => r && typeof r.recall === "number");
   if (!shown.length) return <p className="text-sm text-muted">The training run reported no further results.</p>;
   return (
-    <div className="-mx-5 border-y border-rule-soft">
-      <Table head={["Data", "Threshold", "Phishing caught", "Legitimate links warned"]}>
+    <>
+      <div className="-mx-5 border-y border-rule-soft max-sm:hidden">
+        <Table head={["Data", "Threshold", "Phishing caught", "Legitimate links warned"]}>
+          {shown.map(([label, r]) => (
+            <tr key={label}><td>{label}</td><td className="num">{thr(r.threshold * 100)}</td><td className="num">{pct(r.recall)}</td><td className="num">{pct(r.fpr, 2)}</td></tr>
+          ))}
+        </Table>
+      </div>
+      {/* On a phone the four columns do not fit, so each row becomes a short card. */}
+      <ul className="flex flex-col gap-2 sm:hidden" aria-label="Evaluation results">
         {shown.map(([label, r]) => (
-          <tr key={label}><td>{label}</td><td className="num">{thr(r.threshold * 100)}</td><td className="num">{pct(r.recall)}</td><td className="num">{pct(r.fpr, 2)}</td></tr>
+          <li key={label} className="rounded-field border border-rule-soft px-3 py-2 text-sm">
+            <p className="font-medium">{label} ({thr(r.threshold * 100)})</p>
+            <p className="text-muted">Phishing caught <span className="num text-ink">{pct(r.recall)}</span>, legitimate links warned <span className="num text-ink">{pct(r.fpr, 2)}</span></p>
+          </li>
         ))}
-      </Table>
-    </div>
+      </ul>
+    </>
   );
 }
 

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useApi } from "../lib/useApi";
 import { post } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { MATCH_LABEL, MODE_LABEL, SOURCE_LABEL, TRIGGER_LABEL, score, when } from "../lib/format";
+import { MATCH_LABEL, MODE_LABEL, RISK_LABEL, SOURCE_LABEL, TRIGGER_LABEL, riskOf, score, when } from "../lib/format";
 import { ShadowResult } from "./ModelSetup";
 import { ActionText, Button, Check, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Pager, Panel, RiskBadge, Select, Table, TextArea, riskBarClass, cx } from "../components/ui";
 
@@ -58,7 +58,7 @@ export function Verdicts() {
             <Table caption="Verdicts" head={["Website", "Risk", "Action", "Score", "Decided by", "Device", "When"]}>
               {data.items.map((v) => (
                 <tr key={v.id} className="hover:bg-ground/60">
-                  <td className="max-w-[340px]">
+                  <td className="max-w-[300px]">
                     <div className="flex gap-2.5">
                       <span aria-hidden className={cx("w-1 shrink-0 rounded-full", riskBarClass(v.risk_level))} />
                       <div className="min-w-0">
@@ -67,10 +67,10 @@ export function Verdicts() {
                       </div>
                     </div>
                   </td>
-                  <td><RiskBadge level={v.risk_level} /></td>
+                  <td><RiskBadge level={v.risk_level} />{v.model_would && v.model_would !== v.risk_level ? <span className="mt-1 block text-[13px] whitespace-nowrap text-muted">Model: {RISK_LABEL[riskOf(v.model_would)]}</span> : null}</td>
                   <td><ActionText action={v.action} />{v.user_proceeded ? <span className="block text-[13px] text-muted">User continued</span> : null}</td>
-                  <td className="num whitespace-nowrap">{score(v.risk_score, v.score_type)}</td>
-                  <td className="whitespace-nowrap">{SOURCE_LABEL[v.decision_source] ?? v.decision_source}</td>
+                  <td className="num whitespace-nowrap">{score(v.risk_score, v.score_type).split(", ")[0]}{score(v.risk_score, v.score_type).split(", ")[1] ? <span className="block text-[12px] text-muted">{score(v.risk_score, v.score_type).split(", ")[1]}</span> : null}</td>
+                  <td className="min-w-[110px]">{SOURCE_LABEL[v.decision_source] ?? v.decision_source}</td>
                   <td className="max-w-[160px] truncate">{v.device_name ?? "Unknown"}</td>
                   <td className="whitespace-nowrap text-muted">{when(v.created_at)}</td>
                 </tr>
@@ -122,7 +122,7 @@ export function VerdictDetail() {
   return (
     <Page title={v.hostname} intro={v.summary} actions={<Link to="/verdicts" className="text-sm text-action hover:underline">Back to history</Link>}>
       {msg ? <Notice tone="ok">{msg}</Notice> : null}
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr] [&>*]:min-w-0">
+      <div className="grid gap-6 2xl:grid-cols-[1fr_1.3fr] [&>*]:min-w-0">
         <Panel title="Verdict">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
             <dt className="text-muted">Risk</dt><dd><RiskBadge level={v.risk_level} /></dd>
@@ -135,7 +135,8 @@ export function VerdictDetail() {
             <dt className="text-muted">Device</dt><dd>{v.device_name ?? "Unknown"}</dd>
             <dt className="text-muted">Trigger</dt><dd>{TRIGGER_LABEL[v.trigger] ?? v.trigger}{v.cached ? ", answered from cache" : ""}</dd>
             <dt className="text-muted">When</dt><dd>{when(v.created_at)}</dd>
-            <dt className="text-muted">Schema</dt><dd>Feature schema {v.feature_schema_version}{v.latency_ms != null ? `, ${v.latency_ms} ms` : ""}</dd>
+            <dt className="text-muted">Schema</dt><dd>Feature schema {v.feature_schema_version}</dd>
+            {v.latency_ms != null ? <><dt className="text-muted">Check took</dt><dd className="num">{Number(v.latency_ms).toFixed(1)} ms</dd></> : null}
           </dl>
         </Panel>
         <Panel title="Why" pad={false}>

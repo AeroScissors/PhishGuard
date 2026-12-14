@@ -52,7 +52,9 @@ describe("models page", () => {
       { path: "/api/v1/models/schema", body: { version: "1.0.0", features: [] } }, { method: "POST", path: "/api/v1/models/m1/activate", body: { status } }]);
     renderAt(<Models />);
     await userEvent.click(await screen.findByRole("button", { name: "Activate" }));
-    const dialog = screen.getByText(/^Activate rf-2027-01/).closest("dialog")!;
+    // Each row is named by its model id, so models that share a version number can be told apart.
+    expect(screen.getByText("m1")).toBeInTheDocument();
+    const dialog = screen.getByText(/^Activate m1, version rf-2027-01/).closest("dialog")!;
     const go = within(dialog).getByRole("button", { name: "Activate model", hidden: true });
     expect(go).toBeDisabled();
     await userEvent.click(within(dialog).getByLabelText("I have reviewed this model's evaluation"));
@@ -91,7 +93,8 @@ describe("models page", () => {
     expect(await screen.findByRole("heading", { name: "Set up trained detection" })).toBeInTheDocument();
     expect(screen.getByText(/Suspicious from/)).toHaveTextContent("Suspicious from 88.10, High risk from 98.41");
     expect(screen.getByText(/does not meet the project targets/)).toBeInTheDocument();
-    expect(screen.getByText("67.1%")).toBeInTheDocument();
+    // Shown twice: the table on wider screens and the cards on phones.
+    expect(screen.getAllByText("67.1%")).toHaveLength(2);
     expect(screen.queryByRole("radio", { name: /Full enforcement/ })).toBeNull();
     const go = screen.getByRole("button", { name: "Activate in monitoring mode" });
     expect(go).toBeDisabled();

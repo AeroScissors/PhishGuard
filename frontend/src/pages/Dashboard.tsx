@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { useState } from "react";
 import { useApi } from "../lib/useApi";
-import { ago, count, day, RISK_LABEL, SOURCE_LABEL, type Risk } from "../lib/format";
+import { ACTION_LABEL, ago, count, day, RISK_LABEL, SOURCE_LABEL, type Risk } from "../lib/format";
 import { Empty, ErrorNote, Loading, Page, Panel, RiskBadge, riskBarClass, Select, cx } from "../components/ui";
 
 interface Analytics {
@@ -70,6 +70,13 @@ function DailyChart({ series }: { series: Analytics["series"] }) {
   );
 }
 
+/** "Blocked by block list", or "Warned, could not be analysed". */
+function decidedBy(v: { action: string; decision_source: string }): string {
+  const act = ACTION_LABEL[v.action as keyof typeof ACTION_LABEL] ?? v.action;
+  const src = (SOURCE_LABEL[v.decision_source] ?? v.decision_source).toLowerCase();
+  return v.decision_source === "unavailable" ? `${act}, ${src}` : `${act} by ${src}`;
+}
+
 export function Dashboard() {
   const [days, setDays] = useState(14);
   const { data, error, loading, reload } = useApi<Analytics>("/api/v1/analytics", { days });
@@ -130,11 +137,11 @@ export function Dashboard() {
                       <div className="min-w-0 flex-1">
                         <Link to={`/verdicts/${v.id}`} className="block truncate font-medium hover:underline">{v.hostname}</Link>
                         <p className="truncate text-sm text-muted">{v.top_reason}</p>
-                        <p className="mt-1 flex items-center gap-2 text-[13px] text-muted sm:hidden"><RiskBadge level={v.risk_level} />{ago(v.created_at)}</p>
+                        <p className="mt-1 flex items-center gap-2 text-[13px] text-muted sm:hidden"><RiskBadge level={v.risk_level} />{decidedBy(v)}, {ago(v.created_at)}</p>
                       </div>
                       <div className="shrink-0 text-right text-[13px] text-muted max-sm:hidden">
                         <RiskBadge level={v.risk_level} />
-                        <p className="mt-1">{SOURCE_LABEL[v.decision_source] ?? v.decision_source}, {ago(v.created_at)}</p>
+                        <p className="mt-1">{decidedBy(v)}, {ago(v.created_at)}</p>
                       </div>
                     </li>
                   ))}

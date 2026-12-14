@@ -69,7 +69,8 @@ export function count(n: number | null | undefined): string {
 /** A heuristic score is a 0 to 100 risk score, never a probability. */
 export function score(v: number | null | undefined, type?: string): string {
   if (v === null || v === undefined) return "No score";
-  if (type === "model_probability") return `${v.toFixed(0)} / 100, model output`;
+  // One decimal: trained-model thresholds such as 98.41 sit between whole numbers.
+  if (type === "model_probability") return `${v.toFixed(1)} / 100, model output`;
   if (type === "mock_score") return `${v.toFixed(0)} / 100, test mock`;
   return `${v.toFixed(0)} / 100`;
 }

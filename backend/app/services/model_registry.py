@@ -143,7 +143,7 @@ def model_as_dict(row: ModelVersion) -> dict:
         # Picked by the trainer on validation data. Not applied: admins set thresholds in Settings.
         "recommended_thresholds": row.recommended_thresholds,
         "evaluation_report": row.evaluation_report,
-        "evaluation_report_source": "reported by the training run in metrics.json, not measured by PhishGuard",
+        "evaluation_report_source": "Reported by the training run in metrics.json, not measured by PhishGuard",
         "recommended": row.id == get_settings().recommended_model_id,
         "status": row.status,
         "compatible": row.compatible,

@@ -115,8 +115,8 @@ export function Models() {
           <Table head={["Model", "Status", "Metrics (from manifest)", "Checks", ""]}>
             {items.map((m) => (
               <tr key={m.id}>
-                <td className="min-w-[220px]"><span className="font-medium">{m.model_version}</span>{m.recommended ? <span className="ml-2 text-[12px] font-medium text-low">Recommended</span> : null}
-                  <span className="block text-[13px] text-muted">{m.algorithm}, trained {when(m.training_date)}</span>
+                <td className="min-w-[220px]"><span className="font-medium break-all">{m.id}</span>{m.recommended ? <span className="ml-2 text-[12px] font-medium text-low">Recommended</span> : null}
+                  <span className="block text-[13px] text-muted">Version {m.model_version}. {m.algorithm}, trained {when(m.training_date)}</span>
                   {m.artifact_format ? <span className="block text-[13px] text-muted">{FORMAT[m.artifact_format] ?? m.artifact_format}{m.explanation_method ? `. ${EXPLAIN[m.explanation_method] ?? m.explanation_method}` : ""}</span> : null}
                   <span className="block text-[13px] text-muted break-all">SHA-256 {m.artifact_sha256?.slice(0, 16)}…</span></td>
                 <td><span className={cx(m.status === "active" ? "font-semibold text-low" : m.status === "rejected" ? "text-high" : "")}>{STATUS[m.status] ?? m.status}</span>
@@ -149,7 +149,7 @@ export function Models() {
       </Panel>
       <Confirm open={!!confirm} disabled={confirm?.op === "activate" && !ack} busy={!!busy && busy !== "scan"} error={err} onCancel={() => setConfirm(null)} onConfirm={run}
         tone={confirm?.op === "activate" ? "primary" : "danger"}
-        title={confirm?.op === "activate" ? `Activate ${confirm.m.model_version}?` : confirm?.op === "rollback" ? "Roll back this model?" : "Return to heuristic detection?"}
+        title={confirm?.op === "activate" ? `Activate ${confirm.m.id}, version ${confirm.m.model_version}?` : confirm?.op === "rollback" ? "Roll back this model?" : "Return to heuristic detection?"}
         confirmLabel={confirm?.op === "activate" ? "Activate model" : confirm?.op === "rollback" ? "Roll back" : "Use heuristics"}>
         {confirm?.op === "activate" ? (
           <div className="flex flex-col gap-3 text-ink">
@@ -183,6 +183,29 @@ const JOB_STATUS: Record<string, string> = {
   failed: "Training failed",
   training_not_configured: "Dataset ready",
 };
+
+const LABEL_NAME: Record<string, string> = { benign_0: "Legitimate", phishing_1: "Phishing", by_source: "By source", skipped: "Skipped" };
+
+/** Label counts of a dataset or training run; some values are counts by source, themselves split by label. */
+export function labelSummary(counts: Record<string, unknown> | null | undefined): string {
+  if (!counts || !Object.keys(counts).length) return "None";
+  const name = (k: string) => LABEL_NAME[k] ?? k.replace(/^base_dataset:/, "").replace(/_/g, " ");
+  const value = (v: unknown): string | null => {
+    if (typeof v === "number") return v === 0 ? null : count(v);
+    if (v && typeof v === "object") {
+      const inner = Object.entries(v as Record<string, unknown>).map(([k, x]) => {
+        const shown = value(x);
+        return shown === null ? null : typeof x === "object" ? `${name(k)} (${shown})` : `${name(k)} ${shown}`;
+      }).filter(Boolean);
+      return inner.length ? inner.join(", ") : null;
+    }
+    return v === null || v === undefined ? null : String(v);
+  };
+  return Object.entries(counts).map(([k, v]) => {
+    const shown = typeof v === "number" ? count(v) : value(v);
+    return shown === null ? null : `${name(k)}: ${shown}`;
+  }).filter(Boolean).join("; ");
+}
 
 export function Retraining() {
   const { can } = useAuth();
@@ -234,7 +257,7 @@ export function Retraining() {
                 {data.items.map((j: any) => (
                   <tr key={j.id}>
                     <td className="whitespace-nowrap">{when(j.created_at)}</td><td className="num">{count(j.dataset_rows)}</td>
-                    <td className="text-[13px]">{j.label_counts ? Object.entries(j.label_counts).map(([k, v]) => `${k}: ${v}`).join(", ") : "None"}</td>
+                    <td className="text-[13px]">{labelSummary(j.label_counts)}</td>
                     <td>{JOB_STATUS[j.status] ?? j.status}
                       {j.message ? <span className="block text-[13px] text-muted">{j.message}</span> : null}</td>
                     <td className="text-right">{j.dataset_available && can("analyst") ? <Button onClick={() => download(`/api/v1/retraining/${j.id}/dataset`, undefined, `phishguard-dataset-${j.id.slice(0, 8)}.csv`).catch((er) => setMsg({ tone: "error", text: er.message }))}>Download CSV</Button> : null}</td>
