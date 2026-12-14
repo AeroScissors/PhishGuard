@@ -141,7 +141,7 @@ then it warns before opening sites, because no server can check them.
 4. `backend` applies database migrations (`alembic upgrade head`), creates the
    one-time setup token, installs and registers both shipped models
    `lr-baseline-v1` and the recommended `xgb-multisource-v1` (neither activated;
-   see the README's "Trained models"), then
+   see "Trained models" in the [Developer guide](DEVELOPER_GUIDE.md#trained-models)), then
    starts the API.
 5. `gateway` starts once the backend reports ready.
 
