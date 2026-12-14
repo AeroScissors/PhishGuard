@@ -37,7 +37,11 @@ reviews.
   (scikit-learn linear models in skops, scikit-learn tree models in PhishGuard's
   data-only tree JSON, XGBoost JSON), each with per-link explanations in plain
   words. The `lr-baseline-v1` and `xgb-multisource-v1` models in `models/` are
-  installed and registered at start-up, never activated automatically. See [Model integration](docs/MODEL_INTEGRATION.md).
+  installed and registered at start-up, never activated automatically.
+  `xgb-multisource-v1` is the recommended one; the console's setup panel
+  activates it with its validated thresholds in monitoring-only or
+  warnings-only mode, and automatic blocking by the model needs a separate,
+  confirmed step. See [Model integration](docs/MODEL_INTEGRATION.md).
 - **Retraining:** `phishguard retrain` trains a new model (logistic regression,
   random forest, extra trees, gradient boosting or XGBoost) from
   administrator-approved console feedback, enabled public threat feeds and an
@@ -82,8 +86,9 @@ PHISHGUARD_SMOKE_PASSWORD='<a new strong password>' \
   --setup-token <token> --insecure
 ```
 
-Add `--model-cycle` to also activate the shipped model, check a link with it
-and roll back to rules.
+Add `--model-cycle` to also activate the recommended model in monitoring
+mode, confirm the rules still decide, switch to warnings only, check a link
+with the model and roll back to rules.
 
 ## Trained models
 
@@ -116,19 +121,40 @@ PhiUSIIL alone. It warns on almost every legitimate link with a path or query
 and is kept only for comparison.
 
 Both are installed after checking their SHA-256 hash, feature schema and
-format. To try one on a test install:
+format. Neither is active after installation: until an administrator activates
+one, the heuristic rules decide.
 
-1. In the console, open **Models**, review the metrics and evaluation notes,
-   and choose **Activate**. For `xgb-multisource-v1`, leave **Also use its
-   suggested thresholds** ticked: its scores are meant to be read at 0.881
-   (suspicious) and 0.984 (high), not the default 0.5 and 0.8. Confirm the
-   warning.
-2. Checks now report the trained model, its version and the facts that pushed
-   the score up or down. Cached verdicts are cleared when you activate. Allow
-   and block lists and threat feeds still take precedence.
-3. To go back, choose **Roll back** on the active model, or **Return to
-   heuristics** at the top of the page. Rolling back does not change the
-   thresholds; reset them in **Settings** if you applied suggested ones.
+### Turning on the trained model
+
+`xgb-multisource-v1` is the recommended model. The **Models** page shows a
+**Set up trained detection** panel with four steps:
+
+1. **Review the results** above (the panel shows the same table from the
+   model's own evaluation report).
+2. **Thresholds.** Its scores are read at 88.10 (Suspicious) and 98.41
+   (High risk), not the default 50 and 80. Activating from the panel applies
+   them.
+3. **Start mode.** Choose **Monitoring only** (recommended first step) or
+   **Warnings only**:
+   - *Monitoring only*: the model scores every link and the console records
+     what it would have done, but the heuristic rules still decide what
+     employees see. Each verdict shows a "Trained model, monitoring only"
+     panel, and the Models page lists the links where the model was stricter
+     than the rules.
+   - *Warnings only*: the model decides, but a High-risk link gets a warning
+     the employee can continue past, never a block.
+4. **Activate**, with a reason (kept in the audit log) and the confirmation
+   that you reviewed the results.
+
+Automatic blocking by the model (**Full enforcement**) is never switched on by
+activation. Change it later in **What the model may do**, which asks for a
+second confirmation. In every mode, block-list rules block, allow-list rules
+allow and exact threat-feed matches use the threat-feed action from Settings.
+
+To go back, choose **Roll back** on the active model, or **Return to
+heuristics** at the top of the page. Rolling back restores the thresholds the
+previous model was using, and the model starts again in monitoring mode.
+Cached verdicts are cleared on every change.
 
 To retrain with your own data (for example legitimate deep links your staff
 use), on the server:
