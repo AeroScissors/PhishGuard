@@ -17,6 +17,10 @@ class CheckRequest(StrictModel):
     trigger: Trigger = "unknown"
 
 
+class ConsoleCheckRequest(StrictModel):
+    url: str = Field(min_length=1, max_length=8192)
+
+
 class EnrollRequest(StrictModel):
     enrollment_code: str = Field(min_length=8, max_length=40)
     device_name: str = Field(min_length=1, max_length=120)
@@ -78,6 +82,7 @@ class EnrollmentCodeCreate(StrictModel):
     label: str = Field(default="", max_length=120)
     max_uses: int = Field(default=1, ge=1, le=1000)
     expires_in_hours: int = Field(default=72, ge=1, le=24 * 30)
+    expires_in_minutes: int | None = Field(default=None, ge=5, le=60)
 
 
 class FeedbackReview(StrictModel):

@@ -16,7 +16,7 @@ from phishguard_detection.schema import schema_as_dict
 from ..audit import audit
 from ..config import get_settings
 from ..db import get_db
-from ..deps import AdminContext, require_admin, require_analyst, require_viewer
+from ..deps import AdminContext, rate_limit, require_admin, require_analyst, require_viewer
 from ..errors import APIError
 from ..models import (
     AuditLog,
@@ -30,8 +30,9 @@ from ..models import (
     utcnow,
 )
 from ..redis_client import get_redis
-from ..schemas import EnrollmentCodeCreate, FeedbackReview, FeedCreate, FeedUpdate, ListEntryCreate
+from ..schemas import ConsoleCheckRequest, EnrollmentCodeCreate, FeedbackReview, FeedCreate, FeedUpdate, ListEntryCreate
 from ..security import keyed_hash, new_enrollment_code, normalise_enrollment_code
+from ..services.checker import check_and_record
 from ..services.model_registry import provider_manager
 from ..services.policy import PRECEDENCE, PRECEDENCE_TEXT, find_conflicts, list_cache, normalise_rule_value
 from ..services.settings_service import RuntimeSettings, get_runtime_settings, save_runtime_settings
@@ -147,6 +148,13 @@ def get_verdict(verdict_id: str, ctx: AdminContext = Depends(require_viewer), db
     d = verdict_dict(v, names, full=True)
     d["feedback"] = [feedback_dict(f) for f in fb]
     return d
+
+
+@router.post("/check-url", tags=["verdicts"])
+def console_check_url(body: ConsoleCheckRequest, ctx: AdminContext = Depends(require_viewer), db: Session = Depends(get_db)) -> dict:
+    rate_limit(f"console-check:{ctx.user.id}", 30)
+    # No device: the URL was checked from the console, not from a browser.
+    return check_and_record(db, body.url, None, "manual")
 
 
 # ---------------------------------------------------------------- analytics --
@@ -283,8 +291,9 @@ def list_codes(ctx: AdminContext = Depends(require_admin), db: Session = Depends
 def create_code(body: EnrollmentCodeCreate, ctx: AdminContext = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
     code = new_enrollment_code()
     norm = normalise_enrollment_code(code)
+    lifetime = timedelta(minutes=body.expires_in_minutes) if body.expires_in_minutes is not None else timedelta(hours=body.expires_in_hours)
     row = EnrollmentCode(code_hash=keyed_hash(norm), code_hint=norm[:4], label=body.label, created_by=ctx.user.id,
-                         expires_at=utcnow() + timedelta(hours=body.expires_in_hours), max_uses=body.max_uses)
+                         expires_at=utcnow() + lifetime, max_uses=body.max_uses)
     db.add(row)
     db.flush()
     audit(db, action="enrollment_code.created", target_type="enrollment_code", target_id=row.id,

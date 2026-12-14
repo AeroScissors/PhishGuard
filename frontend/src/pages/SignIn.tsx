@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { useAuth } from "../lib/auth";
 import { Button, Field, Input, Notice } from "../components/ui";
 
@@ -45,7 +46,13 @@ export function SignIn() {
 
 export function Setup() {
   const { setUp } = useAuth();
-  const [f, setF] = useState({ token: "", email: "", name: "", password: "", confirm: "" });
+  const navigate = useNavigate();
+  const { hash } = useLocation();
+  // The server prints a link ending in #token=...; use it once, then take it out of the address bar.
+  const [f, setF] = useState(() => ({ token: new URLSearchParams(hash.replace(/^#/, "")).get("token") ?? "", email: "", name: "", password: "", confirm: "" }));
+  useEffect(() => {
+    if (new URLSearchParams(window.location.hash.replace(/^#/, "")).has("token")) window.history.replaceState(null, "", window.location.pathname + window.location.search);
+  }, []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -53,12 +60,12 @@ export function Setup() {
     e.preventDefault();
     if (f.password !== f.confirm) { setError("The two passwords do not match."); return; }
     setBusy(true); setError("");
-    try { await setUp(f.token, f.email, f.name, f.password); } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+    try { await setUp(f.token.trim(), f.email, f.name, f.password); navigate("/start?welcome=1"); } catch (err: any) { setError(err.message); } finally { setBusy(false); }
   };
   return (
-    <Frame title="Create the first administrator" intro="This server has no accounts yet. Paste the one-time setup token from the server to continue.">
+    <Frame title="Create the first administrator" intro="This server has no accounts yet. Enter the one-time setup token (the setup link fills it in) and create your administrator account.">
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Setup token" hint={<>Print it on the server with <code>docker compose exec backend phishguard setup-token</code>.</>}>
+        <Field label="Setup token" hint={<>Run <code>docker compose exec backend phishguard setup-token</code> on the server. It prints this code and a link that fills it in.</>}>
           {(id) => <Input id={id} required autoComplete="off" spellCheck={false} value={f.token} onChange={set("token")} />}
         </Field>
         <Field label="Email">{(id) => <Input id={id} type="email" required autoComplete="username" value={f.email} onChange={set("email")} />}</Field>

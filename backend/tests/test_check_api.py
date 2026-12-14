@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+
 from sqlalchemy import select
 
-from app.models import AuditLog, Verdict
+from app.models import AuditLog, Verdict, utcnow
 from app.services.model_registry import NOT_TRAINED_STATUS
 
-from .conftest import enroll_device
+from .conftest import enroll_device, login, make_user
 
 
 def check(client, device, url, trigger="click"):
@@ -163,6 +165,43 @@ def test_enrollment_code_single_use_and_expiry(client, admin):
     assert r.status_code == 400
     listed = admin.get("/api/v1/enrollment-codes").json()["items"]
     assert "code" not in listed[0] and listed[0]["state"] == "used_up"
+
+
+def test_enrollment_code_short_lifetime_in_minutes(admin):
+    before = utcnow()
+    r = admin.post("/api/v1/enrollment-codes", json={"label": "short", "expires_in_minutes": 10})
+    assert r.status_code == 200, r.text
+    assert timedelta(minutes=9) < datetime.fromisoformat(r.json()["expires_at"]) - before < timedelta(minutes=11)
+    for minutes in (4, 61):
+        assert admin.post("/api/v1/enrollment-codes", json={"label": "bad", "expires_in_minutes": minutes}).status_code == 422
+
+
+def test_enrollment_code_defaults_to_hours(admin):
+    before = utcnow()
+    r = admin.post("/api/v1/enrollment-codes", json={"label": "default"})
+    assert r.status_code == 200, r.text
+    assert timedelta(hours=71, minutes=59) < datetime.fromisoformat(r.json()["expires_at"]) - before < timedelta(hours=72, minutes=1)
+
+
+def test_console_check_requires_session_and_csrf(client):
+    make_user()
+    body = {"url": "https://www.example.com/docs"}
+    assert client.post("/api/v1/check-url", json=body).status_code == 401
+    adm = login(client, "admin@example.com")
+    r = client.post("/api/v1/check-url", json=body)
+    assert r.status_code == 403 and r.json()["error"]["code"] == "csrf_failed"
+    assert adm.post("/api/v1/check-url", json=body).status_code == 200
+
+
+def test_console_check_stores_manual_verdict(admin, db):
+    r = admin.post("/api/v1/check-url", json={"url": "http://paypa1-secure-login.test/verify/account"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["action"] == "block"
+    v = db.get(Verdict, body["verdict_id"])
+    assert v.device_id is None and v.trigger == "manual"
+    listing = admin.get("/api/v1/verdicts").json()
+    assert [item["id"] for item in listing["items"]] == [body["verdict_id"]]
 
 
 def test_api_key_stored_hashed(client, device, db):

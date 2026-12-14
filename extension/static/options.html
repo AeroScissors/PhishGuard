@@ -4,23 +4,35 @@
 <style>
   main { max-width: 560px; margin: 0 auto; padding: 2.5rem 1.25rem; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.6rem; margin-bottom: 1.2rem; }
-  h1 { font-size: 1.4rem; margin: 0 0 .3rem; }
+  header.brand { margin-bottom: 1rem; }
+  header.brand h1 { font-size: 1.4rem; }
+  header.brand svg { width: 32px; height: 32px; }
   h2 { font-size: 1.05rem; margin: 0 0 .6rem; }
-  .actions { margin-top: 1.2rem; display: flex; gap: .6rem; }
+  h3 { font-size: .98rem; margin: 1.4rem 0 .2rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+  .actions { margin-top: 1.2rem; display: flex; gap: .6rem; flex-wrap: wrap; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: .4rem 1rem; margin: 0; font-size: .92rem; }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
+  details label:first-child { margin-top: 0; }
 </style></head>
 <body><main>
-  <h1>PhishGuard</h1>
-  <p class="hint">PhishGuard checks the links you open against your organisation's PhishGuard server.</p>
+  <header class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.2 5 12.9 12 15 7-2.1 12-7.8 12-15V7z" fill="currentColor"/><path d="m10.5 16.2 3.8 3.8 7.4-7.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1>PhishGuard settings</h1>
+  </header>
+  <p class="hint" style="margin:0 0 1.2rem">PhishGuard checks the links you open against a PhishGuard server before they load.</p>
+
+  <section class="card" id="not-connected" hidden>
+    <h2>Connection</h2>
+    <p style="margin:0"><strong>Not connected.</strong> Links are not being checked in this browser.</p>
+  </section>
   <section class="card" id="enrolled" hidden>
-    <h2>This browser is protected</h2>
+    <h2>Connection</h2>
     <dl>
+      <dt>Status</dt><dd id="e-status"></dd>
       <dt>Server</dt><dd id="e-server"></dd>
       <dt>Device name</dt><dd id="e-device"></dd>
-      <dt>Detection</dt><dd id="e-detection"></dd>
-      <dt>Status</dt><dd id="e-status"></dd>
+      <dt>Connected since</dt><dd id="e-since"></dd>
     </dl>
     <div class="actions">
       <button id="sync">Refresh rules now</button>
@@ -28,23 +40,44 @@
     </div>
     <p class="msg" id="e-msg" role="status"></p>
   </section>
-  <section class="card" id="setup" hidden>
-    <h2>Connect to your PhishGuard server</h2>
-    <p class="hint">Ask your administrator for the server address and an enrolment code.</p>
-    <form id="form" novalidate>
-      <label for="server">Server address</label>
-      <input id="server" type="url" placeholder="https://phishguard.example.com" required autocomplete="off">
-      <label for="code">Enrolment code</label>
-      <input id="code" required autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
-      <label for="name">Name for this device</label>
-      <input id="name" maxlength="120" placeholder="e.g. Priya's work laptop">
-      <p class="hint">The name helps your administrator recognise this browser.</p>
-      <div class="actions"><button class="primary" type="submit" id="submit">Connect</button></div>
-      <p class="msg" id="msg" role="status"></p>
-    </form>
-  </section>
   <section class="card" id="managed" hidden>
     <h2>Managed by your organisation</h2>
     <p class="hint">Your organisation configures PhishGuard for this browser.</p>
   </section>
+
+  <details id="advanced">
+    <summary>Connect to a different server</summary>
+    <div class="body">
+      <label for="server">Server address</label>
+      <input id="server" type="url" placeholder="https://phishguard.example.com" required autocomplete="off">
+      <p class="hint">Use https://, for example the address of your organisation's server.</p>
+      <div class="actions"><button class="primary" type="button" id="pair">Connect with approval</button></div>
+      <p class="msg" id="pair-msg" role="status"></p>
+
+      <h3>I have an enrolment code</h3>
+      <form id="form" novalidate>
+        <label for="code">Enrolment code</label>
+        <input id="code" required autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">
+        <label for="name">Name for this device</label>
+        <input id="name" maxlength="120" placeholder="e.g. Priya's work laptop">
+        <p class="hint">The name helps your administrator recognise this browser. The server address above is used.</p>
+        <div class="actions"><button type="submit" id="submit">Connect with code</button></div>
+        <p class="msg" id="msg" role="status"></p>
+      </form>
+    </div>
+  </details>
+
+  <details id="diagnostics">
+    <summary>Diagnostics</summary>
+    <div class="body">
+      <dl>
+        <dt>Extension version</dt><dd id="e-version">–</dd>
+        <dt>Detection</dt><dd id="e-detection">–</dd>
+        <dt>If the server is unreachable</dt><dd id="e-offline">–</dd>
+        <dt>Browser-enforced block rules</dt><dd id="e-rules">–</dd>
+        <dt>Last rules sync</dt><dd id="e-synced">–</dd>
+        <dt>Last error</dt><dd id="e-error">–</dd>
+      </dl>
+    </div>
+  </details>
 </main><script src="options.js" type="module"></script></body></html>

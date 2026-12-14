@@ -5,15 +5,19 @@ import { useApi } from "../lib/useApi";
 import { MODE_LABEL } from "../lib/format";
 import { cx } from "./ui";
 
-const NAV: { to: string; label: string; admin?: boolean }[] = [
+const NAV: { to: string; label: string }[] = [
+  { to: "/start", label: "Get started" },
   { to: "/", label: "Dashboard" },
+  { to: "/check", label: "Check a link" },
   { to: "/verdicts", label: "Verdict history" },
   { to: "/lists", label: "Allow and block lists" },
+  { to: "/reports", label: "Reports" },
+  { to: "/devices", label: "Browser extension" },
+];
+const ADMIN_NAV: typeof NAV = [
   { to: "/feedback", label: "False-positive reports" },
-  { to: "/devices", label: "Devices" },
   { to: "/models", label: "Models and metrics" },
   { to: "/retraining", label: "Retraining" },
-  { to: "/reports", label: "Reports" },
   { to: "/settings", label: "Settings" },
 ];
 
@@ -46,14 +50,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const loc = useLocation();
+  const link = (n: (typeof NAV)[number]) => (
+    <NavLink key={n.to} to={n.to} end={n.to === "/"} onClick={() => setOpen(false)}
+      className={({ isActive }) => cx("rounded-field px-3 py-1.5 text-[15px] transition-colors", isActive ? "bg-white text-ink font-semibold" : "text-white/85 hover:bg-white/10 hover:text-white")}>
+      {n.label}
+    </NavLink>
+  );
   const nav = (
     <nav aria-label="Main" className="flex flex-col gap-0.5">
-      {NAV.map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.to === "/"} onClick={() => setOpen(false)}
-          className={({ isActive }) => cx("rounded-field px-3 py-1.5 text-[15px] transition-colors", isActive ? "bg-white text-ink font-semibold" : "text-white/85 hover:bg-white/10 hover:text-white")}>
-          {n.label}
-        </NavLink>
-      ))}
+      {NAV.map(link)}
+      <p className="mt-4 mb-1 px-3 text-[12px] font-semibold tracking-wide text-white/60 uppercase">Administration</p>
+      {ADMIN_NAV.map(link)}
     </nav>
   );
   return (

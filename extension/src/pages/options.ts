@@ -1,19 +1,45 @@
-export {};
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const OFFLINE: Record<string, string> = { allow: "Links open without being checked", warn: "Show a warning", block: "Block the link" };
+const when = (t: number | null | undefined) => (t ? new Date(t).toLocaleString() : "–");
+let firstLoad = true;
 
 async function load(): Promise<void> {
   const s = await chrome.runtime.sendMessage({ type: "status" });
-  $("enrolled").hidden = !s?.enrolled;
-  $("setup").hidden = Boolean(s?.enrolled) || Boolean(s?.managed);
+  const enrolled = Boolean(s?.enrolled);
+  $("enrolled").hidden = !enrolled;
+  $("not-connected").hidden = enrolled || Boolean(s?.managed);
   $("managed").hidden = !s?.managed;
-  if (s?.enrolled) {
+  $("advanced").hidden = Boolean(s?.managed);
+  if (firstLoad) {
+    // Open for a browser that is not connected yet, or when linked with #advanced from the popup.
+    $<HTMLDetailsElement>("advanced").open = (!enrolled && !s?.managed) || location.hash === "#advanced";
+    firstLoad = false;
+  }
+  const server = $<HTMLInputElement>("server");
+  if (!server.value && s?.serverUrl) server.value = s.serverUrl;
+  if (enrolled) {
     $("e-server").textContent = s.serverUrl;
     $("e-device").textContent = s.deviceName;
-    $("e-detection").textContent = s.detection?.status_text ?? "Unknown";
     $("e-status").textContent = s.lastError || "Connected";
-    ($("unenroll") as HTMLButtonElement).hidden = Boolean(s.managed);
+    $("e-since").textContent = when(s.connectedSince);
+    $<HTMLButtonElement>("unenroll").hidden = Boolean(s.managed);
   }
+  $("e-version").textContent = s?.version ?? "–";
+  $("e-detection").textContent = s?.detection?.status_text ?? (enrolled ? "Unknown" : "–");
+  $("e-offline").textContent = enrolled ? (OFFLINE[s?.offlineBehaviour] ?? "–") : "–";
+  $("e-rules").textContent = String(s?.blockingRules ?? 0);
+  $("e-synced").textContent = when(s?.lastSyncAt);
+  $("e-error").textContent = s?.lastError || "None";
 }
+
+$("pair").addEventListener("click", async () => {
+  const msg = $("pair-msg");
+  msg.className = "msg";
+  msg.textContent = "Opening the approval page…";
+  const res = await chrome.runtime.sendMessage({ type: "startPairing", serverUrl: $<HTMLInputElement>("server").value });
+  msg.className = res?.ok ? "msg" : "msg error";
+  msg.textContent = res?.ok ? "Approve this browser in the tab that just opened." : (res?.error ?? "Could not start pairing.");
+});
 
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -51,4 +77,8 @@ $("unenroll").addEventListener("click", async () => {
   await load();
 });
 
+// Pairing completes in another tab: pick up the new connection here.
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && changes.state) void load(); });
+
 void load();
+export {};

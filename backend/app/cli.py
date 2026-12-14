@@ -130,11 +130,16 @@ def cmd_sync_feeds(args) -> int:
 def cmd_setup_token(args) -> int:
     from .config import get_settings
 
-    path = get_settings().data_dir / "setup_token"
+    settings = get_settings()
+    path = settings.data_dir / "setup_token"
     if not path.exists():
         print("No setup token exists (an administrator has already been created).")
         return 1
-    print(path.read_text().strip())
+    token = path.read_text().strip()
+    base = settings.public_url.rstrip("/") or "https://localhost"
+    print(token)
+    # The token sits in the URL fragment, so it is never sent to the server or written to access logs.
+    print(f"Open this link to finish setup: {base}/setup#token={token}")
     return 0
 
 

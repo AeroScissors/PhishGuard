@@ -2,27 +2,74 @@
 <html lang="en">
 <head><meta charset="utf-8"><title>PhishGuard</title><link rel="stylesheet" href="pages.css">
 <style>
-  body { width: 340px; padding: 1rem; }
-  h1 { font-size: 1.05rem; margin: 0 0 0.6rem; display: flex; gap: .5rem; align-items: center; }
-  .row { display: flex; justify-content: space-between; gap: .5rem; padding: .45rem 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
+  body { width: 360px; padding: 1rem; }
+  header { margin-bottom: 0.8rem; }
+  .status { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); padding: 0.8rem 0.9rem; }
+  .st-title { margin: 0; font-weight: 700; font-size: 1rem; }
+  .st-title .sym { display: inline-block; width: 1.2em; }
+  .st-title.ok { color: var(--ok); } .st-title.warn { color: var(--warn); } .st-title.bad { color: var(--danger); }
+  .status .hint { font-size: 0.88rem; }
+  .status button.primary { width: 100%; margin-top: 0.7rem; }
+  .status .msg { margin: 0.5rem 0 0; }
+  .row { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); font-size: 0.88rem; }
   .row span:first-child { color: var(--muted); }
-  .row span:last-child { text-align: right; overflow-wrap: anywhere; }
-  .actions { display: flex; gap: .5rem; margin-top: .9rem; }
-  .actions button { flex: 1; padding: .5rem; font-size: .88rem; }
-  #result { margin-top: .8rem; font-size: .88rem; }
+  .stats { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+  .stats div { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); padding: 0.55rem 0.7rem; }
+  .stats strong { display: block; font-size: 1.35rem; line-height: 1.2; }
+  .stats span { font-size: 0.8rem; color: var(--muted); }
+  #since { margin: 0.35rem 0 0; }
+  #checker { margin-top: 0.9rem; }
+  #checker label { margin-top: 0; }
+  .check-row { display: flex; gap: 0.4rem; }
+  .check-row button { flex: none; }
+  #result { margin-top: 0.6rem; font-size: 0.88rem; }
+  #result .top { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+  #result p { margin: 0.4rem 0 0; }
+  #result ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+  #dashboard { width: 100%; margin-top: 0.9rem; }
 </style></head>
 <body>
-  <h1><span id="dot" class="badge unknown">…</span> PhishGuard</h1>
-  <p id="headline" class="hint" style="margin:0 0 .5rem"></p>
-  <div class="row"><span>Server</span><span id="server">–</span></div>
-  <div class="row"><span>Device</span><span id="device">–</span></div>
-  <div class="row"><span>Detection</span><span id="detection">–</span></div>
-  <div class="row"><span>If the server is unreachable</span><span id="offline">–</span></div>
-  <div class="row"><span>Browser-enforced block rules</span><span id="rules">–</span></div>
-  <div class="actions">
-    <button id="check" class="primary">Check this page</button>
-    <button id="settings">Settings</button>
+  <header class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.2 5 12.9 12 15 7-2.1 12-7.8 12-15V7z" fill="currentColor"/><path d="m10.5 16.2 3.8 3.8 7.4-7.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1>PhishGuard</h1>
+    <button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <section class="status" aria-live="polite" aria-atomic="true">
+    <p id="st-title" class="st-title"><span id="st-sym" class="sym" aria-hidden="true"></span><span id="st-text">Checking protection…</span></p>
+    <p id="st-detail" class="hint"></p>
+    <button id="st-action" class="primary" type="button" hidden></button>
+    <p id="st-msg" class="msg" role="status"></p>
+    <button id="other-server" class="link" type="button" hidden>Use a different server</button>
+  </section>
+
+  <div id="conn" hidden>
+    <div class="row"><span>Server</span><span><span id="host">–</span> · <span id="conn-state">–</span></span></div>
   </div>
-  <div id="result" role="status"></div>
+
+  <section id="stats" hidden>
+    <div class="stats">
+      <div><strong id="n-checked">0</strong><span>Links checked</span></div>
+      <div><strong id="n-flagged">0</strong><span>Threats flagged</span></div>
+    </div>
+    <p id="since" class="hint"></p>
+  </section>
+
+  <section id="checker">
+    <form id="check-form" novalidate>
+      <label for="url">Check a link</label>
+      <div class="check-row">
+        <input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="Paste a link">
+        <button id="check" class="primary" type="submit">Check</button>
+      </div>
+      <button id="use-page" class="link" type="button">Use this page</button>
+      <p id="check-note" class="hint"></p>
+    </form>
+    <div id="result" role="status" aria-live="polite"></div>
+  </section>
+
+  <button id="dashboard" type="button" hidden>Open dashboard</button>
   <script src="popup.js" type="module"></script>
 </body></html>

@@ -1,42 +1,146 @@
-export {};
-const $ = (id: string) => document.getElementById(id)!;
-const OFFLINE: Record<string, string> = { allow: "Allow, unchecked", warn: "Warn", block: "Block" };
+import { DEFAULT_LOCAL_SERVER } from "../shared/pairing";
 
-async function load(): Promise<void> {
-  const s = await chrome.runtime.sendMessage({ type: "status" });
-  const dot = $("dot");
-  if (!s?.enrolled) {
-    dot.textContent = "Not set up"; dot.className = "badge warn";
-    $("headline").textContent = "Protection is not active until this browser is connected to a PhishGuard server.";
-  } else if (s.lastError) {
-    dot.textContent = "Problem"; dot.className = "badge block";
-    $("headline").textContent = s.lastError;
-  } else {
-    dot.textContent = "Active"; dot.className = "badge allow";
-    $("headline").textContent = "Links you open are checked before you visit them.";
-  }
-  $("server").textContent = s?.serverUrl || "–";
-  $("device").textContent = s?.deviceName || "–";
-  $("detection").textContent = s?.detection?.status_text ?? "–";
-  $("offline").textContent = OFFLINE[s?.offlineBehaviour] ?? "–";
-  $("rules").textContent = String(s?.blockingRules ?? 0);
-  ($("check") as HTMLButtonElement).disabled = !s?.enrolled;
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const send = (m: Record<string, unknown>) => chrome.runtime.sendMessage(m);
+
+const RISK: Record<string, string> = { low: "Low risk", suspicious: "Suspicious", high: "High risk", unknown: "Unknown" };
+const ACTION: Record<string, string> = { allow: "Allow", warn: "Warn", block: "Block" };
+const OFFLINE: Record<string, string> = {
+  allow: "Links will open without being checked.",
+  warn: "You will see a warning for links that cannot be checked.",
+  block: "Links that cannot be checked will be blocked.",
+};
+
+type Tone = "ok" | "warn" | "bad";
+const SYMBOL: Record<Tone, string> = { ok: "✓", warn: "!", bad: "×" };
+let primary: (() => void) | null = null;
+
+function setStatus(tone: Tone | "", title: string, detail: string, action?: { label: string; run: () => void }, otherServer = false): void {
+  $("st-title").className = `st-title ${tone}`;
+  $("st-sym").textContent = tone ? SYMBOL[tone] : "";
+  $("st-text").textContent = title;
+  $("st-detail").textContent = detail;
+  const btn = $<HTMLButtonElement>("st-action");
+  btn.hidden = !action;
+  btn.textContent = action?.label ?? "";
+  primary = action?.run ?? null;
+  $("other-server").hidden = !otherServer;
 }
 
-$("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
-$("check").addEventListener("click", async () => {
+async function pair(serverUrl: string): Promise<void> {
+  const btn = $<HTMLButtonElement>("st-action");
+  btn.disabled = true;
+  const res = await send({ type: "startPairing", serverUrl });
+  btn.disabled = false;
+  $("st-msg").className = res?.ok ? "msg" : "msg error";
+  $("st-msg").textContent = res?.ok ? "Approve this browser in the tab that just opened." : (res?.error ?? "Could not start pairing.");
+}
+
+/** Server line and counters; numbers are only ever shown for a connected browser. */
+function showConnected(state: "Connected" | "Unreachable" | "Disconnected" | null, s?: any): void {
+  $("conn").hidden = !state;
+  $("stats").hidden = !(state && state !== "Disconnected" && s?.stats);
+  if (!state) return;
+  $("host").textContent = new URL(s.serverUrl).host;
+  $("conn-state").textContent = state;
+  if (s.stats && state !== "Disconnected") {
+    $("n-checked").textContent = s.stats.checked.toLocaleString();
+    $("n-flagged").textContent = s.stats.flagged.toLocaleString();
+    const since = s.connectedSince ?? s.stats.since;
+    $("since").textContent = `On this browser since ${new Date(since).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}`;
+  }
+}
+
+async function load(): Promise<void> {
+  $("st-msg").textContent = "";
+  setStatus("", "Checking protection…", "");
+  showConnected(null);
+  let s = await send({ type: "status" });
+  const connected = Boolean(s?.enrolled);
+  $<HTMLInputElement>("url").disabled = $<HTMLButtonElement>("check").disabled = !connected;
+  $("check-note").textContent = connected ? "" : "Connect this browser to PhishGuard to check links.";
+  $<HTMLButtonElement>("dashboard").hidden = !s?.serverUrl;
+
+  if (!connected) {
+    if (s?.managed) {
+      setStatus("warn", "Not connected", "Your organisation manages PhishGuard for this browser. It is still connecting; try again in a moment.");
+      return;
+    }
+    const probe = await send({ type: "probeServer" });
+    if (probe?.reachable) {
+      setStatus("warn", "Not connected", "PhishGuard is running on this computer.", { label: "Connect", run: () => void pair(DEFAULT_LOCAL_SERVER) }, true);
+    } else {
+      setStatus("warn", "Not connected", "No PhishGuard server was found on this computer. It must be running, and Windows must trust its certificate.", { label: "Try again", run: () => void load() }, true);
+    }
+    return;
+  }
+
+  s = await send({ type: "status", refresh: true });
+  if (s.revoked) {
+    setStatus("bad", "Disconnected", "This browser was disconnected by your administrator.",
+      s.managed ? undefined : { label: "Reconnect", run: () => void pair(s.serverUrl) });
+    showConnected("Disconnected", s);
+  } else if (s.lastError) {
+    setStatus("bad", "Protection is not working", `Links cannot be checked right now. ${OFFLINE[s.offlineBehaviour] ?? ""}`.trim(), { label: "Try again", run: () => void load() });
+    showConnected("Unreachable", s);
+  } else {
+    setStatus("ok", "Protection active", "Links are checked before they open.");
+    showConnected("Connected", s);
+  }
+}
+
+function renderResult(v: any): void {
   const out = $("result");
-  out.textContent = "Checking…";
-  const res = await chrome.runtime.sendMessage({ type: "checkActiveTab" });
-  if (!res?.ok) { out.textContent = res?.error ?? "Could not check this page."; return; }
-  const v = res.verdict;
-  const risk = { low: "Low risk", suspicious: "Suspicious", high: "High risk", unknown: "Unknown" }[v.riskLevel as string] ?? v.riskLevel;
   out.replaceChildren();
-  const b = document.createElement("span");
-  b.className = `badge ${v.riskLevel}`;
-  b.textContent = risk;
-  const p = document.createElement("p");
-  p.textContent = v.summary + (v.riskLevel === "low" ? " A low-risk result is not a guarantee that a site is safe." : "");
-  out.append(b, p);
+  const top = document.createElement("div");
+  top.className = "top";
+  const badge = document.createElement("span");
+  badge.className = `badge ${v.riskLevel}`;
+  badge.textContent = RISK[v.riskLevel] ?? v.riskLevel;
+  const action = document.createElement("strong");
+  action.textContent = ACTION[v.action] ?? v.action;
+  top.append(badge, action);
+  const summary = document.createElement("p");
+  summary.textContent = v.summary;
+  out.append(top, summary);
+  const reasons: string[] = (v.reasons ?? []).slice(0, 3);
+  if (reasons.length) {
+    const ul = document.createElement("ul");
+    for (const r of reasons) { const li = document.createElement("li"); li.textContent = r; ul.append(li); }
+    out.append(ul);
+  }
+  if (v.riskLevel === "low") {
+    const note = document.createElement("p");
+    note.className = "hint";
+    note.textContent = "A low-risk result is not a guarantee that a site is safe.";
+    out.append(note);
+  }
+}
+
+$("st-action").addEventListener("click", () => primary?.());
+$("other-server").addEventListener("click", () => void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#advanced") }));
+$("settings").addEventListener("click", () => chrome.runtime.openOptionsPage());
+
+$("check-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const url = $<HTMLInputElement>("url").value.trim();
+  const out = $("result");
+  if (!url) { out.textContent = "Paste a link to check."; return; }
+  out.textContent = "Checking…";
+  const res = await send({ type: "checkUrl", url });
+  if (res?.ok) renderResult(res.verdict);
+  else out.textContent = res?.error ?? "Could not check this link.";
 });
+
+$("use-page").addEventListener("click", async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.url && /^https?:\/\//i.test(tab.url)) $<HTMLInputElement>("url").value = tab.url;
+  else $("result").textContent = "This page is not a web page that can be checked.";
+});
+
+$("dashboard").addEventListener("click", async () => {
+  const s = await send({ type: "status" });
+  if (s?.serverUrl) void chrome.tabs.create({ url: s.serverUrl });
+});
+
 void load();

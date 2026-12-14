@@ -111,6 +111,29 @@ function onPointerDown(e: PointerEvent): void {
   }
 }
 
+/**
+ * One-button pairing: the PhishGuard console page (top frame, same origin as
+ * its API) hands over a one-time code. The service worker decides whether to
+ * accept it; the page never chooses the server. Nothing is posted to pages
+ * unless they sent a valid request first, so pages cannot detect the extension.
+ */
+if (window.top === window) {
+  window.addEventListener("message", (event: MessageEvent) => {
+    const d = event.data;
+    if (event.source !== window || event.origin !== location.origin || d?.source !== "phishguard-console" || d.type !== "pair") return;
+    if (typeof d.state !== "string" || typeof d.code !== "string" || typeof d.deviceName !== "string") return;
+    const reply = (ok: boolean, error?: string) =>
+      window.postMessage({ source: "phishguard-extension", type: "pair-result", state: d.state, ok, error }, location.origin);
+    if (!extensionAlive()) return reply(false, "The PhishGuard extension was updated. Reload this page and try again.");
+    try {
+      chrome.runtime.sendMessage({ type: "pairingHandoff", state: d.state, code: d.code, deviceName: d.deviceName })
+        .then((r) => reply(Boolean(r?.ok), r?.ok ? undefined : String(r?.error ?? "Pairing failed.")), () => reply(false, "The PhishGuard extension could not be reached."));
+    } catch {
+      reply(false, "The PhishGuard extension could not be reached.");
+    }
+  });
+}
+
 window.addEventListener("click", onCapture, true);
 window.addEventListener("auxclick", onCapture, true);
 window.addEventListener("click", onBubble, false);

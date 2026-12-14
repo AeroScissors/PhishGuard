@@ -16,6 +16,8 @@ import { ApiError, NetworkError, api, validateServerUrl, type ApiOptions } from 
 import { buildRules, matchesEntry, RULE_ID_BASE, type BlockingEntry } from "./shared/dnr";
 import { offlineVerdict, verdictFromServer } from "./shared/decision";
 import { normaliseForCache, parseHttpUrl, sha256Hex, unwrapRedirector } from "./shared/url";
+import { DEFAULT_LOCAL_SERVER, PAIRING_TTL_MS, cleanDeviceName, defaultDeviceName, handoffError, newPairingState, pairingUrl, type PendingPairing } from "./shared/pairing";
+import { RecentCounts, addVerdict, freshStats, type Stats } from "./shared/stats";
 import { cacheSecondsFor, NavigationSequence, RecentAllows, SESSION_ALLOW_TTL_MS, sessionAllowDone, type SessionAllow } from "./shared/navpolicy";
 import { DEFAULT_CONFIG, type Disposition, type ExtensionState, type OfflineBehaviour, type ServerConfig, type Trigger, type Verdict } from "./shared/types";
 
@@ -23,11 +25,12 @@ const VERSION = chrome.runtime.getManifest().version;
 const WARNING_PAGE = chrome.runtime.getURL("warning.html");
 const APPROVAL_TTL_MS = 30_000;
 const SESSION_ALLOW_BASE = 900_000;
+const REVOKED_MESSAGE = "This device was revoked by an administrator.";
 
 // ------------------------------------------------------------------ state --
 
 const EMPTY_STATE: ExtensionState = {
-  serverUrl: "", apiKey: "", deviceId: "", deviceName: "", config: null, lastSyncAt: 0, lastError: "", rulesVersion: "", policyVersion: "",
+  serverUrl: "", apiKey: "", deviceId: "", deviceName: "", config: null, lastSyncAt: 0, lastError: "", rulesVersion: "", policyVersion: "", connectedAt: 0,
 };
 
 interface ManagedPolicy {
@@ -149,7 +152,36 @@ async function isApproved(tabId: number, url: string): Promise<boolean> {
 
 // ------------------------------------------------------------------ check --
 
-async function checkUrl(raw: string, trigger: Trigger, opts: { bypassCache?: boolean } = {}): Promise<Verdict | null> {
+// ------------------------------------------------------------------ stats --
+// Local counters of links whose verdict the extension actually obtained (server
+// answer or cached verdict). Offline fallbacks and rule syncs are not counted.
+
+const recentCounts = new RecentCounts();
+let statsQueue: Promise<unknown> = Promise.resolve();
+
+async function readStats(connectedAt = 0): Promise<Stats> {
+  const { stats } = await chrome.storage.local.get("stats");
+  return (stats as Stats | undefined) ?? freshStats(connectedAt || Date.now());
+}
+
+function recordCheck(v: Verdict, key: string): void {
+  if ((v.origin !== "server" && v.origin !== "cache") || !recentCounts.shouldCount(key, Date.now())) return;
+  statsQueue = statsQueue.then(async () => {
+    const state = await getState();
+    await chrome.storage.local.set({ stats: addVerdict(await readStats(state.connectedAt), v) });
+  }).catch(() => {});
+}
+
+type CheckOpts = { bypassCache?: boolean; count?: boolean };
+
+async function checkUrl(raw: string, trigger: Trigger, opts: CheckOpts = {}): Promise<Verdict | null> {
+  const v = await checkUrlUncounted(raw, trigger, opts);
+  const outer = parseHttpUrl(raw);
+  if (v && outer && opts.count !== false) recordCheck(v, normaliseForCache(unwrapRedirector(outer) ?? outer));
+  return v;
+}
+
+async function checkUrlUncounted(raw: string, trigger: Trigger, opts: CheckOpts): Promise<Verdict | null> {
   const outer = parseHttpUrl(raw);
   if (!outer) return null;
   const target = unwrapRedirector(outer) ?? outer;
@@ -186,7 +218,7 @@ async function checkUrl(raw: string, trigger: Trigger, opts: { bypassCache?: boo
       let reason = "The PhishGuard server could not be reached.";
       if (err instanceof NetworkError) reason = err.message;
       else if (err instanceof ApiError) {
-        reason = err.code === "device_revoked" ? "This device was revoked by an administrator." :
+        reason = err.code === "device_revoked" ? REVOKED_MESSAGE :
           err.status === 429 ? "The PhishGuard server is rate limiting this device." : `The server returned an error (${err.code}).`;
       }
       await setState({ lastError: reason });
@@ -258,7 +290,7 @@ const navSeq = new NavigationSequence();
 const recentAllows = new RecentAllows();
 
 /** A failure inside the extension is treated like an unreachable server, never as a silent pass. */
-async function safeCheck(url: string, trigger: Trigger, opts: { bypassCache?: boolean } = {}): Promise<Verdict | null> {
+async function safeCheck(url: string, trigger: Trigger, opts: CheckOpts = {}): Promise<Verdict | null> {
   try {
     return await checkUrl(url, trigger, opts);
   } catch (err) {
@@ -330,7 +362,7 @@ async function syncBlockingRules(force = false): Promise<void> {
       return syncBlockingRules(true);
     }
     if (err instanceof ApiError && err.code === "device_revoked") {
-      await setState({ lastError: "This device was revoked by an administrator." });
+      await setState({ lastError: REVOKED_MESSAGE });
       return;
     }
     await setState({ lastError: err instanceof Error ? err.message : "Rule sync failed." });
@@ -450,6 +482,7 @@ chrome.webNavigation.onCommitted.addListener((d) => {
 chrome.tabs.onRemoved.addListener((tabId) => {
   navSeq.forget(tabId);
   earlyRedirects.delete(tabId);
+  void chrome.storage.session.get("pairing").then(({ pairing }) => { if ((pairing as PendingPairing | undefined)?.tabId === tabId) return chrome.storage.session.remove("pairing"); });
   void endSessionAllow(tabId);
 });
 
@@ -464,8 +497,12 @@ type Msg =
   | { type: "report"; token: string; kind: "false_positive" | "false_negative"; comment: string }
   | { type: "enroll"; serverUrl: string; code: string; deviceName: string }
   | { type: "unenroll" }
-  | { type: "status" }
+  | { type: "status"; refresh?: boolean }
   | { type: "checkActiveTab" }
+  | { type: "checkUrl"; url: string }
+  | { type: "probeServer"; serverUrl?: string }
+  | { type: "startPairing"; serverUrl: string }
+  | { type: "pairingHandoff"; state: string; code: string; deviceName: string }
   | { type: "sync" };
 
 chrome.runtime.onMessage.addListener((msg: Msg, sender, sendResponse) => {
@@ -481,7 +518,7 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, sendResponse) => {
 async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: boolean, content: boolean): Promise<unknown> {
   switch (msg.type) {
     case "prefetch":
-      if (content) void checkUrl(msg.url, "click");
+      if (content) void checkUrl(msg.url, "click", { count: false }); // the click check that follows is the one counted
       return { ok: true };
     case "navigate":
       if (!content || !sender.tab) return { ok: false };
@@ -557,7 +594,7 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
       if (!p) return { ok: false, error: "expired" };
       let verdictId = p.verdict.verdictId;
       if (!verdictId) {
-        const fresh = await checkUrl(p.target, "manual", { bypassCache: true });
+        const fresh = await checkUrl(p.target, "manual", { bypassCache: true, count: false });
         verdictId = fresh?.verdictId ?? null;
       }
       if (!verdictId) return { ok: false, error: "The report could not be sent because the server is unreachable." };
@@ -574,28 +611,56 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
       const managed = await getManaged();
       if (managed.server_url) return { ok: false, error: "This browser is managed by your organisation." };
       await chrome.storage.local.set({ state: EMPTY_STATE, active: false });
+      await chrome.storage.local.remove("stats");
       await replaceDynamicRules([], {});
       await clearVerdictCache();
       await refreshBadge();
       return { ok: true };
     }
     case "status": {
+      if (!page) return { ok: false };
+      if (msg.refresh) await refreshConnection();
       const state = await getState();
       const managed = await getManaged();
       const rules = await chrome.declarativeNetRequest.getDynamicRules();
+      const enrolled = Boolean(state.apiKey);
+      const stats = enrolled ? await readStats(state.connectedAt) : null;
       return {
-        ok: true, enrolled: Boolean(state.apiKey), serverUrl: state.serverUrl, deviceName: state.deviceName,
-        lastError: state.lastError, lastSyncAt: state.lastSyncAt, detection: state.config?.detection ?? null,
+        ok: true, enrolled, serverUrl: state.serverUrl, deviceName: state.deviceName,
+        lastError: state.lastError, revoked: state.lastError === REVOKED_MESSAGE, lastSyncAt: state.lastSyncAt, detection: state.config?.detection ?? null,
         offlineBehaviour: (await effectiveConfig(state)).offline_behaviour, managed: Boolean(managed.server_url),
         blockingRules: rules.filter((r) => r.id >= RULE_ID_BASE).length, version: VERSION,
+        stats, connectedSince: enrolled ? (state.connectedAt || stats?.since || null) : null,
       };
     }
     case "checkActiveTab": {
       if (!page) return { ok: false };
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       if (!tab?.url) return { ok: false, error: "No page to check." };
-      const v = await checkUrl(tab.url, "manual");
-      return v ? { ok: true, verdict: v } : { ok: false, error: "This page cannot be checked." };
+      return manualCheck(tab.url, "This page cannot be checked.");
+    }
+    case "checkUrl": {
+      if (!page) return { ok: false };
+      return manualCheck(String(msg.url ?? "").trim(), "Enter a web address starting with http:// or https://");
+    }
+    case "probeServer": {
+      if (!page) return { ok: false };
+      const serverUrl = validateServerUrl(msg.serverUrl ?? DEFAULT_LOCAL_SERVER);
+      if (!serverUrl) return { ok: false, reachable: false, serverUrl: "", error: "Enter the server address, starting with https://" };
+      try {
+        const h = await api.health({ serverUrl, timeoutMs: 2500 });
+        return h?.status === "ok" ? { ok: true, reachable: true, serverUrl } : { ok: true, reachable: false, serverUrl, error: "That address is not a PhishGuard server." };
+      } catch (err) {
+        return { ok: true, reachable: false, serverUrl, error: err instanceof Error ? err.message : "The server could not be reached." };
+      }
+    }
+    case "startPairing": {
+      if (!page) return { ok: false };
+      return startPairing(msg.serverUrl);
+    }
+    case "pairingHandoff": {
+      if (!content) return { ok: false, error: "Not allowed." };
+      return completePairing(sender, msg);
     }
     case "sync":
       if (!page) return { ok: false };
@@ -651,19 +716,97 @@ async function sweepSessionAllows(): Promise<void> {
   if (orphans.length) await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: orphans });
 }
 
-async function enroll(serverUrlRaw: string, code: string, deviceName: string): Promise<unknown> {
+/** The one enrolment routine: used by the code form, managed enrolment and pairing. */
+async function enroll(serverUrlRaw: string, code: string, deviceName: string): Promise<{ ok: boolean; deviceName?: string; error?: string }> {
   const serverUrl = validateServerUrl(serverUrlRaw);
   if (!serverUrl) return { ok: false, error: "Enter the server address, starting with https://" };
   if (!code.trim()) return { ok: false, error: "Enter the enrolment code from your administrator." };
   const name = deviceName.trim().slice(0, 120) || "Browser";
   try {
     const res = await api.enroll({ serverUrl, timeoutMs: 10_000 }, code.trim(), name, platformName(), VERSION);
-    await setState({ serverUrl, apiKey: res.api_key, deviceId: res.device_id, deviceName: res.device_name, config: res.config, lastError: "", rulesVersion: "", policyVersion: "" });
+    const now = Date.now();
+    await statsQueue;
+    await chrome.storage.local.set({ stats: freshStats(now) });
+    await setState({ serverUrl, apiKey: res.api_key, deviceId: res.device_id, deviceName: res.device_name, config: res.config, lastError: "", rulesVersion: "", policyVersion: "", connectedAt: now });
     await clearVerdictCache();
     await syncBlockingRules(true);
     return { ok: true, deviceName: res.device_name };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Enrolment failed." };
+  }
+}
+
+/** Manual check from the popup: same verdict shape for the active tab and for a typed link. */
+async function manualCheck(url: string, invalidMessage: string): Promise<unknown> {
+  if (!parseHttpUrl(url)) return { ok: false, error: invalidMessage };
+  const state = await getState();
+  if (!state.apiKey) return { ok: false, error: "Connect this browser to PhishGuard first." };
+  const v = await checkUrl(url, "manual");
+  return v ? { ok: true, verdict: v } : { ok: false, error: invalidMessage };
+}
+
+/** A quick, uncached look at the real connection so the popup can show the true state. */
+async function refreshConnection(): Promise<void> {
+  const state = await getState();
+  if (!state.apiKey || !state.serverUrl) return;
+  const cfg = await effectiveConfig(state);
+  const opts = { ...apiOpts(state, cfg), timeoutMs: 3000 };
+  try {
+    let conf;
+    try {
+      conf = await api.config(opts);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.code === "key_rotation_required")) throw err;
+      await rotateKey();
+      conf = await api.config({ ...opts, apiKey: (await getState()).apiKey });
+    }
+    const latest = await getState();
+    await setState({ lastError: "", config: latest.config && conf.detection ? { ...latest.config, detection: conf.detection } : latest.config });
+  } catch (err) {
+    await setState({
+      lastError: err instanceof ApiError && err.code === "device_revoked" ? REVOKED_MESSAGE
+        : err instanceof ApiError ? `The server returned an error (${err.code}).`
+        : err instanceof Error ? err.message : "The PhishGuard server could not be reached.",
+    });
+  }
+}
+
+// ----------------------------------------------------------------- pairing --
+
+async function startPairing(serverUrlRaw: string): Promise<unknown> {
+  if ((await getManaged()).server_url) return { ok: false, error: "This browser is managed by your organisation." };
+  const serverUrl = validateServerUrl(String(serverUrlRaw ?? ""));
+  if (!serverUrl) return { ok: false, error: "Enter the server address, starting with https://" };
+  const { os } = await chrome.runtime.getPlatformInfo();
+  const state = newPairingState();
+  try {
+    const tab = await chrome.tabs.create({ url: pairingUrl(serverUrl, state, defaultDeviceName(os)) });
+    if (tab.id === undefined) return { ok: false, error: "Could not open the approval page." };
+    const pending: PendingPairing = { serverUrl, origin: new URL(serverUrl).origin, state, tabId: tab.id, expiresAt: Date.now() + PAIRING_TTL_MS };
+    await chrome.storage.session.set({ pairing: pending });
+  } catch {
+    return { ok: false, error: "Could not open the approval page." };
+  }
+  return { ok: true };
+}
+
+let pairingBusy = false;
+
+async function completePairing(sender: chrome.runtime.MessageSender, msg: { state: string; code: string; deviceName: string }): Promise<unknown> {
+  const pending = ((await chrome.storage.session.get("pairing")).pairing as PendingPairing | undefined) ?? null;
+  const refusal = pairingBusy ? "A pairing is already being completed." : handoffError(pending, sender, msg, Date.now());
+  if (refusal || !pending) {
+    // An expired request is dropped; a refused one from some other tab or frame must not cancel the real one.
+    if (pending && Date.now() >= pending.expiresAt) await chrome.storage.session.remove("pairing");
+    return { ok: false, error: refusal ?? "No pairing is in progress." };
+  }
+  pairingBusy = true;
+  try {
+    await chrome.storage.session.remove("pairing"); // one attempt only
+    const { os } = await chrome.runtime.getPlatformInfo();
+    return await enroll(pending.serverUrl, msg.code, cleanDeviceName(msg.deviceName, defaultDeviceName(os)));
+  } finally {
+    pairingBusy = false;
   }
 }
 
@@ -677,7 +820,7 @@ async function managedAutoEnroll(): Promise<void> {
   const state = await getState();
   if (!managed.server_url || !managed.enrollment_code) return;
   if (state.apiKey && validateServerUrl(managed.server_url) === state.serverUrl) return;
-  const res = (await enroll(managed.server_url, managed.enrollment_code, managed.device_name ?? platformName())) as { ok: boolean; error?: string };
+  const res = await enroll(managed.server_url, managed.enrollment_code, managed.device_name ?? platformName());
   if (!res.ok) await setState({ lastError: `Managed enrolment failed: ${res.error ?? "unknown error"}` });
 }
 

@@ -33,6 +33,23 @@ def test_initial_setup_with_one_time_token(client, db):
     assert again.status_code == 409
 
 
+def test_setup_token_cli_prints_setup_link(tmp_path, monkeypatch, capsys):
+    from app.cli import cmd_setup_token
+    from app.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "data_dir", tmp_path)
+    (tmp_path / "setup_token").write_text("tok-123456789abc\n")
+    monkeypatch.setattr(settings, "public_url", "")
+    assert cmd_setup_token(None) == 0
+    first, second = capsys.readouterr().out.splitlines()
+    assert first == "tok-123456789abc"
+    assert second == "Open this link to finish setup: https://localhost/setup#token=tok-123456789abc"
+    monkeypatch.setattr(settings, "public_url", "https://pg.example.test/")
+    assert cmd_setup_token(None) == 0
+    assert capsys.readouterr().out.splitlines()[1] == "Open this link to finish setup: https://pg.example.test/setup#token=tok-123456789abc"
+
+
 def test_session_cookie_flags(client):
     make_user()
     r = client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": PASSWORD})

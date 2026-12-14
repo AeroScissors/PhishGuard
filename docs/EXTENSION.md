@@ -16,11 +16,19 @@ npm run package        # builds dist/ and writes phishguard-extension-<version>.
 ## Install by hand (one browser)
 
 1. Open `chrome://extensions` (or `edge://extensions`), turn on Developer mode,
-   choose **Load unpacked** and pick `extension/dist`.
-2. In the PhishGuard console, open **Devices**, create an enrolment code.
-3. The extension's options page opens. Enter the server address
-   (`https://phishguard.example.com`), the code and a device name, and choose
-   **Enrol**.
+   choose **Load unpacked** and pick `extension/dist` (or the unzipped
+   `phishguard-extension.zip` from the console's **Browser extension** page).
+2. Click the PhishGuard icon and press **Connect**. The popup looks for a
+   server at `https://localhost`. A console tab opens on `/connect`; an
+   administrator signs in there and chooses **Approve and connect**. The
+   console creates a single-use code that expires after 10 minutes and posts
+   it only to that tab, where the extension checks that it came from the tab,
+   origin and request it opened, then enrols with it.
+3. For another server, or without an administrator at the computer: open the
+   extension's settings, **Connect to a different server**, enter the server
+   address (`https://phishguard.example.com`) and either choose **Connect with
+   approval** or enter an enrolment code from **Browser extension → Advanced**
+   and a device name, and choose **Connect with code**.
 
 The server address must be HTTPS, and its certificate must be trusted by the
 computer (see [INSTALLATION.md](INSTALLATION.md#use-your-own-certificate)).

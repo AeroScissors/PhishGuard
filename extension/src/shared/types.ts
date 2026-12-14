@@ -46,6 +46,8 @@ export interface ExtensionState {
   rulesVersion: string;
   /** The server policy version the cached verdicts were made under. */
   policyVersion: string;
+  /** When this browser was connected (ms since epoch); 0 for connections made before this was recorded. */
+  connectedAt: number;
 }
 
 export const DEFAULT_CONFIG: ServerConfig = {

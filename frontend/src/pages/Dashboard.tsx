@@ -1,8 +1,8 @@
-import { Link } from "react-router";
-import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { useState, type FormEvent } from "react";
 import { useApi } from "../lib/useApi";
 import { ACTION_LABEL, ago, count, day, RISK_LABEL, SOURCE_LABEL, type Risk } from "../lib/format";
-import { Empty, ErrorNote, Loading, Page, Panel, RiskBadge, riskBarClass, Select, cx } from "../components/ui";
+import { Button, Empty, ErrorNote, Field, Input, Loading, Page, Panel, RiskBadge, riskBarClass, Select, cx } from "../components/ui";
 
 interface Analytics {
   window_days: number;
@@ -77,6 +77,21 @@ function decidedBy(v: { action: string; decision_source: string }): string {
   return v.decision_source === "unavailable" ? `${act}, ${src}` : `${act} by ${src}`;
 }
 
+/** A quick way into the Check a link page. */
+function QuickCheck() {
+  const navigate = useNavigate();
+  const [url, setUrl] = useState("");
+  const go = (e: FormEvent) => { e.preventDefault(); if (url.trim()) navigate(`/check?url=${encodeURIComponent(url.trim())}`); };
+  return (
+    <Panel>
+      <form onSubmit={go} className="flex flex-wrap items-end gap-3">
+        <div className="min-w-[260px] flex-1"><Field label="Check a link">{(id) => <Input id={id} type="text" inputMode="url" autoComplete="off" spellCheck={false} placeholder="Paste a web address" value={url} onChange={(e) => setUrl(e.target.value)} />}</Field></div>
+        <Button tone="primary" type="submit" disabled={!url.trim()}>Check</Button>
+      </form>
+    </Panel>
+  );
+}
+
 export function Dashboard() {
   const [days, setDays] = useState(14);
   const { data, error, loading, reload } = useApi<Analytics>("/api/v1/analytics", { days });
@@ -86,6 +101,7 @@ export function Dashboard() {
         <Select value={days} onChange={(e) => setDays(Number(e.target.value))} className="w-auto">
           <option value={1}>Last 24 hours</option><option value={7}>Last 7 days</option><option value={14}>Last 14 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
         </Select></label>}>
+      <QuickCheck />
       <ErrorNote error={error} onRetry={reload} />
       {loading && !data ? <Loading /> : null}
       {data ? (
@@ -103,7 +119,7 @@ export function Dashboard() {
               <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-high" />High risk</span>
               <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-suspicious" />Suspicious</span>
               <span className="flex items-center gap-1.5"><i className="size-2 rounded-full bg-rule" />Other</span></span>}>
-              {data.totals.checked ? <DailyChart series={data.series} /> : <Empty title="No links checked in this period">Enrol a browser on the Devices page to start protecting it.</Empty>}
+              {data.totals.checked ? <DailyChart series={data.series} /> : <Empty title="No links checked in this period" action={<Link to="/start" className="text-action hover:underline">Go to Get started</Link>}>Check a link above or connect a browser, and results appear here. Get started walks you through both.</Empty>}
             </Panel>
             <Panel title="System">
               <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">

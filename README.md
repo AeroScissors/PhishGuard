@@ -62,39 +62,76 @@ reviews.
 Requirements: Docker Engine with Compose v2 (or Docker Desktop on Windows), 2
 CPU cores, 4 GB RAM.
 
+**1. Start the server.**
+
 ```bash
 git clone https://github.com/AeroScissors/PhishGuard.git
 cd PhishGuard
 git checkout develop
 docker compose up -d --build
-docker compose exec backend phishguard setup-token
 ```
-
-Open `https://<your-server>/`, accept or replace the self-signed certificate,
-and create the first administrator with the setup token. Then create an
-enrolment code under **Devices** and install the extension.
 
 If the build stops with a certificate error on a company network, put the
 network's CA certificate in `deploy/certs/` and build again (see
 `deploy/certs/README.md`).
 
-Full steps for Linux and Windows, custom ports, your own certificate, backups and
-upgrades are in [Installation](docs/INSTALLATION.md).
-
-For a local Windows trial, trust only this installation's generated public
-certificate in your current user's certificate store, then open
-`https://localhost/` without a certificate warning:
+**2. Trust the certificate.** The gateway generates a self-signed certificate.
+For a local Windows trial, trust only this installation's public certificate in
+your own user's store (do not disable certificate checks in the browser), then
+restart Chrome:
 
 ```powershell
 docker compose cp gateway:/etc/nginx/tls/tls.crt "$env:TEMP\phishguard-local-tls.crt"
 Import-Certificate -FilePath "$env:TEMP\phishguard-local-tls.crt" -CertStoreLocation Cert:\CurrentUser\Root
 ```
 
-Do not disable browser certificate validation. For the extension, build with the
-commands below, open `chrome://extensions` in a dedicated Chrome test profile,
-enable Developer mode, choose **Load unpacked**, and select the repository's
-`extension\dist` folder (not the ZIP). Enter `https://localhost` and a code from
-**Devices** on the extension's options page.
+On a real server, use your own certificate instead (see
+[Installation](docs/INSTALLATION.md#use-your-own-certificate)).
+
+**3. Create the administrator.**
+
+```bash
+docker compose exec backend phishguard setup-token
+```
+
+This prints a one-time token and a link such as
+`https://localhost/setup#token=...`. Open the link (the token is filled in for
+you), create the administrator account, and the console opens **Get started**.
+
+**4. Get started.** This page walks through checking a link, reading a
+verdict, connecting the extension, the verdict history, a block rule and the
+model's metrics. Its demonstration links use reserved example domains and
+documentation IP addresses that do not exist, so nothing is opened. It also
+offers **Turn on with warnings only** for the recommended trained model: the
+model can then warn but never blocks (see [Trained models](#trained-models) for
+what it catches and misses).
+
+**5. Install and connect the extension.**
+
+1. On **Browser extension** in the console, download
+   `phishguard-extension.zip` and unzip it.
+2. Open `chrome://extensions`, turn on **Developer mode**, choose **Load
+   unpacked** and pick the unzipped folder. (Chrome allows extensions from
+   outside the Chrome Web Store only this way, or through device policy.)
+3. Click the PhishGuard icon in the toolbar and press **Connect**. The popup
+   finds the server at `https://localhost` by itself. A console tab opens: sign
+   in as an administrator if asked and choose **Approve and connect**. The popup
+   then shows **Protection active**.
+
+Approving creates a single-use pairing code that expires after 10 minutes and
+is handed only to the extension tab that asked for it; the extension then
+enrols with it and stores its own device key. A web page cannot choose the
+server or pair the extension without that request.
+
+Only administrators can approve. For an employee's computer, either approve on
+that computer, or create an enrolment code under **Browser extension →
+Advanced** and enter it in the extension's settings under **Connect to a
+different server**. That is also where to connect to a server that is not
+`https://localhost`. For many managed computers, deploy the server address and
+code through browser policy ([Extension](docs/EXTENSION.md#managed-deployment)).
+
+Full steps for Linux and Windows, custom ports, backups and upgrades are in
+[Installation](docs/INSTALLATION.md).
 
 To check the install:
 
@@ -214,8 +251,13 @@ comparison.
 cd extension && npm ci && npm run package    # writes phishguard-extension-<version>.zip
 ```
 
-Load `extension/dist` unpacked, or deploy the package through device
-management. See [Extension](docs/EXTENSION.md) and
+The gateway image builds the same package and serves it at
+`/downloads/phishguard-extension.zip`, linked from the console's **Browser
+extension** page. Load `extension/dist` (or the unzipped package) unpacked, or
+deploy it through device management. The popup shows whether protection is
+active, the server connection, how many links this browser has checked and
+flagged, a link checker and a link to the dashboard; server, device and
+diagnostic details are on its settings page. See [Extension](docs/EXTENSION.md) and
 [Browser limitations](docs/BROWSER_LIMITATIONS.md) for exactly what is and is not
 covered.
 

@@ -7,6 +7,9 @@ import { MATCH_LABEL, MODE_LABEL, RISK_LABEL, SOURCE_LABEL, TRIGGER_LABEL, riskO
 import { ShadowResult } from "./ModelSetup";
 import { ActionText, Button, Check, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Pager, Panel, RiskBadge, Select, Table, TextArea, riskBarClass, cx } from "../components/ui";
 
+/** A check made from the console has no device and the "manual" trigger. */
+const sourceOf = (v: { device_name?: string | null; trigger?: string }) => v.device_name ?? (v.trigger === "manual" ? "Website check" : "Unknown");
+
 export function Verdicts() {
   const [sp, setSp] = useSearchParams();
   const page = Number(sp.get("page") ?? "1") || 1;
@@ -55,7 +58,7 @@ export function Verdicts() {
       <Panel pad={false} title={data ? `${data.total.toLocaleString()} verdicts` : "Verdicts"}>
         {loading && !data ? <Loading /> : data && data.items.length === 0 ? <Empty title="No verdicts match these filters" /> : data ? (
           <>
-            <Table caption="Verdicts" head={["Website", "Risk", "Action", "Score", "Decided by", "Device", "When"]}>
+            <Table caption="Verdicts" head={["Website", "Risk", "Action", "Score", "Decided by", "Device or source", "When"]}>
               {data.items.map((v) => (
                 <tr key={v.id} className="hover:bg-ground/60">
                   <td className="max-w-[300px]">
@@ -71,7 +74,7 @@ export function Verdicts() {
                   <td><ActionText action={v.action} />{v.user_proceeded ? <span className="block text-[13px] text-muted">User continued</span> : null}</td>
                   <td className="num whitespace-nowrap">{score(v.risk_score, v.score_type).split(", ")[0]}{score(v.risk_score, v.score_type).split(", ")[1] ? <span className="block text-[12px] text-muted">{score(v.risk_score, v.score_type).split(", ")[1]}</span> : null}</td>
                   <td className="min-w-[110px]">{SOURCE_LABEL[v.decision_source] ?? v.decision_source}</td>
-                  <td className="max-w-[160px] truncate">{v.device_name ?? "Unknown"}</td>
+                  <td className="max-w-[160px] truncate">{sourceOf(v)}</td>
                   <td className="whitespace-nowrap text-muted">{when(v.created_at)}</td>
                 </tr>
               ))}
@@ -132,7 +135,7 @@ export function VerdictDetail() {
             <dt className="text-muted">Score</dt><dd className="num">{score(v.risk_score, v.score_type)}{v.score_type === "heuristic_score" ? <span className="block text-muted">A rule-based risk score, not a probability.</span> : null}</dd>
             <dt className="text-muted">URL</dt><dd className="break-all">{v.url}</dd>
             <dt className="text-muted">Domain</dt><dd>{v.domain ?? "None"}</dd>
-            <dt className="text-muted">Device</dt><dd>{v.device_name ?? "Unknown"}</dd>
+            <dt className="text-muted">Device or source</dt><dd>{sourceOf(v)}</dd>
             <dt className="text-muted">Trigger</dt><dd>{TRIGGER_LABEL[v.trigger] ?? v.trigger}{v.cached ? ", answered from cache" : ""}</dd>
             <dt className="text-muted">When</dt><dd>{when(v.created_at)}</dd>
             <dt className="text-muted">Schema</dt><dd>Feature schema {v.feature_schema_version}</dd>

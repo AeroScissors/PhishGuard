@@ -151,9 +151,10 @@ folder using **Load unpacked**, not the extension ZIP.
 
 ## Install the browser extension
 
-See [EXTENSION.md](EXTENSION.md). In short: build the ZIP, create an enrolment code
-in the console under Devices, then load the extension and enter the server
-address and the code, or deploy both through browser policy.
+See [EXTENSION.md](EXTENSION.md). In short: download the ZIP from the console's
+**Browser extension** page, load it unpacked, press **Connect** in the popup and
+approve the browser in the console. For other servers use an enrolment code in
+the extension's settings, or deploy both through browser policy.
 
 ## Check the install
 

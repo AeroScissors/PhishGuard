@@ -23,8 +23,8 @@ export const ENFORCEMENT_TEXT: Record<Enforcement, { title: string; body: string
   },
 };
 
-const pct = (v: unknown, digits = 1) => (typeof v === "number" ? `${(v * 100).toFixed(digits)}%` : "Not reported");
-const thr = (v: unknown) => (typeof v === "number" ? v.toFixed(2) : "?");
+export const pct = (v: unknown, digits = 1) => (typeof v === "number" ? `${(v * 100).toFixed(digits)}%` : "Not reported");
+export const thr = (v: unknown) => (typeof v === "number" ? v.toFixed(2) : "?");
 
 /** Radio choices, each with a short explanation. */
 function Choice<T extends string>({ value, options, onChange, disabled }: {

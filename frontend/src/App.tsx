@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { Shell } from "./components/Shell";
 import { Loading, Page } from "./components/ui";
@@ -11,6 +11,9 @@ import { Devices } from "./pages/Devices";
 import { Models, Retraining } from "./pages/Models";
 import { Reports } from "./pages/Reports";
 import { Settings } from "./pages/Settings";
+import { CheckLink } from "./pages/CheckLink";
+import { GetStarted } from "./pages/GetStarted";
+import { Connect } from "./pages/Connect";
 import { Link } from "react-router";
 
 function Routed() {
@@ -23,6 +26,11 @@ function Routed() {
     <Shell>
       <Routes>
         <Route path="/" element={<Dashboard />} />
+        <Route path="/start" element={<GetStarted />} />
+        <Route path="/check" element={<CheckLink />} />
+        <Route path="/connect" element={<Connect />} />
+        {/* The setup-token link points here; once set up it just opens the console. */}
+        <Route path="/setup" element={<Navigate to="/start?welcome=1" replace />} />
         <Route path="/verdicts" element={<Verdicts />} />
         <Route path="/verdicts/:id" element={<VerdictDetail />} />
         <Route path="/lists" element={<Lists />} />

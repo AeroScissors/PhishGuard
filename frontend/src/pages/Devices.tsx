@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { useLocation } from "react-router";
 import { useApi } from "../lib/useApi";
 import { del, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -20,7 +21,9 @@ function Codes() {
     catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
-    <Panel title="Enrolment codes">
+    <details className="rounded-panel border border-rule bg-panel">
+      <summary className="cursor-pointer px-5 py-3 text-base font-semibold">Advanced: enrolment codes for other computers</summary>
+      <div className="border-t border-rule-soft p-5">
       <p className="mb-4 max-w-[72ch] text-sm text-muted">A browser joins with the server address and a code. Codes are stored as hashes, so each one is shown only once, right after you create it.</p>
       <form onSubmit={submit} className="grid gap-4 md:grid-cols-[1fr_140px_160px_auto] md:items-end">
         <Field label="Label">{(id) => <Input id={id} placeholder="e.g. Finance laptops" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} />}</Field>
@@ -44,7 +47,27 @@ function Codes() {
           </Table>
         </div>
       ) : null}
-    </Panel>
+      </div>
+    </details>
+  );
+}
+
+function Install() {
+  const { hash } = useLocation();
+  // The router does not scroll to #install by itself.
+  useEffect(() => { if (hash === "#install") document.getElementById("install")?.scrollIntoView?.(); }, [hash]);
+  return (
+    <section id="install" className="rounded-panel border border-rule bg-panel p-5">
+      <h2 className="text-base font-semibold">Install the extension</h2>
+      <ol className="mt-3 flex max-w-[75ch] list-decimal flex-col gap-2 pl-5 text-sm">
+        <li><a href="/downloads/phishguard-extension.zip" className="text-action hover:underline" download>Download phishguard-extension.zip</a> and unzip it.</li>
+        <li>Open <code>chrome://extensions</code> in Chrome (type it into the address bar; web pages cannot link to it) and turn on Developer mode.</li>
+        <li>Choose Load unpacked, then pick the unzipped folder.</li>
+        <li>Click the PhishGuard icon in Chrome's toolbar and press Connect, then approve the browser on the page that opens.</li>
+      </ol>
+      <p className="mt-3 max-w-[75ch] text-sm text-muted">Chrome installs extensions from outside the Chrome Web Store only in Developer mode, so these steps are manual.
+        To roll the extension out to many managed computers, see docs/EXTENSION.md (managed deployment).</p>
+    </section>
   );
 }
 
@@ -65,12 +88,12 @@ export function Devices() {
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };
   return (
-    <Page title="Devices" intro="Browsers with the PhishGuard extension enrolled on this server.">
+    <Page title="Browser extension" intro="Install the PhishGuard extension and see which browsers are connected to this server.">
+      <Install />
       {msg ? <Notice tone="ok">{msg}</Notice> : null}
-      {can("admin") ? <Codes /> : null}
       <ErrorNote error={error} onRetry={reload} />
-      <Panel title="Enrolled browsers" pad={false}>
-        {loading && !data ? <Loading /> : data && data.items.length === 0 ? <Empty title="No browsers enrolled yet">Create an enrolment code above, install the extension and enter the code on its settings page. docs/EXTENSION.md has the steps, including managed installs.</Empty> : data ? (
+      <Panel title="Connected browsers" pad={false}>
+        {loading && !data ? <Loading /> : data && data.items.length === 0 ? <Empty title="No browsers connected yet">Follow the install steps above, then press Connect in the extension.</Empty> : data ? (
           <Table head={["Device", "Status", "Last seen", "Extension", "Key", ""]}>
             {data.items.map((d) => (
               <tr key={d.id} className={d.status === "revoked" ? "text-muted" : ""}>
@@ -89,6 +112,7 @@ export function Devices() {
           </Table>
         ) : null}
       </Panel>
+      {can("admin") ? <Codes /> : null}
       <Confirm open={!!target} title={target?.op === "revoke" ? "Revoke this browser?" : "Rotate this browser's key?"} confirmLabel={target?.op === "revoke" ? "Revoke browser" : "Rotate key"}
         tone={target?.op === "revoke" ? "danger" : "primary"} busy={busy} error={err} onCancel={() => setTarget(null)} onConfirm={act}>
         {target?.op === "revoke" ? <>{target.d.name} will stop being protected straight away. To protect it again, enrol it with a new code.</>
