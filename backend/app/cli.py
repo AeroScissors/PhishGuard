@@ -19,10 +19,10 @@ def _db():
 def cmd_create_admin(args) -> int:
     from .audit import audit
     from .models import User
-    from .routers.auth import _valid_email
+    from .routers.auth import _valid_login
     from .security import hash_password, validate_password_strength
 
-    email = _valid_email(args.email)
+    email = _valid_login(args.email)
     password = getpass.getpass("New admin password: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
     problem = validate_password_strength(password)
     if problem:
@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="phishguard")
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("create-admin", help="create an administrator (password read from TTY or stdin)")
-    a.add_argument("--email", required=True)
+    a.add_argument("--username", "--email", dest="email", required=True)
     a.add_argument("--name", default="")
     a.set_defaults(func=cmd_create_admin)
     sub.add_parser("register-models", help="scan the models directory and register artifacts").set_defaults(func=cmd_register_models)

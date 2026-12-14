@@ -25,12 +25,12 @@ describe("sign-in flow", () => {
 
   it("shows the sign-in form when signed out and an error for wrong credentials", async () => {
     mockApi([{ path: "/api/v1/auth/me", status: 401, body: {} }, { path: "/api/v1/auth/setup-status", body: { setup_required: false } },
-      { method: "POST", path: "/api/v1/auth/login", status: 401, body: { error: { code: "invalid_credentials", message: "Incorrect email or password." } } }]);
+      { method: "POST", path: "/api/v1/auth/login", status: 401, body: { error: { code: "invalid_credentials", message: "Incorrect username or password." } } }]);
     render(<App />);
-    await userEvent.type(await screen.findByLabelText("Email"), "a@example.test");
+    await userEvent.type(await screen.findByLabelText("Username"), "admin");
     await userEvent.type(screen.getByLabelText("Password"), "wrong-password-x");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByText("Incorrect email or password.")).toBeInTheDocument();
+    expect(await screen.findByText("Incorrect username or password.")).toBeInTheDocument();
   });
 });
 

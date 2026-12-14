@@ -190,7 +190,7 @@ function Users() {
       </Panel>
       <Panel title="Add a user">
         <form className="grid gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_140px_1fr_auto] lg:items-end" onSubmit={(e) => { e.preventDefault(); void run("new", async () => { await post("/api/v1/users", nu); setNu({ email: "", display_name: "", role: "viewer", password: "" }); }, "User added. Share the password with them through a secure channel."); }}>
-          <Field label="Email">{(id) => <Input id={id} type="email" required value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} />}</Field>
+          <Field label="Username">{(id) => <Input id={id} type="text" autoCapitalize="none" spellCheck={false} required value={nu.email} onChange={(e) => setNu({ ...nu, email: e.target.value })} />}</Field>
           <Field label="Name">{(id) => <Input id={id} value={nu.display_name} onChange={(e) => setNu({ ...nu, display_name: e.target.value })} />}</Field>
           <Field label="Role">{(id) => <Select id={id} value={nu.role} onChange={(e) => setNu({ ...nu, role: e.target.value as Role })}><option value="viewer">Viewer</option><option value="analyst">Analyst</option><option value="admin">Admin</option></Select>}</Field>
           <Field label="First password" hint="12 characters or more">{(id) => <Input id={id} type="password" autoComplete="new-password" required minLength={12} value={nu.password} onChange={(e) => setNu({ ...nu, password: e.target.value })} />}</Field>

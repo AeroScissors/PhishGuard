@@ -35,7 +35,7 @@ export function SignIn() {
   return (
     <Frame title="Sign in" intro="Use the administrator account for this PhishGuard server.">
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <Field label="Email">{(id) => <Input id={id} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+        <Field label="Username">{(id) => <Input id={id} type="text" autoCapitalize="none" spellCheck={false} autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
         <Field label="Password">{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <Button tone="primary" type="submit" busy={busy} className="justify-center py-2">Sign in</Button>
@@ -74,7 +74,7 @@ export function Setup() {
         <Field label="Setup token" hint={<>Run <code>docker compose exec backend phishguard setup-token</code> on the server. It prints this code and a link that fills it in.</>}>
           {(id) => <Input id={id} required autoComplete="off" spellCheck={false} value={f.token} onChange={set("token")} />}
         </Field>
-        <Field label="Email">{(id) => <Input id={id} type="email" required autoComplete="username" value={f.email} onChange={set("email")} />}</Field>
+        <Field label="Username">{(id) => <Input id={id} type="text" autoCapitalize="none" spellCheck={false} required autoComplete="username" value={f.email} onChange={set("email")} />}</Field>
         <Field label="Display name">{(id) => <Input id={id} value={f.name} onChange={set("name")} />}</Field>
         <Field label="Password" hint="At least 12 characters. A long passphrase works well.">
           {(id) => <Input id={id} type="password" required minLength={12} autoComplete="new-password" value={f.password} onChange={set("password")} />}

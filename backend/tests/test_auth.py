@@ -198,3 +198,13 @@ def test_background_refresh_is_not_activity(client, admin, db):
     assert utcnow() - db.execute(select(AdminSession)).scalars().one().last_seen_at < timedelta(minutes=1)
     age_session(24 * 60)  # past the idle limit: a background refresh gets no new life either
     assert admin.get("/api/v1/devices", headers={"X-PhishGuard-Background": "1"}).status_code == 401
+
+
+def test_username_instead_of_email(client, admin):
+    r = admin.post("/api/v1/users", json={"email": " Analyst ", "role": "viewer", "password": PASSWORD})
+    assert r.status_code == 200, r.text
+    assert r.json()["email"] == "analyst"
+    for bad in ("two words", "tab\tname"):
+        r = admin.post("/api/v1/users", json={"email": bad, "role": "viewer", "password": PASSWORD})
+        assert r.status_code == 422 and r.json()["error"]["code"] == "invalid_username", bad
+    assert login(client, "ANALYST").csrf  # signs in with the username; replaces the admin's session

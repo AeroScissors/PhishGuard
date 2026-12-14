@@ -40,11 +40,12 @@ def user_dict(u: User) -> dict:
             "created_at": u.created_at, "last_login_at": u.last_login_at, "locked": bool(u.locked_until and u.locked_until > utcnow())}
 
 
-def _valid_email(email: str) -> str:
-    email = email.strip().lower()
-    if "@" not in email or email.startswith("@") or email.endswith("@") or any(c.isspace() for c in email):
-        raise APIError(422, "invalid_email", "Enter a valid email address.")
-    return email
+def _valid_login(name: str) -> str:
+    """A username (or an email address, as before). Stored lower-case in users.email."""
+    name = name.strip().lower()
+    if not 3 <= len(name) <= 254 or not name.isprintable() or any(c.isspace() for c in name):
+        raise APIError(422, "invalid_username", "Enter a username of 3 to 254 characters, without spaces.")
+    return name
 
 
 def ensure_setup_token(db: Session) -> None:
@@ -100,7 +101,7 @@ def initial_setup(body: SetupRequest, request: Request, response: Response, db: 
     problem = validate_password_strength(body.password)
     if problem:
         raise APIError(422, "weak_password", problem)
-    user = User(email=_valid_email(body.email), display_name=body.display_name, password_hash=hash_password(body.password), role="admin")
+    user = User(email=_valid_login(body.email), display_name=body.display_name, password_hash=hash_password(body.password), role="admin")
     db.add(user)
     db.flush()
     set_value(db, "setup_token_hash", None)
@@ -134,7 +135,7 @@ def login(body: LoginRequest, request: Request, response: Response, db: Session 
                 user.failed_logins = 0
             audit(db, actor_type="user", actor_id=user.id, actor_label=user.email, action="auth.login_failed", ip=ip)
             db.commit()
-        raise APIError(401, "invalid_credentials", "Incorrect email or password.")
+        raise APIError(401, "invalid_credentials", "Incorrect username or password.")
     user.failed_logins = 0
     user.locked_until = None
     user.last_login_at = now
@@ -187,9 +188,9 @@ def list_users(ctx: AdminContext = Depends(require_admin), db: Session = Depends
 
 @users_router.post("")
 def create_user(body: UserCreate, ctx: AdminContext = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
-    email = _valid_email(body.email)
+    email = _valid_login(body.email)
     if db.execute(select(User).where(User.email == email)).scalars().first():
-        raise APIError(409, "email_taken", "A user with this email already exists.")
+        raise APIError(409, "email_taken", "A user with this username already exists.")
     problem = validate_password_strength(body.password)
     if problem:
         raise APIError(422, "weak_password", problem)
