@@ -57,6 +57,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
     }
     throw new ApiError(res.status, err.code ?? "http_error", message, err.details);
   }
+  if (method !== "GET" && method !== "HEAD" && path.startsWith("/api/v1/models/")) {
+    window.dispatchEvent(new Event("phishguard:model-status-changed"));
+  }
   return data as T;
 }
 

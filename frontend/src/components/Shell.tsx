@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router";
 import { useAuth } from "../lib/auth";
 import { useApi } from "../lib/useApi";
@@ -27,7 +27,12 @@ function Mark() {
 }
 
 function DetectionStatus() {
-  const { data } = useApi<{ detection_mode: string; status_text: string }>("/api/v1/models/status");
+  const { data, reload } = useApi<{ detection_mode: string; status_text: string }>("/api/v1/models/status");
+  useEffect(() => {
+    const refresh = () => { void reload(); };
+    window.addEventListener("phishguard:model-status-changed", refresh);
+    return () => window.removeEventListener("phishguard:model-status-changed", refresh);
+  }, [reload]);
   if (!data) return null;
   return (
     <div className="rounded-field border border-white/15 px-3 py-2.5 text-[13px] leading-snug">
@@ -62,7 +67,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         <div id="mobile-nav" className={cx("px-3 pb-4 md:block md:p-0", open ? "block" : "hidden")} key={loc.pathname}>{nav}</div>
         <div className="hidden flex-col gap-4 md:mt-auto md:flex">
-          <DetectionStatus />
+          <DetectionStatus key={loc.pathname} />
           {user ? (
             <div className="text-[13px] text-white/75">
               <p className="truncate text-white" title={user.email}>{user.display_name || user.email}</p>
