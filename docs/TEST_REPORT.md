@@ -1,5 +1,10 @@
 # Test report
 
+> Independent local Windows/Docker results:
+> [local QA report](../local-acceptance/LOCAL_QA_REPORT.md) and
+> [local acceptance checklist](../local-acceptance/FINAL_ACCEPTANCE_CHECKLIST.md).
+> Earlier results below are historical and are not counted as local evidence.
+
 Results of the runs made on 13 and 14 December 2026 on the `develop` branch, on Linux
 (x86-64, CPU only). Each number below comes from a run whose machine-readable
 output is kept with the release notes (JUnit XML for pytest, JSON for Vitest and

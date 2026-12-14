@@ -1,0 +1,13 @@
+
+> phishguard-extension@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.12 C:/Users/Ignee/Desktop/Projects/PhishGuard/extension
+
+
+ Test Files  5 passed (5)
+      Tests  27 passed (27)
+   Start at  14:12:31
+   Duration  627ms (transform 514ms, setup 0ms, import 761ms, tests 76ms, environment 1ms)
+

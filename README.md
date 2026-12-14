@@ -1,7 +1,8 @@
 # PhishGuard
 
 Self-hosted phishing link checking for small and medium businesses. A browser
-extension checks links before they open, a server decides Allow, Warn or Block,
+extension checks supported link clicks before opening them and other navigations
+as they start, a server decides Allow, Warn or Block,
 and an admin console manages policy, devices, reports and false-positive
 reviews.
 
@@ -78,7 +79,24 @@ network's CA certificate in `deploy/certs/` and build again (see
 `deploy/certs/README.md`).
 
 Full steps for Linux and Windows, custom ports, your own certificate, backups and
-upgrades are in [Installation](docs/INSTALLATION.md). To check an install:
+upgrades are in [Installation](docs/INSTALLATION.md).
+
+For a local Windows trial, trust only this installation's generated public
+certificate in your current user's certificate store, then open
+`https://localhost/` without a certificate warning:
+
+```powershell
+docker compose cp gateway:/etc/nginx/tls/tls.crt "$env:TEMP\phishguard-local-tls.crt"
+Import-Certificate -FilePath "$env:TEMP\phishguard-local-tls.crt" -CertStoreLocation Cert:\CurrentUser\Root
+```
+
+Do not disable browser certificate validation. For the extension, build with the
+commands below, open `chrome://extensions` in a dedicated Chrome test profile,
+enable Developer mode, choose **Load unpacked**, and select the repository's
+`extension\dist` folder (not the ZIP). Enter `https://localhost` and a code from
+**Devices** on the extension's options page.
+
+To check the install:
 
 ```bash
 PHISHGUARD_SMOKE_PASSWORD='<a new strong password>' \

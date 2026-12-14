@@ -1,0 +1,52 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\Ignee\Desktop\Projects\PhishGuard\detection
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.10, timeout-2.4.0
+collected 137 items
+
+detection\tests\test_explanations.py ...                                 [  2%]
+detection\tests\test_features.py ...............................         [ 24%]
+detection\tests\test_heuristics_and_providers.py ....................... [ 41%]
+...F..                                                                   [ 45%]
+detection\tests\test_ml_training_kit.py ......                           [ 50%]
+detection\tests\test_tree_models.py ....................                 [ 64%]
+detection\tests\test_url_parsing.py .................................... [ 91%]
+..                                                                       [ 92%]
+detection\tests\test_providers.py ........                               [ 98%]
+detection\tests\test_pipeline.py ..                                      [100%]
+
+================================== FAILURES ===================================
+________________________ test_symlink_artifact_refused ________________________
+
+tmp_path = WindowsPath('C:/Users/Ignee/AppData/Local/Temp/pytest-of-Ignee/pytest-129/test_symlink_artifact_refused0')
+
+    def test_symlink_artifact_refused(tmp_path):
+        target = tmp_path / "elsewhere.skops"
+        target.write_bytes(b"x")
+        d = tmp_path / "m"
+        d.mkdir()
+>       (d / "model.skops").symlink_to(target)
+
+detection\tests\test_heuristics_and_providers.py:190: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/Ignee/AppData/Local/Temp/pytest-of-Ignee/pytest-129/test_symlink_artifact_refused0/m/model.skops')
+target = WindowsPath('C:/Users/Ignee/AppData/Local/Temp/pytest-of-Ignee/pytest-129/test_symlink_artifact_refused0/elsewhere.skops')
+target_is_directory = False
+
+    def symlink_to(self, target, target_is_directory=False):
+        """
+        Make this path a symlink pointing to the target path.
+        Note the order of arguments (link, target) is the reverse of os.symlink.
+        """
+        if not hasattr(os, "symlink"):
+            raise NotImplementedError("os.symlink() not available on this system")
+>       os.symlink(target, self, target_is_directory)
+E       OSError: [WinError 1314] A required privilege is not held by the client: 'C:\\Users\\Ignee\\AppData\\Local\\Temp\\pytest-of-Ignee\\pytest-129\\test_symlink_artifact_refused0\\elsewhere.skops' -> 'C:\\Users\\Ignee\\AppData\\Local\\Temp\\pytest-of-Ignee\\pytest-129\\test_symlink_artifact_refused0\\m\\model.skops'
+
+..\..\..\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1386: OSError
+- generated xml file: C:\Users\Ignee\Desktop\Projects\PhishGuard\local-acceptance\test-results\python-core.xml -
+=========================== short test summary info ===========================
+FAILED detection\tests\test_heuristics_and_providers.py::test_symlink_artifact_refused
+======================== 1 failed, 136 passed in 7.73s ========================

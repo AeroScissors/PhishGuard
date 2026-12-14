@@ -1,0 +1,158 @@
+{
+  "job": "db71b72d-21ef-4f33-9db5-90402c1f370d",
+  "status": "trained_registered",
+  "rows": 1001,
+  "label_counts": {
+    "benign_0": 501,
+    "phishing_1": 500,
+    "by_source": {
+      "reviewed_feedback": {
+        "benign_0": 1,
+        "phishing_1": 0
+      },
+      "base_dataset:UCI_PhiUSIIL_CC_BY_4": {
+        "benign_0": 500,
+        "phishing_1": 500
+      }
+    },
+    "skipped": {}
+  },
+  "message": "Model xgb-local-qa-candidate (xgboost) was trained, its thresholds were picked on validation sites, it was measured once on held-out test sites and it was registered. It is not active: review its metrics, then activate it in the console. Recommended thresholds are not applied.",
+  "result": {
+    "model_id": "xgb-local-qa-candidate",
+    "algorithm": "xgboost",
+    "artifact_format": "xgboost_json",
+    "rows": 1001,
+    "train_rows": 598,
+    "validation_rows": 201,
+    "test_rows": 202,
+    "test_phishing_share": 0.50495,
+    "split": "GroupShuffleSplit by registrable domain into train/validation/test",
+    "shared_domains": 0,
+    "precision": 0.99,
+    "recall": 0.970588,
+    "f1": 0.980198,
+    "false_positive_rate": 0.01,
+    "confusion": {
+      "tp": 99,
+      "fp": 1,
+      "fn": 3,
+      "tn": 99
+    },
+    "decision_threshold": 0.289294,
+    "recommended_thresholds": {
+      "suspicious": 0.242905,
+      "high": 0.289294,
+      "selected_on": "validation",
+      "method": "lowest thresholds with validation false positive rate <= 0.05 (suspicious) and <= 0.01 (high)"
+    },
+    "test_by_source_at_decision": {
+      "base_dataset:UCI_PhiUSIIL_CC_BY_4": {
+        "rows": 202,
+        "phishing": 102,
+        "benign": 100,
+        "precision": 0.99,
+        "recall": 0.970588,
+        "f1": 0.980198,
+        "false_positive_rate": 0.01,
+        "confusion": {
+          "tp": 99,
+          "fp": 1,
+          "fn": 3,
+          "tn": 99
+        }
+      }
+    },
+    "test_by_url_shape_at_decision": {
+      "deep": {
+        "rows": 24,
+        "phishing": 24,
+        "benign": 0,
+        "precision": 1.0,
+        "recall": 0.958333,
+        "f1": 0.978723,
+        "false_positive_rate": null,
+        "confusion": {
+          "tp": 23,
+          "fp": 0,
+          "fn": 1,
+          "tn": 0
+        }
+      },
+      "host_only": {
+        "rows": 178,
+        "phishing": 78,
+        "benign": 100,
+        "precision": 0.987013,
+        "recall": 0.974359,
+        "f1": 0.980645,
+        "false_positive_rate": 0.01,
+        "confusion": {
+          "tp": 76,
+          "fp": 1,
+          "fn": 2,
+          "tn": 99
+        }
+      }
+    },
+    "comparison_with_active_model": {
+      "active_model": "xgb-multisource-v1",
+      "rows": 202,
+      "at_console_suspicious_threshold": {
+        "threshold": 0.881,
+        "active_model": {
+          "precision": 0.983871,
+          "recall": 0.598039,
+          "f1": 0.743902,
+          "false_positive_rate": 0.01,
+          "confusion": {
+            "tp": 61,
+            "fp": 1,
+            "fn": 41,
+            "tn": 99
+          }
+        },
+        "new_model": {
+          "precision": 1.0,
+          "recall": 0.568627,
+          "f1": 0.725,
+          "false_positive_rate": 0.0,
+          "confusion": {
+            "tp": 58,
+            "fp": 0,
+            "fn": 44,
+            "tn": 100
+          }
+        }
+      },
+      "at_new_model_suspicious_threshold": {
+        "threshold": 0.242905,
+        "active_model": {
+          "precision": 0.970588,
+          "recall": 0.970588,
+          "f1": 0.970588,
+          "false_positive_rate": 0.03,
+          "confusion": {
+            "tp": 99,
+            "fp": 3,
+            "fn": 3,
+            "tn": 97
+          }
+        },
+        "new_model": {
+          "precision": 0.961165,
+          "recall": 0.970588,
+          "f1": 0.965854,
+          "false_positive_rate": 0.04,
+          "confusion": {
+            "tp": 99,
+            "fp": 4,
+            "fn": 3,
+            "tn": 96
+          }
+        }
+      },
+      "note": "Same held-out test sites for both models. The active model may have been trained on some of these sites, which would make it look better than it is."
+    }
+  }
+}

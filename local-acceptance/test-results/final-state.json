@@ -1,0 +1,33 @@
+{
+  "readiness": {
+    "status": "ready",
+    "database": true,
+    "redis": true,
+    "detection": {
+      "detection_mode": "trained_model",
+      "provider_version": "xgb-multisource-v1@1.0.0",
+      "active_model_id": "xgb-multisource-v1",
+      "status_text": "Trained model active: xgb-multisource-v1@1.0.0 (monitoring only: heuristic rules decide)",
+      "load_error": "",
+      "model_enforcement": "monitor"
+    }
+  },
+  "models": [
+    {
+      "id": "xgb-local-qa-candidate",
+      "status": "registered"
+    },
+    {
+      "id": "xgb-multisource-v1",
+      "status": "active"
+    },
+    {
+      "id": "lr-baseline-v1",
+      "status": "registered"
+    }
+  ],
+  "model_thresholds": {
+    "suspicious": 88.1,
+    "high": 98.41
+  }
+}

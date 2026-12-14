@@ -1,0 +1,117 @@
+ Image phishguard-gateway:local Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.53kB done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.64kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/node:22-bookworm-slim
+#3 ...
+
+#4 [internal] load metadata for docker.io/nginxinc/nginx-unprivileged:1.27-alpine
+#4 DONE 0.8s
+
+#3 [internal] load metadata for docker.io/library/node:22-bookworm-slim
+#3 DONE 0.8s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 243B done
+#5 DONE 0.0s
+
+#6 [console 1/6] FROM docker.io/library/node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+#6 resolve docker.io/library/node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 0.0s done
+#6 DONE 0.0s
+
+#7 [stage-1 1/7] FROM docker.io/nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
+#7 resolve docker.io/nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0 0.0s done
+#7 DONE 0.0s
+
+#8 [internal] load build context
+#8 transferring context: 299.88kB 0.1s done
+#8 DONE 0.1s
+
+#9 [console 2/6] WORKDIR /src/frontend
+#9 CACHED
+
+#10 [console 3/6] COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
+#10 CACHED
+
+#11 [console 4/6] RUN --mount=type=bind,source=deploy/certs,target=/tmp/build-ca     set -eu;     extra=$(find /tmp/build-ca -maxdepth 1 -type f \( -name '*.crt' -o -name '*.pem' \));     if [ -n "$extra" ]; then       echo "Trusting extra certificate authorities from deploy/certs for this download";       cat $extra > /tmp/build-ca-bundle.pem;       export NODE_EXTRA_CA_CERTS=/tmp/build-ca-bundle.pem;     fi;     npm ci --no-audit --no-fund;     rm -f /tmp/build-ca-bundle.pem
+#11 CACHED
+
+#12 [console 5/6] COPY frontend/ ./
+#12 DONE 0.0s
+
+#13 [console 6/6] RUN npm run build
+#13 0.283 
+#13 0.283 > phishguard-console@0.1.0 build
+#13 0.283 > tsc --noEmit && vite build
+#13 0.283 
+#13 2.963 vite v7.3.8 building client environment for production...
+#13 3.015 transforming...
+#13 3.777 ✓ 54 modules transformed.
+#13 3.927 rendering chunks...
+#13 3.938 computing gzip size...
+#13 3.948 dist/index.html                                                 0.53 kB │ gzip:   0.32 kB
+#13 3.948 dist/assets/public-sans-vietnamese-500-normal-DjztbcKe.woff2    4.50 kB
+#13 3.948 dist/assets/public-sans-vietnamese-600-normal-P4BtCUdw.woff2    4.50 kB
+#13 3.948 dist/assets/public-sans-vietnamese-700-normal-D97ShjGS.woff2    4.51 kB
+#13 3.948 dist/assets/public-sans-vietnamese-400-normal-TxZB8OSn.woff2    4.52 kB
+#13 3.948 dist/assets/public-sans-vietnamese-700-normal-Dq5VrXjD.woff     5.93 kB
+#13 3.948 dist/assets/public-sans-vietnamese-500-normal-CXYe29CY.woff     5.94 kB
+#13 3.948 dist/assets/public-sans-vietnamese-400-normal-BO1meqcx.woff     5.94 kB
+#13 3.948 dist/assets/public-sans-vietnamese-600-normal-CcnAzmUX.woff     5.94 kB
+#13 3.948 dist/assets/public-sans-latin-ext-500-normal-DC-z7ASZ.woff2    10.45 kB
+#13 3.948 dist/assets/public-sans-latin-ext-400-normal-mk90oQqJ.woff2    10.45 kB
+#13 3.948 dist/assets/public-sans-latin-ext-600-normal-DchWdWJ_.woff2    10.52 kB
+#13 3.948 dist/assets/public-sans-latin-ext-700-normal-CgolUQuG.woff2    10.53 kB
+#13 3.948 dist/assets/public-sans-latin-ext-700-normal-jWHjnMgZ.woff     14.18 kB
+#13 3.948 dist/assets/public-sans-latin-ext-400-normal-B02wwOdZ.woff     14.20 kB
+#13 3.948 dist/assets/public-sans-latin-ext-500-normal-BHCCp-na.woff     14.20 kB
+#13 3.948 dist/assets/public-sans-latin-ext-600-normal-DfkbVac2.woff     14.26 kB
+#13 3.949 dist/assets/public-sans-latin-600-normal-Fru-LXNs.woff2        14.59 kB
+#13 3.949 dist/assets/public-sans-latin-700-normal-BqJmxWdE.woff2        14.60 kB
+#13 3.949 dist/assets/public-sans-latin-400-normal-8Rpg0ruU.woff2        14.63 kB
+#13 3.949 dist/assets/public-sans-latin-500-normal-NlrCPXnF.woff2        14.66 kB
+#13 3.949 dist/assets/public-sans-latin-400-normal-SBbinRkI.woff         18.49 kB
+#13 3.949 dist/assets/public-sans-latin-500-normal-vCxiVFAq.woff         18.52 kB
+#13 3.949 dist/assets/public-sans-latin-600-normal-BR59oU-I.woff         18.56 kB
+#13 3.949 dist/assets/public-sans-latin-700-normal-Dm-oTPSL.woff         18.65 kB
+#13 3.949 dist/assets/index--qOAxLN1.css                                 27.41 kB │ gzip:   6.22 kB
+#13 3.949 dist/assets/index-CtxGQZWV.js                                 363.71 kB │ gzip: 110.92 kB
+#13 3.949 ✓ built in 965ms
+#13 DONE 4.0s
+
+#14 [stage-1 4/7] COPY deploy/gateway/security-headers.conf /etc/nginx/snippets/security-headers.conf
+#14 CACHED
+
+#15 [stage-1 5/7] COPY deploy/gateway/10-tls-certificate.sh /docker-entrypoint.d/10-tls-certificate.sh
+#15 CACHED
+
+#16 [stage-1 2/7] RUN mkdir -p /etc/nginx/tls /etc/nginx/snippets && rm -f /etc/nginx/conf.d/default.conf
+#16 CACHED
+
+#17 [stage-1 3/7] COPY deploy/gateway/nginx.conf /etc/nginx/conf.d/phishguard.conf
+#17 CACHED
+
+#18 [stage-1 6/7] RUN chmod 0755 /docker-entrypoint.d/10-tls-certificate.sh
+#18 CACHED
+
+#19 [stage-1 7/7] COPY --from=console /src/frontend/dist /usr/share/nginx/html
+#19 DONE 0.0s
+
+#20 exporting to image
+#20 exporting layers 0.1s done
+#20 exporting manifest sha256:106aab90d92235a6342aae0201d3476bfad1076e2d8aca5a25d060f25919e5a0 0.0s done
+#20 exporting config sha256:4ff7fcc54adf7076802e5f22c52a44ada69dfcba4a61b8473a6f7c78685d695f 0.0s done
+#20 exporting attestation manifest sha256:16118f472d7d7a14a70d3a087d84049d13251de21e02c26174d5f2d4f06ee6d0 0.0s done
+#20 exporting manifest list sha256:424e4b5ccd93640915bd03ed56f58b5134c597eb300f388b014208307c87c23c 0.0s done
+#20 naming to docker.io/library/phishguard-gateway:local done
+#20 unpacking to docker.io/library/phishguard-gateway:local 0.0s done
+#20 DONE 0.3s
+
+#21 resolving provenance for metadata file
+#21 DONE 0.0s
+ Image phishguard-gateway:local Built 

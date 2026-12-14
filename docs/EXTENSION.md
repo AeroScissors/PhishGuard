@@ -105,8 +105,9 @@ the page the click came from is sent.
    cannot stop.
 
 Allow verdicts are cached in the extension (10 minutes by default, set on the
-server). Warn and block verdicts are cached for at most 5 seconds, so every
-attempt reaches the server and is recorded. The server sends a policy version
+server). Warn and block verdicts are not cached. Each intercepted click makes
+its own check so rapid attempts are recorded; a pointer prefetch can add a
+separate record. The server sends a policy version
 with each verdict and with the rule sync; when it changes (a list, setting,
 feed or model change, or a temporary rule expiring) the extension clears its
 cache.

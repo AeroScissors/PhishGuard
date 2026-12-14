@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "C:\Users\Ignee\Desktop\Projects\PhishGuard\local-acceptance\audit-runtime.py", line 17, in <module>
+    assert results["redis"]["caps_dropped"] == ["ALL"], "Redis hardening does not match SECURITY.md"
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Redis hardening does not match SECURITY.md

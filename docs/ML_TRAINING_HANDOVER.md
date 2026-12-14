@@ -151,12 +151,9 @@ PhishGuard can also export what it has learned in operation (console:
   the schema version, feature names, label meaning and counts;
 - **only administrator-approved** false-positive (label 0) and false-negative
   (label 1) reports; pending and rejected reports are never included;
-- optionally URLs from enabled threat feeds (label 1). These are computed from
-  the **sanitised** URL (query values replaced by `[redacted]`), so their
-  query-related features (`url_length`, `query_length`, `digit_count`,
-  `url_entropy`, `percent_encoded_count` and similar) differ from what the server
-  computes on the full URL at check time. Weight them with care or recompute from
-  original feed data you are licensed to use.
+- optionally URLs from enabled threat feeds (label 1), using original feature
+  vectors captured before URL redaction. Legacy indicators without vectors in
+  the current schema are excluded until resync. Raw URLs are never retained.
 
 These exports are small and biased (they are corrections, not a sample of
 traffic). A first model needs an external labelled corpus whose licence allows

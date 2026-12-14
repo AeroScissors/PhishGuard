@@ -1,0 +1,41 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0
+rootdir: C:\Users\Ignee\Desktop\Projects\PhishGuard\backend
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.14.10, timeout-2.4.0
+timeout: 120.0s
+timeout method: thread
+timeout func_only: False
+collected 1 item
+
+backend\tests\test_feed_feature_parity.py F                              [100%]
+
+================================== FAILURES ===================================
+______ test_feed_training_uses_original_features_without_storing_raw_url ______
+
+db = <sqlalchemy.orm.session.Session object at 0x00000163E2222E10>
+
+    def test_feed_training_uses_original_features_without_storing_raw_url(db):
+        raw = "https://wallet-review.example.test/verify?token=12345678901234567890&url=https%3A%2F%2Fother.test"
+        feed = ThreatFeed(id="parity", provider="openphish", name="Controlled fixture", enabled=True,
+                          is_fixture=False, url="https://feed.example.com/list")
+        db.add(feed)
+        db.commit()
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, content=raw.encode()))
+        assert sync_feed(db, feed, transport=transport)["ok"]
+        ind = db.execute(select(ThreatIndicator).where(ThreatIndicator.feed_id == feed.id)).scalar_one()
+        expected = extract_features(raw)
+>       assert getattr(ind, "feature_schema_version", None) == FEATURE_SCHEMA_VERSION
+E       AssertionError: assert None == '1.1.0'
+E        +  where None = getattr(<app.models.ThreatIndicator object at 0x00000163E22AE030>, 'feature_schema_version', None)
+
+backend\tests\test_feed_feature_parity.py:21: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\Ignee\Desktop\Projects\PhishGuard\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED backend\tests\test_feed_feature_parity.py::test_feed_training_uses_original_features_without_storing_raw_url
+======================== 1 failed, 1 warning in 4.54s =========================

@@ -1,0 +1,36 @@
+
+Running 27 tests using 1 worker
+
+(node:2132) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:2132) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 tests\e2e\extension.spec.ts:100:1 › a low-risk link opens normally (3.0s)
+  ok  2 tests\e2e\extension.spec.ts:107:1 › a high-risk link is stopped before the page loads and cannot be continued (340ms)
+  ok  3 tests\e2e\extension.spec.ts:127:1 › a suspicious link shows a warning, and continue opens the site once without a loop (1.9s)
+  ok  4 tests\e2e\extension.spec.ts:141:1 › a target=_blank link shows the warning in the new tab (203ms)
+  ok  5 tests\e2e\extension.spec.ts:153:1 › Ctrl-click and middle-click are checked too (294ms)
+  ok  6 tests\e2e\extension.spec.ts:168:1 › a link added to the page after load is checked (543ms)
+  ok  7 tests\e2e\extension.spec.ts:175:1 › typing a high-risk address in the address bar ends on the warning page (125ms)
+  ok  8 tests\e2e\extension.spec.ts:183:1 › an administrator block rule is enforced by the browser itself (198ms)
+  ok  9 tests\e2e\extension.spec.ts:201:1 › a safe link that redirects to a high-risk page is caught after the redirect (230ms)
+  ok 10 tests\e2e\extension.spec.ts:209:1 › a server redirect is checked as soon as it happens, before the destination answers (230ms)
+  ok 11 tests\e2e\extension.spec.ts:221:1 › a false-positive report reaches the console's review queue (707ms)
+  ok 12 tests\e2e\extension.spec.ts:234:1 › when the server is unreachable the link is labelled as not checked (484ms)
+  ok 13 tests\e2e\extension.spec.ts:250:1 › checks are recorded in the verdict history (19ms)
+  ok 14 tests\e2e\extension.spec.ts:281:1 › a same-host search result wrapper is checked before the wrapper is requested (526ms)
+  ok 15 tests\e2e\extension.spec.ts:302:1 › webmail-style wrapped links in a message open the warning in the new tab (415ms)
+  ok 16 tests\e2e\extension.spec.ts:319:1 › a link that webmail opens with its own script is still checked in the new tab (228ms)
+  ok 17 tests\e2e\extension.spec.ts:330:1 › each blocked attempt is recorded, not only the first (387ms)
+  ok 18 tests\e2e\extension.spec.ts:346:1 › a block enforced by the browser is recorded in the console, every time (361ms)
+  ok 19 tests\e2e\extension.spec.ts:363:1 › continuing past a browser-enforced block opens that page once, then the block applies again (867ms)
+  ok 20 tests\e2e\extension.spec.ts:402:1 › a slow check does not replace a page the user has already moved on to (3.8s)
+  ok 21 tests\e2e\extension.spec.ts:427:3 › a link still opens when messaging the extension throws (1.5s)
+  ok 22 tests\e2e\extension.spec.ts:427:3 › a link still opens when messaging the extension rejects (438ms)
+  ok 23 tests\e2e\extension.spec.ts:427:3 › a link still opens when messaging the extension refuses (438ms)
+  ok 24 tests\e2e\extension.spec.ts:459:1 › the shipped model is registered at start-up but not active (326ms)
+  ok 25 tests\e2e\extension.spec.ts:468:1 › the shipped XGBoost model with its suggested thresholds warns in plain words, then rolls back (3.5s)
+  ok 26 tests\e2e\extension.spec.ts:492:1 › in monitoring mode the model is recorded but the rules decide what the employee sees (212ms)
+  ok 27 tests\e2e\extension.spec.ts:518:1 › with the shipped model active, the warning names the trained model, and rollback returns to rules (324ms)
+
+  27 passed (27.6s)

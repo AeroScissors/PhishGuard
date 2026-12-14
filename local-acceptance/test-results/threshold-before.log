@@ -1,0 +1,33 @@
+
+ RUN  v4.1.12 C:/Users/Ignee/Desktop/Projects/PhishGuard/frontend
+
+ ❯ tests/settings-thresholds.test.tsx (1 test | 1 failed) 167ms
+   × accepts the recommended fractional model thresholds in the settings form 166ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/settings-thresholds.test.tsx > accepts the recommended fractional model thresholds in the settings form
+AssertionError: Trained model: suspicious from must be valid without rounding away recommended precision: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/settings-thresholds.test.tsx:22:105
+     20|   for (const label of ["Trained model: suspicious from", "Trained mode…
+     21|     const input = await screen.findByRole("spinbutton", { name: label …
+     22|     expect(input.checkValidity(), `${label} must be valid without roun…
+       |                                                                                                         ^
+     23|   }
+     24| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  14:36:29
+   Duration  1.27s (transform 118ms, setup 116ms, import 212ms, tests 167ms, environment 633ms)
+

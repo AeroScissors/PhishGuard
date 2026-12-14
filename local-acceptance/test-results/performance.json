@@ -1,0 +1,113 @@
+{
+  "scope": "Windows host + local Docker HTTPS gateway; synthetic reserved URLs only",
+  "concurrency": 4,
+  "api_uncached_serial": {
+    "n": 20,
+    "median_ms": 71.939,
+    "p95_ms": 78.026,
+    "max_ms": 78.026
+  },
+  "api_cached_serial": {
+    "n": 20,
+    "median_ms": 52.16,
+    "p95_ms": 54.904,
+    "max_ms": 54.904,
+    "cache_hits": 20
+  },
+  "api_concurrent": {
+    "n": 40,
+    "median_ms": 62.618,
+    "p95_ms": 141.18,
+    "max_ms": 177.67,
+    "elapsed_seconds": 0.737,
+    "requests_per_second": 54.24
+  },
+  "model_live": {
+    "enforcement_mode": "monitor",
+    "stored_feature_count": 63,
+    "shadow": {
+      "model_version": "xgb-multisource-v1@1.0.0",
+      "risk_level": "high",
+      "risk_score": 99.63,
+      "score_type": "model_probability",
+      "would_action": "block",
+      "thresholds": {
+        "suspicious": 88.1,
+        "high": 98.41
+      },
+      "explanation_method": "tree_shap",
+      "explanations": [
+        {
+          "feature": "host_digit_count",
+          "value": 20.0,
+          "contribution": 2.110245,
+          "explanation": "The website name contains 20 digits, which raised the risk estimate."
+        },
+        {
+          "feature": "subdomain_length",
+          "value": 37.0,
+          "contribution": 1.749901,
+          "explanation": "The part in front of the main domain is 37 characters long, which raised the risk estimate."
+        },
+        {
+          "feature": "query_length",
+          "value": 3.0,
+          "contribution": 0.860367,
+          "explanation": "The query part (after '?') is 3 characters long, which raised the risk estimate."
+        },
+        {
+          "feature": "subdomain_count",
+          "value": 2.0,
+          "contribution": 0.86024,
+          "explanation": "The website name has 2 extra parts in front of the main domain, which raised the risk estimate."
+        },
+        {
+          "feature": "longest_query_value",
+          "value": 1.0,
+          "contribution": -0.780155,
+          "explanation": "The longest value in the query part is 1 character long, which lowered the risk estimate."
+        },
+        {
+          "feature": "url_entropy",
+          "value": 4.67936,
+          "contribution": 0.619146,
+          "explanation": "The full web address has a mix of characters that looks random (4.7 bits per character), which raised the risk estimate."
+        }
+      ],
+      "latency_ms": 19.282
+    }
+  },
+  "feedback_pending": "pending",
+  "feedback_id": "9ef32a43-3112-435d-ac97-c267daa00987",
+  "verdict_id": "90a92801-a11d-441f-bc10-03c84246e86e",
+  "unauthenticated_admin_status": 401,
+  "missing_csrf_status": 403,
+  "cors_allow_origin": null,
+  "https_headers": {
+    "strict-transport-security": "max-age=31536000",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+  },
+  "feature_extraction": {
+    "n": 50,
+    "median_ms": 0.371,
+    "p95_ms": 0.426,
+    "max_ms": 0.492
+  },
+  "model_inference": {
+    "n": 50,
+    "median_ms": 0.354,
+    "p95_ms": 0.516,
+    "max_ms": 0.639
+  },
+  "tree_shap": {
+    "n": 50,
+    "median_ms": 14.688,
+    "p95_ms": 16.325,
+    "max_ms": 16.449
+  },
+  "model_explanation_method": "tree_shap",
+  "host_omp_num_threads": "2"
+}

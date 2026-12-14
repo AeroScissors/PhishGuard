@@ -1,0 +1,14 @@
+
+> phishguard-extension@0.1.0 package
+> node scripts/build.mjs && node scripts/zip.mjs
+
+
+  dist\background.js  34.0kb
+  dist\content.js      4.7kb
+  dist\warning.js      4.2kb
+  dist\popup.js        1.9kb
+  dist\options.js      1.8kb
+
+Done in 21ms
+PhishGuard extension 0.1.0 built in dist/
+Wrote phishguard-extension-0.1.0.zip (23919 bytes, 16 files)

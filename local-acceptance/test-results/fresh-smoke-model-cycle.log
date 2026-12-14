@@ -1,0 +1,31 @@
+PASS server ready
+PASS detection mode is labelled
+PASS initial administrator created
+PASS admin sign-in
+PASS session cookie is Secure and HttpOnly
+PASS enrolment code created
+PASS device enrolled
+PASS check news.example.test -> ['low']
+PASS check paypal-secure-login.account-verify.test -> ['high', 'suspicious']
+PASS check 192.0.2.10 -> ['high', 'suspicious']
+PASS wrong API key refused
+PASS dashboard counts the checks
+PASS shipped model lr-baseline-v1 is registered
+PASS lr-baseline-v1 activated in monitoring mode
+PASS lr-baseline-v1 monitors without deciding
+PASS blocking by the model needs explicit confirmation
+PASS lr-baseline-v1 switched to warnings only
+PASS check uses lr-baseline-v1
+PASS lr-baseline-v1 verdict is explained
+PASS lr-baseline-v1 rolled back to rule-based detection
+PASS shipped model xgb-multisource-v1 is registered
+PASS xgb-multisource-v1 activated in monitoring mode
+PASS xgb-multisource-v1 monitors without deciding
+PASS blocking by the model needs explicit confirmation
+PASS xgb-multisource-v1 switched to warnings only
+PASS check uses xgb-multisource-v1
+PASS xgb-multisource-v1 verdict is explained
+PASS xgb-multisource-v1 rolled back to rule-based detection
+PASS settings restored after the model cycle
+
+All checks passed

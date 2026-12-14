@@ -10,6 +10,7 @@ const browser = await chromium.launch({ channel: 'chromium', headless: true });
 const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
 const page = await context.newPage();
 const errors = [];
+const parityInputs = ["https://example.test/a<b", "https://example.test/path?q='x'", "https://example.test/path?", "https://example.test/a%3Cb", "https://example.test/path?q=normal"];
 page.on('pageerror', e => errors.push(String(e)));
 await page.goto('https://localhost/');
 await page.getByLabel('Email', { exact: true }).fill('local-qa@phishguard.test');
@@ -40,5 +41,7 @@ for (const width of [1366, 390]) {
   }
 }
 await fs.writeFile(path.join(here, 'test-results/console-layouts.json'), JSON.stringify({ browser: await browser.version(), engine: 'bundled Chromium, no extension', errors, results }, null, 2));
+const canonical = await page.evaluate(urls => urls.map(raw => ({ raw, browser: new URL(raw).href })), parityInputs);
+await fs.writeFile(path.join(here, 'test-results/browser-url-normalization.json'), JSON.stringify(canonical, null, 2));
 await browser.close();
 console.log(JSON.stringify({ screenshots: results.length, overflow: results.filter(r => !r.noHorizontalOverflow), errors }));

@@ -87,7 +87,9 @@ in practice.
 
 - **One application process** (`uvicorn --workers 1`). Throughput beyond a
   small organisation was not measured. No load tests were run.
-- **Rate limits are off when Redis is down**; checks continue without the cache.
+- **When Redis is down**, caching is skipped and rate limits fall back to a
+  per-process counter. Counts are not shared across workers or retained through
+  a process restart; the supported deployment uses one worker.
 - **No multi-factor sign-in or single sign-on** for the console. Passwords,
   lockout and short sessions only.
 - **HTTP to HTTPS redirect assumes port 443.** With a custom HTTPS port,
@@ -95,8 +97,11 @@ in practice.
   address instead.
 - **Self-signed certificate by default.** Browsers and the extension will
   reject it until it is trusted or replaced (INSTALLATION.md shows both).
-- **Tested on Linux only.** The Windows instructions follow Docker Desktop's
-  normal behaviour but were not run.
+- **Windows Docker Desktop installation was locally verified** on 14 December
+  2026, including migrations, secure setup, both models and a fresh-volume smoke
+  run. Actual Chrome extension and real-site acceptance are still pending.
+  See [local acceptance](../local-acceptance/LOCAL_QA_REPORT.md). Native Windows
+  POSIX-permission/symlink tests need the Linux runtime; macOS was not tested.
 - **A build on a network without HTTPS inspection was not observed.** Here the
   build needed only the network's CA certificate in `deploy/certs/`, which is
   supported and documented.
@@ -108,8 +113,10 @@ in practice.
 - **PhishTank and OpenPhish were never contacted.** Parsers are tested with
   fixtures. Both feeds are off by default and their terms of use are for your
   organisation to accept.
-- **A DNS rebinding race remains possible** between the feed address check and
-  the download. Only administrators can add feeds, which limits the exposure.
+- **Feed downloads use validated numeric addresses** for their connections,
+  retain hostname-based TLS validation, and reject private answers and redirects.
+  Environment proxies are not used by feed downloads; deployments that require
+  an outbound proxy need a separately reviewed transport.
 - **Only an exact URL match applies the feed action** (block by default). A
   match on the host name alone raises the risk to at least Suspicious, but not
   on trusted brand domains, so other paths on a phishing host are warned about
@@ -122,8 +129,9 @@ in practice.
   cannot start training. Console feedback alone is rarely enough to train on, so
   a base dataset is normally needed. On synthetic data it produces trivially
   perfect metrics, which says nothing about real performance.
-- **Threat-feed rows in exported datasets are computed from sanitised URLs**,
-  so some of their features differ from what the server computes at check time.
+- **Legacy threat-feed rows without original feature vectors are excluded from
+  training exports** until the feed is synced again. New syncs capture features
+  before URL redaction without storing the raw URL (migration 0005).
 - **Three model formats load:** scikit-learn linear models in skops,
   scikit-learn trees in PhishGuard tree JSON, and XGBoost JSON. LightGBM,
   CatBoost, ONNX and `HistGradientBoostingClassifier` need a new engine (in

@@ -1,0 +1,43 @@
+[
+  {
+    "raw": "https://example.test/a<b",
+    "browser": "https://example.test/a%3Cb",
+    "differing_features": [
+      "url_length",
+      "path_length",
+      "digit_count",
+      "url_entropy",
+      "percent_encoded_count",
+      "longest_path_token",
+      "path_digit_ratio",
+      "filename_length",
+      "path_upper_count"
+    ]
+  },
+  {
+    "raw": "https://example.test/path?q='x'",
+    "browser": "https://example.test/path?q=%27x%27",
+    "differing_features": [
+      "url_length",
+      "query_length",
+      "digit_count",
+      "url_entropy",
+      "percent_encoded_count"
+    ]
+  },
+  {
+    "raw": "https://example.test/path?",
+    "browser": "https://example.test/path?",
+    "differing_features": []
+  },
+  {
+    "raw": "https://example.test/a%3Cb",
+    "browser": "https://example.test/a%3Cb",
+    "differing_features": []
+  },
+  {
+    "raw": "https://example.test/path?q=normal",
+    "browser": "https://example.test/path?q=normal",
+    "differing_features": []
+  }
+]

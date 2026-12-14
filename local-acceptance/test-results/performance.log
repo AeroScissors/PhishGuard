@@ -1,0 +1,51 @@
+{
+  "scope": "Windows host + local Docker HTTPS gateway; synthetic reserved URLs only",
+  "concurrency": 4,
+  "api_uncached_serial": {
+    "n": 20,
+    "median_ms": 71.939,
+    "p95_ms": 78.026,
+    "max_ms": 78.026
+  },
+  "api_cached_serial": {
+    "n": 20,
+    "median_ms": 52.16,
+    "p95_ms": 54.904,
+    "max_ms": 54.904,
+    "cache_hits": 20
+  },
+  "api_concurrent": {
+    "n": 40,
+    "median_ms": 62.618,
+    "p95_ms": 141.18,
+    "max_ms": 177.67,
+    "elapsed_seconds": 0.737,
+    "requests_per_second": 54.24
+  },
+  "feedback_pending": "pending",
+  "feedback_id": "9ef32a43-3112-435d-ac97-c267daa00987",
+  "verdict_id": "90a92801-a11d-441f-bc10-03c84246e86e",
+  "unauthenticated_admin_status": 401,
+  "missing_csrf_status": 403,
+  "cors_allow_origin": null,
+  "feature_extraction": {
+    "n": 50,
+    "median_ms": 0.371,
+    "p95_ms": 0.426,
+    "max_ms": 0.492
+  },
+  "model_inference": {
+    "n": 50,
+    "median_ms": 0.354,
+    "p95_ms": 0.516,
+    "max_ms": 0.639
+  },
+  "tree_shap": {
+    "n": 50,
+    "median_ms": 14.688,
+    "p95_ms": 16.325,
+    "max_ms": 16.449
+  },
+  "model_explanation_method": "tree_shap",
+  "host_omp_num_threads": "2"
+}

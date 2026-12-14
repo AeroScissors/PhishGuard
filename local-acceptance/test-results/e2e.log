@@ -1,0 +1,71 @@
+
+Running 27 tests using 1 worker
+
+(node:34064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:34064) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  1 tests\e2e\extension.spec.ts:100:1 › a low-risk link opens normally (736ms)
+  ok  2 tests\e2e\extension.spec.ts:107:1 › a high-risk link is stopped before the page loads and cannot be continued (8.4s)
+  ok  3 tests\e2e\extension.spec.ts:127:1 › a suspicious link shows a warning, and continue opens the site once without a loop (2.2s)
+  ok  4 tests\e2e\extension.spec.ts:141:1 › a target=_blank link shows the warning in the new tab (219ms)
+  ok  5 tests\e2e\extension.spec.ts:153:1 › Ctrl-click and middle-click are checked too (361ms)
+  ok  6 tests\e2e\extension.spec.ts:168:1 › a link added to the page after load is checked (199ms)
+  ok  7 tests\e2e\extension.spec.ts:175:1 › typing a high-risk address in the address bar ends on the warning page (149ms)
+  ok  8 tests\e2e\extension.spec.ts:183:1 › an administrator block rule is enforced by the browser itself (217ms)
+  ok  9 tests\e2e\extension.spec.ts:201:1 › a safe link that redirects to a high-risk page is caught after the redirect (732ms)
+  ok 10 tests\e2e\extension.spec.ts:209:1 › a server redirect is checked as soon as it happens, before the destination answers (212ms)
+  ok 11 tests\e2e\extension.spec.ts:221:1 › a false-positive report reaches the console's review queue (742ms)
+  ok 12 tests\e2e\extension.spec.ts:234:1 › when the server is unreachable the link is labelled as not checked (471ms)
+  ok 13 tests\e2e\extension.spec.ts:250:1 › checks are recorded in the verdict history (25ms)
+  ok 14 tests\e2e\extension.spec.ts:281:1 › a same-host search result wrapper is checked before the wrapper is requested (547ms)
+  ok 15 tests\e2e\extension.spec.ts:302:1 › webmail-style wrapped links in a message open the warning in the new tab (404ms)
+  ok 16 tests\e2e\extension.spec.ts:319:1 › a link that webmail opens with its own script is still checked in the new tab (209ms)
+  ok 17 tests\e2e\extension.spec.ts:330:1 › each blocked attempt is recorded, not only the first (355ms)
+  ok 18 tests\e2e\extension.spec.ts:346:1 › a block enforced by the browser is recorded in the console, every time (368ms)
+  ok 19 tests\e2e\extension.spec.ts:363:1 › continuing past a browser-enforced block opens that page once, then the block applies again (953ms)
+  ok 20 tests\e2e\extension.spec.ts:402:1 › a slow check does not replace a page the user has already moved on to (3.8s)
+  ok 21 tests\e2e\extension.spec.ts:427:3 › a link still opens when messaging the extension throws (4.3s)
+  ok 22 tests\e2e\extension.spec.ts:427:3 › a link still opens when messaging the extension rejects (451ms)
+  ok 23 tests\e2e\extension.spec.ts:427:3 › a link still opens when messaging the extension refuses (431ms)
+  ok 24 tests\e2e\extension.spec.ts:459:1 › the shipped model is registered at start-up but not active (329ms)
+  ok 25 tests\e2e\extension.spec.ts:468:1 › the shipped XGBoost model with its suggested thresholds warns in plain words, then rolls back (3.5s)
+  x  26 tests\e2e\extension.spec.ts:492:1 › in monitoring mode the model is recorded but the rules decide what the employee sees (237ms)
+(node:22564) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:22564) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok 27 tests\e2e\extension.spec.ts:512:1 › with the shipped model active, the warning names the trained model, and rollback returns to rules (422ms)
+
+
+  1) tests\e2e\extension.spec.ts:492:1 › in monitoring mode the model is recorded but the rules decide what the employee sees 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32m"monitor"[39m
+    Received: [31mundefined[39m
+
+      500 |     const res = await (await admin.get(`/api/v1/verdicts?page_size=50&q=${encodeURIComponent(host)}`)).json();
+      501 |     const v = res.items.find((x: any) => x.hostname === host && x.enforcement_mode === "monitor");
+    > 502 |     expect(v?.enforcement_mode).toBe("monitor");
+          |                                 ^
+      503 |     expect(v?.detection_mode).toBe("heuristic");
+      504 |     const full = await (await admin.get(`/api/v1/verdicts/${v.id}`)).json();
+      505 |     expect(full.shadow?.model_version).toBe("lr-baseline-v1@1.0.0");
+        at C:\Users\Ignee\Desktop\Projects\PhishGuard\extension\tests\e2e\extension.spec.ts:502:33
+
+    Error Context: test-results\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\error-context.md
+
+    Error Context: test-results\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\trace.zip
+    Usage:
+
+        npx playwright show-trace test-results\extension-in-monitoring-mo-bb094-cide-what-the-employee-sees\trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    tests\e2e\extension.spec.ts:492:1 › in monitoring mode the model is recorded but the rules decide what the employee sees 
+  26 passed (1.1m)

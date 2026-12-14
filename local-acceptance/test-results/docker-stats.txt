@@ -1,0 +1,7 @@
+phishguard-gateway-1 0.03% 17.16MiB / 7.603GiB
+phishguard-backend-1 0.16% 729.3MiB / 7.603GiB
+phishguard-qa-tests 101.24% 1.323GiB / 7.603GiB
+phishguard-qa-redis-alt 0.25% 5.855MiB / 7.603GiB
+phishguard-qa-db 2.60% 92.54MiB / 7.603GiB
+phishguard-redis-1 0.16% 5.805MiB / 7.603GiB
+phishguard-db-1 0.01% 60.64MiB / 7.603GiB

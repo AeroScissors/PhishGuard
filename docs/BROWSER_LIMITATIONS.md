@@ -81,9 +81,10 @@ links, is the first thing to do before a pilot.
 - **Continuing past a browser-enforced block.** Continue adds a temporary
   per-tab rule that lets the page open once. The rule ends when that page has
   loaded, when the tab closes, or after 30 seconds, whichever comes first.
-- **Repeated attempts.** Warn and block verdicts are kept in the extension's
-  cache for at most 5 seconds, so repeated attempts are each sent to the server
-  and recorded. Allow verdicts keep the configured cache time. A change of
+- **Repeated attempts.** Warn and block verdicts are not cached in the extension.
+  Each intercepted click requests its own verdict, including rapid repeats;
+  pointer prefetch can produce an additional record for that interaction.
+  Allow verdicts keep the configured cache time for fallback checks. A change of
   policy on the server (rules, settings, model, feeds, or a temporary rule
   expiring) clears the extension's cache at its next check or rule sync.
 - **Users can disable the extension** unless it is force-installed by policy.

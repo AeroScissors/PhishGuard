@@ -1,0 +1,6 @@
+NAME                   IMAGE                      COMMAND                  SERVICE   CREATED          STATUS                      PORTS
+phishguard-backend-1   phishguard-backend:local   "phishguard-entrypoi…"   backend   11 minutes ago   Up 10 minutes (healthy)     8000/tcp
+phishguard-db-1        postgres:16-bookworm       "docker-entrypoint.s…"   db        42 minutes ago   Up 17 minutes (healthy)     5432/tcp
+phishguard-gateway-1   phishguard-gateway:local   "/docker-entrypoint.…"   gateway   7 minutes ago    Up 7 minutes (healthy)      0.0.0.0:80->8080/tcp, [::]:80->8080/tcp, 0.0.0.0:443->8443/tcp, [::]:443->8443/tcp
+phishguard-redis-1     redis:7-bookworm           "sh /usr/local/lib/p…"   redis     14 minutes ago   Up 14 minutes (healthy)     6379/tcp
+phishguard-secrets-1   phishguard-backend:local   "phishguard-init-sec…"   secrets   11 minutes ago   Exited (0) 10 minutes ago   

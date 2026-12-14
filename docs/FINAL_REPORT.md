@@ -1,5 +1,9 @@
 # Final report
 
+> Later Windows verification: [local acceptance report](../local-acceptance/LOCAL_QA_REPORT.md).
+> Its measured results and open actual-Chrome acceptance gates are separate from
+> the historical Linux/cloud runs below.
+
 PhishGuard, `develop` branch, 14 December 2026. Nothing has been merged into
 `main`. Test evidence is in [TEST_REPORT.md](TEST_REPORT.md); everything marked
 complete below was built and exercised by at least one of those runs.

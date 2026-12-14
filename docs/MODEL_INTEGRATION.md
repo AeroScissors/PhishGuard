@@ -204,7 +204,8 @@ docker compose exec backend phishguard retrain \
 1. Rows: administrator-approved false-positive (label 0) and false-negative
    (label 1) reports, using the features stored with the verdict; with
    `--include-feeds`, active indicators of enabled, non-fixture feeds (label 1,
-   features of the sanitised URL); with `--base-dataset`, a CSV of `label`,
+   original feature vectors captured before URL redaction; legacy rows without
+   vectors are skipped until resync); with `--base-dataset`, a CSV of `label`,
    optional `registrable_domain` and `source`, and the 63 features (0/1 or
    True/False for flags; at most 2 million rows and 2 GiB). Pending and rejected
    reports are never used. Rows with missing or non-numeric values are skipped

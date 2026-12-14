@@ -1,5 +1,9 @@
 # Acceptance checklist
 
+> Later independent Windows results and remaining gates:
+> [local acceptance checklist](../local-acceptance/FINAL_ACCEPTANCE_CHECKLIST.md).
+> The checklist below records the earlier development run.
+
 Every mandatory requirement of the original Cehpoint brief, checked against the
 `develop` branch on 14 December 2026. Status words:
 

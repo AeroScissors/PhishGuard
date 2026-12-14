@@ -18,7 +18,7 @@ no published port.
 
 - Docker Engine 24 or later with the Compose plugin (`docker compose version`).
   On Windows and macOS, Docker Desktop.
-- 2 CPU cores, 2 GB RAM, 5 GB disk is enough for a small office.
+- 2 CPU cores, 4 GB RAM available to Docker, and at least 5 GB free disk.
 - Ports 80 and 443 free on the host, or other ports set in `.env`.
 - Internet access during the build (Docker Hub, PyPI, npm).
 
@@ -89,8 +89,9 @@ Python packages are installed at the exact versions in
    certificate is already there.
 3. `db` and `redis` start with those passwords.
 4. `backend` applies database migrations (`alembic upgrade head`), creates the
-   one-time setup token, installs and registers the shipped model
-   `lr-baseline-v1` (not activated; see the README's "Trained model"), then
+   one-time setup token, installs and registers both shipped models
+   `lr-baseline-v1` and the recommended `xgb-multisource-v1` (neither activated;
+   see the README's "Trained models"), then
    starts the API.
 5. `gateway` starts once the backend reports ready.
 
@@ -133,6 +134,20 @@ store of each computer that will run the extension:
 ```bash
 docker run --rm -v phishguard_tls:/tls:ro alpine cat /tls/tls.crt > phishguard-selfsigned.crt
 ```
+
+On Windows, export only the public certificate and trust that certificate for
+the current user (no global certificate-validation bypass):
+
+```powershell
+docker compose cp gateway:/etc/nginx/tls/tls.crt "$env:TEMP\phishguard-local-tls.crt"
+Import-Certificate -FilePath "$env:TEMP\phishguard-local-tls.crt" -CertStoreLocation Cert:\CurrentUser\Root
+```
+
+Verify the certificate belongs to this installation before accepting any trust
+prompt. Open `https://localhost/`; Chrome should show the setup page without an
+interstitial. Never export the TLS private key. A separate Chrome test profile
+is recommended for acceptance testing; load the absolute `extension\dist`
+folder using **Load unpacked**, not the extension ZIP.
 
 ## Install the browser extension
 
