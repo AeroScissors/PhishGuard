@@ -5,11 +5,13 @@ import io
 import ipaddress
 import json
 import socket
+import ssl
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+import httpcore
 
 USER_AGENT = "PhishGuard-feed-sync/0.1 (self-hosted)"
 DEFAULT_TIMEOUT = 30.0
@@ -23,6 +25,41 @@ class FeedFetchError(RuntimeError):
 
 class FeedParseError(ValueError):
     pass
+
+
+class PublicNetworkBackend(httpcore.SyncBackend):
+    """Resolve once, validate all answers, and connect to a numeric address.
+
+    HTTPcore still performs TLS using the original hostname (SNI and certificate
+    verification). No environment proxy may bypass this connection guard.
+    """
+
+    def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        try:
+            infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP)
+        except socket.gaierror as exc:
+            raise FeedFetchError("feed host could not be resolved") from exc
+        addresses = list(dict.fromkeys(info[4][0] for info in infos))
+        if not addresses or any(not ipaddress.ip_address(addr).is_global for addr in addresses):
+            raise FeedFetchError("feed host resolves to a private or reserved address")
+        last_error = None
+        for address in addresses:
+            try:
+                return super().connect_tcp(address, port, timeout=timeout,
+                                           local_address=local_address, socket_options=socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                last_error = exc
+        raise last_error
+
+
+class PublicHTTPTransport(httpx.HTTPTransport):
+    def __init__(self):
+        super().__init__(trust_env=False)
+        self._pool.close()
+        # HTTPX exposes no network-backend constructor parameter. Keep this
+        # adapter small and regression-tested against the pinned dependencies.
+        self._pool = httpcore.ConnectionPool(ssl_context=ssl.create_default_context(),
+                                            network_backend=PublicNetworkBackend())
 
 
 @dataclass
@@ -63,11 +100,12 @@ class FeedProvider:
         internal services. (A custom transport, used by tests, skips DNS.)
         """
         def guard(request: httpx.Request) -> None:
-            check_public_https(str(request.url), resolve=transport is None)
+            check_public_https(str(request.url), resolve=False)
 
         guard(httpx.Request("GET", url))
         try:
-            with httpx.Client(timeout=timeout, follow_redirects=True, max_redirects=3, transport=transport,
+            with httpx.Client(timeout=timeout, follow_redirects=True, max_redirects=3,
+                              transport=transport if transport is not None else PublicHTTPTransport(), trust_env=False,
                               headers={"User-Agent": USER_AGENT}, event_hooks={"request": [guard]}) as client:
                 with client.stream("GET", url) as resp:
                     if resp.status_code != 200:
