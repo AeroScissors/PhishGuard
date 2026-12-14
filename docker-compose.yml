@@ -49,6 +49,9 @@ services:
       - secrets:/run/phishguard-secrets:ro
       - ./deploy/redis/redis-start.sh:/usr/local/lib/phishguard/redis-start.sh:ro
     tmpfs: [/tmp]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
     networks: [internal]
     depends_on:
       secrets: { condition: service_completed_successfully }
