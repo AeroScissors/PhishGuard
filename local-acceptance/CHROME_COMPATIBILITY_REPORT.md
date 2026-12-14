@@ -1,5 +1,13 @@
 # Chrome compatibility report
 
+**Chrome follow-up:** The user manually loaded and enrolled PhishGuard 0.1.0.
+Installed Chrome clicked a harmless loopback fixture, and the backend recorded
+`suspicious`, `warn`, score `50`, source `heuristic`, and trigger `click` for
+device `Local Chrome QA` (verdict `1a77fefc-74c2-436f-bcb5-cea801c7116b`).
+The browser integration denied observation of the extension warning page.
+This verifies enrolment and the click-to-verdict path. Warning visuals and
+real-site compatibility remain unverified. The original run is recorded below.
+
 Date: 14 December 2026. Source/status definitions: LOCAL_QA_REPORT.md.
 **Partially supported. Installed Google Chrome admin-console checks passed;
 actual Chrome extension and real-website acceptance remain open.**
