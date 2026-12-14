@@ -167,7 +167,7 @@ export function Models() {
             <Check label="I have reviewed this model's evaluation" checked={ack} onChange={setAck} />
             {!ack ? <p className="text-[13px] text-muted">Tick the box to enable activation.</p> : null}
           </div>
-        ) : confirm?.op === "rollback" ? "The previously active model comes back if there was one; otherwise detection returns to the rule-based heuristics."
+        ) : confirm?.op === "rollback" ? "The previously active model comes back, with the trained-model thresholds it had, if there was one; otherwise detection returns to the rule-based heuristics. Either way the model starts again in monitoring mode."
           : "All models are deactivated and the rule-based heuristics decide verdicts again."}
       </Confirm>
     </Page>

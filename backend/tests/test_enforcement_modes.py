@@ -226,3 +226,24 @@ def test_false_positive_report_on_model_verdict_is_reviewed_and_exported(client,
     assert rev.status_code == 200, rev.text
     export = admin.get("/api/v1/feedback/export", params={"fmt": "jsonl"}).text
     assert body["verdict_id"] in export or "account-update.test" in export
+
+
+def test_rollback_restores_the_previous_models_thresholds(_models, client, device, admin):
+    """Found in the live QA run: rolling back a retrained model left its thresholds in place,
+    so the restored model ran with someone else's thresholds."""
+    shutil.copytree(REPO_MODELS / "lr-baseline-v1", _models / "lr-baseline-v1")
+    _activate(admin)
+    assert admin.get("/api/v1/settings").json()["model_thresholds"] == {"suspicious": 88.1, "high": 98.41}
+    # Hand-set thresholds for the second model.
+    r = admin.post("/api/v1/models/lr-baseline-v1/activate", json={"confirm": True, "reason": "test"})
+    assert r.status_code == 200, r.text
+    s = admin.get("/api/v1/settings").json()
+    s["model_thresholds"] = {"suspicious": 30.0, "high": 70.0}
+    assert admin.put("/api/v1/settings", json=s).status_code == 200
+    r = admin.post("/api/v1/models/lr-baseline-v1/rollback")
+    assert r.status_code == 200 and r.json()["rolled_back_to"] == XGB
+    assert admin.get("/api/v1/settings").json()["model_thresholds"] == {"suspicious": 88.1, "high": 98.41}
+    with SessionLocal() as db:
+        last = db.query(AuditLog).filter(AuditLog.action == "model.rolled_back").order_by(AuditLog.id.desc()).first()
+        assert last.details["model_thresholds"]["to"] == {"suspicious": 88.1, "high": 98.41}
+    assert _check(client, device, PHISH)["detection"]["mode"] == "heuristic"  # back in monitoring mode

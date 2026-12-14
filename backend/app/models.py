@@ -214,6 +214,9 @@ class ModelVersion(Base):
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     activated_by: Mapped[str | None] = mapped_column(String(36))
     previous_active_id: Mapped[str | None] = mapped_column(String(64))
+    # Trained-model thresholds in Settings just before this model was activated;
+    # restored when it is rolled back, so the previous model gets its own back.
+    previous_model_thresholds: Mapped[dict | None] = mapped_column(JSON)
 
 
 class RetrainingJob(Base):

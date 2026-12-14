@@ -95,6 +95,7 @@ def activate_model(model_id: str, body: ModelActivate, ctx: AdminContext = Depen
     row = activate(db, model_id, ctx.user.id, confirm=body.confirm)
     details = {"reason": body.reason, "previous_active_id": row.previous_active_id}
     rs = get_runtime_settings(db)
+    row.previous_model_thresholds = rs.model_thresholds.model_dump()
     update: dict = {"model_enforcement": body.enforcement}
     details["model_enforcement"] = {"from": rs.model_enforcement, "to": body.enforcement}
     if body.apply_recommended_thresholds:
@@ -110,8 +111,11 @@ def activate_model(model_id: str, body: ModelActivate, ctx: AdminContext = Depen
 
 @router.post("/models/{model_id}/rollback", tags=["models"])
 def rollback_model(model_id: str, ctx: AdminContext = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
+    row = db.get(ModelVersion, model_id)
+    saved = row.previous_model_thresholds if row is not None else None
     result = rollback(db, model_id, ctx.user.id)
     _reset_enforcement(db, ctx, result)
+    _restore_thresholds(db, ctx, saved, result)
     audit(db, action="model.rolled_back", target_type="model", target_id=model_id, details=result, **_actor(ctx))
     db.commit()
     provider_manager.invalidate()
@@ -127,6 +131,20 @@ def deactivate_models(ctx: AdminContext = Depends(require_admin), db: Session = 
     db.commit()
     provider_manager.invalidate()
     return {"status": provider_manager.status(db)}
+
+
+def _restore_thresholds(db: Session, ctx: AdminContext, saved: dict | None, details: dict) -> None:
+    """Put back the trained-model thresholds that were in effect before the rolled-back model."""
+    if not saved:
+        return
+    rs = get_runtime_settings(db)
+    try:
+        old = ThresholdSettings(**saved)
+    except ValueError:
+        return
+    if old != rs.model_thresholds:
+        details["model_thresholds"] = {"from": rs.model_thresholds.model_dump(), "to": old.model_dump()}
+        save_runtime_settings(db, rs.model_copy(update={"model_thresholds": old}), ctx.user.id)
 
 
 def _reset_enforcement(db: Session, ctx: AdminContext, details: dict) -> None:
