@@ -30,7 +30,7 @@ from ..redis_client import get_redis
 
 log = logging.getLogger("phishguard.models")
 
-NOT_TRAINED_STATUS = "Not trained — heuristic protection active."
+NOT_TRAINED_STATUS = "Trained model off — heuristic rules decide."
 
 MAX_REPORT_BYTES = 1024 * 1024
 REPORT_KEYS = ("test_at_suspicious", "test_at_high", "test_ranking", "independent_evaluation")

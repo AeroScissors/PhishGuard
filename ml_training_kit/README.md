@@ -4,12 +4,13 @@ This kit lets you train a phishing-URL classifier that the PhishGuard server can
 load, on your own machine or in a Kaggle CPU notebook, without the rest of the
 PhishGuard application.
 
-Until an administrator activates a model, every PhishGuard verdict comes from
-heuristic rules and the console says
-**"Not trained — heuristic protection active."** PhishGuard ships two models,
-`lr-baseline-v1` and `xgb-multisource-v1`, both registered but not active; read
-"Training data" and "Evaluation" in `ML_TRAINING_HANDOVER.md` and the model's
-own `metrics.json` for why. The kit itself contains no trained model and no
+While no model is active, every PhishGuard verdict comes from heuristic rules
+and the console says **"Trained model off — heuristic rules decide."**
+PhishGuard ships two models, `lr-baseline-v1` and `xgb-multisource-v1`; a fresh
+install turns on `xgb-multisource-v1` in monitoring-only mode only, where the
+rules still decide. Read "Training data" and "Evaluation" in
+`ML_TRAINING_HANDOVER.md` and the model's own `metrics.json` for why neither
+decides by default. The kit itself contains no trained model and no
 metrics.
 
 Version 2.1.0 uses feature schema 1.1.0: 63 features, the original 35 followed

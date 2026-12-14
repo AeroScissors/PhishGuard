@@ -12,11 +12,12 @@ It has three parts. All of them run on your own computer.
 | **PhishGuard server** | Decides for each link: **Allow**, **Warn** or **Block**. It only reads the web address. It never opens the page. |
 | **Admin console** (a website) | Shows every check. An admin manages rules, browsers and reports here. |
 
-> **Honest note:** by default PhishGuard decides with simple rules that look at
-> the web address. A trained machine-learning model is included but **switched
-> off**. In tests it caught about 2 out of 3 phishing links (67%), less than the
-> 90% goal. An admin can turn it on; the safest start is "watch only" mode. A "Low risk"
-> result never guarantees that a link is safe.
+> **Honest note:** PhishGuard decides with simple rules that look at the web
+> address. A trained machine-learning model is included and starts in
+> **watch-only** mode: it scores every link so you can compare, but the rules
+> still decide. In tests it caught about 2 out of 3 phishing links (67%), less
+> than the 90% goal, so letting it warn or block is the admin's choice. A
+> "Low risk" result never guarantees that a link is safe.
 
 ## Quick start (Windows)
 

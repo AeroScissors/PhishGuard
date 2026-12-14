@@ -11,9 +11,9 @@ them and the reasons behind them.
 
 ## 1. Where things stand
 
-- Until an administrator activates a model, every verdict comes from heuristic
-  rules. The console, the API and every verdict say
-  **"Not trained — heuristic protection active."** and report the score as
+- While no model is active, every verdict comes from heuristic rules. The
+  console, the API and every verdict say
+  **"Trained model off — heuristic rules decide."** and report the score as
   `heuristic_score`, which is not a probability.
 - PhishGuard ships one model trained with this kit, `lr-baseline-v1` (logistic
   regression on PhiUSIIL). It is registered at start-up and not active, because
@@ -377,7 +377,9 @@ validates, otherwise to heuristic rules. **Use heuristic rules** deactivates
 every model. If the active model's file changes or fails to load, the server
 logs the reason, uses heuristic rules, and shows the reason in the console.
 
-A model is never activated automatically, including after retraining.
+Apart from the recommended shipped model, which a fresh install turns on in
+monitoring-only mode, a model is never activated automatically, including after
+retraining.
 
 ## 11. Retraining integration
 

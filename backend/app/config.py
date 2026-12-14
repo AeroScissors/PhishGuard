@@ -19,9 +19,11 @@ class Settings(BaseSettings):
     data_dir: Path = Path("/data")
     models_dir: Path | None = None
     bundled_models_dir: Path | None = None
-    # The shipped model the console's set-up guide offers. It is only offered,
-    # never activated automatically.
+    # The shipped model the console's set-up guide offers.
     recommended_model_id: str = "xgb-multisource-v1"
+    # On a fresh install, turn the recommended model on in monitoring-only mode
+    # (the heuristic rules still decide). Set to false to start on the rules alone.
+    activate_bundled_model: bool = True
     exports_dir: Path | None = None
     cookie_secure: bool = True
     session_idle_minutes: int = 30

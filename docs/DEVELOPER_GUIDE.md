@@ -10,16 +10,16 @@ reviews.
 
 ## Detection status
 
-> **Detection status:** out of the box, verdicts come from explainable
-> heuristic rules on the URL text, and the product says so everywhere:
-> **"Not trained — heuristic protection active."** Two trained models ship
-> with the install and are registered at start-up, but neither is **active**:
-> an administrator has to activate one. The better of them, the XGBoost model
-> `xgb-multisource-v1`, caught 67% of phishing links on independent data while
-> warning on 1.5% of legitimate ones. That misses the project's targets (over
-> 90% caught, under 1% legitimate warned), so it is not switched on by default
-> (see [Trained models](#trained-models)). A low risk rating is never a
-> guarantee that a link is safe.
+> **Detection status:** verdicts come from explainable heuristic rules on the
+> URL text. Two trained models ship with the install and are registered at
+> start-up. On a fresh install the better one, the XGBoost model
+> `xgb-multisource-v1`, is turned on in **monitoring-only** mode: it scores and
+> explains every link and the console shows where it disagrees with the rules,
+> but the rules still decide. On independent data it caught 67% of phishing
+> links while warning on 1.5% of legitimate ones. That misses the project's
+> targets (over 90% caught, under 1% legitimate warned), so letting it warn or
+> block stays an administrator's choice (see [Trained models](#trained-models)).
+> A low risk rating is never a guarantee that a link is safe.
 
 ## What is in this release
 
@@ -42,11 +42,10 @@ reviews.
   (scikit-learn linear models in skops, scikit-learn tree models in PhishGuard's
   data-only tree JSON, XGBoost JSON), each with per-link explanations in plain
   words. The `lr-baseline-v1` and `xgb-multisource-v1` models in `models/` are
-  installed and registered at start-up, never activated automatically.
-  `xgb-multisource-v1` is the recommended one; the console's setup panel
-  activates it with its validated thresholds in monitoring-only or
-  warnings-only mode, and automatic blocking by the model needs a separate,
-  confirmed step. See [Model integration](MODEL_INTEGRATION.md).
+  installed and registered at start-up. On a fresh install the recommended
+  `xgb-multisource-v1` is turned on with its validated thresholds in
+  monitoring-only mode; letting it warn needs an administrator, and automatic
+  blocking by the model needs a separate, confirmed step. See [Model integration](MODEL_INTEGRATION.md).
 - **Retraining:** `phishguard retrain` trains a new model (logistic regression,
   random forest, extra trees, gradient boosting or XGBoost) from
   administrator-approved console feedback, enabled public threat feeds and an
@@ -108,13 +107,19 @@ PhiUSIIL alone. It warns on almost every legitimate link with a path or query
 and is kept only for comparison.
 
 Both are installed after checking their SHA-256 hash, feature schema and
-format. Neither is active after installation: until an administrator activates
-one, the heuristic rules decide.
+format. On a fresh install `xgb-multisource-v1` is then turned on in
+monitoring-only mode with its validated thresholds, recorded in the audit log
+as done by "setup"; the heuristic rules still decide what employees see. This
+happens once: if an administrator later changes or turns off the model,
+restarts and upgrades leave that choice alone. To start on the rules alone, set
+`PHISHGUARD_ACTIVATE_BUNDLED_MODEL=false` in `.env` before the first start.
 
 ### Turning on the trained model
 
-`xgb-multisource-v1` is the recommended model. The **Models** page shows a
-**Set up trained detection** panel with four steps:
+A fresh install has already done this in monitoring-only mode. If the model is
+off (an administrator turned it off, or the install is older than this
+feature), the **Models** page shows a **Set up trained detection** panel for the
+recommended model, `xgb-multisource-v1`, with four steps:
 
 1. **Review the results** above (the panel shows the same table from the
    model's own evaluation report).

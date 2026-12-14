@@ -51,7 +51,7 @@ function TrainedDetection() {
     const ind = m.evaluation_report?.independent_evaluation;
     body = (
       <div className="flex max-w-[75ch] flex-col gap-3 text-sm">
-        <p>PhishGuard ships a trained model, <span className="font-medium">{m.id}</span>. It is installed but off until an administrator turns it on. <Measured report={m.evaluation_report} />
+        <p>PhishGuard ships a trained model, <span className="font-medium">{m.id}</span>. It is installed but turned off. <Measured report={m.evaluation_report} />
           {t ? <> Suggested thresholds: Suspicious from <span className="num">{thr(t.suspicious)}</span> and High risk from <span className="num">{thr(t.high)}</span> on a 0–100 scale.</> : null}</p>
         {ind?.targets_met === false ? <Notice tone="warn">It does not meet the project targets (over 90% of phishing caught with under 1% of legitimate links warned).</Notice> : null}
         <ul className="list-disc pl-5 text-muted">

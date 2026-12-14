@@ -8,11 +8,12 @@ see [ML_TRAINING_HANDOVER.md](ML_TRAINING_HANDOVER.md). The ML training kit
 
 ## Current state
 
-Until an administrator activates a model, every verdict comes from the
-heuristic provider, and the console, the API (`GET /api/v1/models/status`) and
-every verdict say so: `detection_mode: "heuristic"`,
-`score_type: "heuristic_score"`, and the status text
-**"Not trained — heuristic protection active."**
+While no model is active, every verdict comes from the heuristic provider,
+and the console, the API (`GET /api/v1/models/status`) and every verdict say
+so: `detection_mode: "heuristic"`, `score_type: "heuristic_score"`, and the
+status text **"Trained model off — heuristic rules decide."** In
+monitoring-only mode the heuristic provider still decides and the model's
+result is recorded beside it.
 
 ### The shipped model
 
@@ -31,8 +32,9 @@ bundled model directory:
    hash matches, and keep the existing one (logging why) when it differs;
 4. otherwise copy the three files to a staging directory, validate the copy, and
    rename it into place;
-5. register it. It is **never activated**; activation stays an administrator
-   action with a confirmation.
+5. register it. Only on a fresh install is the recommended model then turned
+   on, in monitoring-only mode (below); any other activation stays an
+   administrator action with a confirmation.
 
 `phishguard install-bundled-models` runs the same step by hand.
 
@@ -45,12 +47,16 @@ feature schema 1.1.0) was trained in round 5 on four sources split by site.
 Its manifest carries `recommended_thresholds` (suspicious 0.881, high 0.984)
 chosen on validation sites, and its `metrics.json` holds the test-split and
 independent results. On independent data it caught 67.1% of phishing links at
-a 1.50% legitimate warning rate, short of the 90% and 1% targets, so it is
-installed and registered like the other model and never activated
-automatically. It is the recommended model (`PHISHGUARD_RECOMMENDED_MODEL_ID`,
-default `xgb-multisource-v1`): the console's **Set up trained detection** panel
-shows its evaluation report and activates it with those thresholds (88.10 and
-98.41 on the 0 to 100 scale) in monitoring-only or warnings-only mode.
+a 1.50% legitimate warning rate, short of the 90% and 1% targets. It is the
+recommended model (`PHISHGUARD_RECOMMENDED_MODEL_ID`, default
+`xgb-multisource-v1`). When a start-up copies it in and no model was ever
+activated (a fresh install), the backend turns it on in monitoring-only mode
+with those thresholds (88.10 and 98.41 on the 0 to 100 scale) and writes a
+`model.activated` audit entry by "setup"; the rules still decide.
+`PHISHGUARD_ACTIVATE_BUNDLED_MODEL=false` turns this off. If the model is off
+later, the console's **Set up trained detection** panel shows its evaluation
+report and activates it with those thresholds in monitoring-only or
+warnings-only mode.
 
 ## Enforcement modes for trained models
 

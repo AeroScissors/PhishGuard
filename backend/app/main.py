@@ -13,7 +13,7 @@ from .db import SessionLocal
 from .errors import install_error_handlers
 from .routers import admin, auth, models_routes, public, reports
 from .routers.auth import ensure_setup_token
-from .services.bundled_models import install_bundled_models
+from .services.bundled_models import activate_on_first_install, install_bundled_models
 from .services.maintenance import scheduler
 from .services.threat_intel import ensure_default_feeds
 
@@ -32,13 +32,22 @@ async def lifespan(app: FastAPI):
             db.commit()
     except Exception:  # noqa: BLE001 - readiness reports the failure; don't crash-loop
         log.exception("startup initialisation failed; /api/v1/ready will report not ready")
+    installed: list[dict] = []
     try:
         with SessionLocal() as db:
-            for result in install_bundled_models(db):
+            installed = install_bundled_models(db)
+            for result in installed:
                 log.info("bundled model %s: %s", result.get("model_id"), result.get("action") or result.get("messages"))
             db.commit()
     except Exception:  # noqa: BLE001 - a bundled model problem must not stop the API
         log.exception("bundled models could not be installed; heuristic protection stays active")
+    try:
+        with SessionLocal() as db:
+            if model_id := activate_on_first_install(db, installed):
+                log.info("bundled model %s: turned on in monitoring-only mode (the heuristic rules still decide)", model_id)
+            db.commit()
+    except Exception:  # noqa: BLE001 - activation is optional; the installed models stay registered
+        log.exception("the recommended model could not be turned on; heuristic protection stays active")
     if settings.feed_scheduler_enabled and settings.env != "test":
         scheduler.start()
     yield

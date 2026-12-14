@@ -6,6 +6,7 @@ $env:PHISHGUARD_DATA_DIR = Join-Path $env:TEMP ('phishguard-e2e-' + [guid]::NewG
 $env:PHISHGUARD_COOKIE_SECURE = 'false'
 $env:PHISHGUARD_FEED_SCHEDULER_ENABLED = 'false'
 $env:PHISHGUARD_BUNDLED_MODELS_DIR = Join-Path $PSScriptRoot '../models'
+$env:PHISHGUARD_ACTIVATE_BUNDLED_MODEL = 'false'
 $env:OMP_NUM_THREADS = '2'
 $env:OPENBLAS_NUM_THREADS = '2'
 $qaPython = Join-Path $PSScriptRoot '../.venv/Scripts/python.exe'

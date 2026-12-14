@@ -71,13 +71,15 @@ never means "safe"; verdicts carry a notice saying so.
 | Mode | Score | Default thresholds | When |
 | --- | --- | --- | --- |
 | Heuristic rules | `heuristic_score`, 0–100 sum of rule weights. Not a probability. | suspicious ≥ 30, high ≥ 60 | Always available; the default. |
-| Trained model | `model_probability`, the model's output × 100 | suspicious ≥ 50, high ≥ 80 | Only after an administrator activates a registered model. |
+| Trained model | `model_probability`, the model's output × 100 | suspicious ≥ 50, high ≥ 80 | Only when an administrator lets an active model decide (warnings-only or full enforcement). |
 | Test mock | `mock_score` | n/a | Tests only. Refused when `PHISHGUARD_ENV=production`. |
 
-Until a model is activated, every status surface reads
-**"Not trained — heuristic protection active."** The install ships one model,
-`lr-baseline-v1`, which is registered at start-up and never activated
-automatically (see [Model integration](MODEL_INTEGRATION.md)).
+While no model is active, every status surface reads
+**"Trained model off — heuristic rules decide."** The install ships two models,
+`lr-baseline-v1` and `xgb-multisource-v1`, registered at start-up. A fresh
+install also turns `xgb-multisource-v1` on in monitoring-only mode: it scores
+every link while the heuristic rules still decide (see
+[Model integration](MODEL_INTEGRATION.md)).
 
 ## Data stores
 

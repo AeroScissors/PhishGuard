@@ -10,7 +10,7 @@ import { ADMIN, VIEWER, mockApi, renderAt } from "./helpers";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const NOT_TRAINED = "Not trained — heuristic protection active.";
+const NOT_TRAINED = "Trained model off — heuristic rules decide.";
 const status = { detection_mode: "heuristic", provider_version: "heuristic-1.0.0", active_model_id: null, status_text: NOT_TRAINED, load_error: "" };
 const me = (u = ADMIN) => ({ path: "/api/v1/auth/me", body: { user: u } });
 

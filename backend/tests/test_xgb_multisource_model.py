@@ -15,7 +15,7 @@ from phishguard_detection import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, extract_
 from app.config import get_settings
 from app.db import SessionLocal
 from app.models import AuditLog, ModelVersion
-from app.services.bundled_models import install_bundled_models
+from app.services.bundled_models import activate_on_first_install, install_bundled_models
 from app.services.model_registry import NOT_TRAINED_STATUS
 
 REPO_MODELS = Path(__file__).resolve().parents[2] / "models"
@@ -76,6 +76,38 @@ def test_bundled_install_registers_both_models_and_activates_neither(admin, _mod
     item = next(m for m in admin.get("/api/v1/models").json()["items"] if m["id"] == XGB)
     assert item["can_activate"] and item["explanation_method"] == "tree_shap"
     assert admin.get("/api/v1/models/status").json()["status_text"] == NOT_TRAINED_STATUS
+
+
+def test_fresh_install_turns_the_model_on_in_monitoring_mode_once(admin, _models, monkeypatch):
+    monkeypatch.setattr(get_settings(), "bundled_models_dir", REPO_MODELS)
+    with SessionLocal() as db:
+        assert activate_on_first_install(db, install_bundled_models(db)) == XGB
+        db.commit()
+    status = admin.get("/api/v1/models/enforcement").json()
+    assert status["mode"] == "monitor", status
+    rec = _manifest()["recommended_thresholds"]
+    thresholds = admin.get("/api/v1/settings").json()["model_thresholds"]
+    assert thresholds == {"suspicious": round(rec["suspicious"] * 100, 2), "high": round(rec["high"] * 100, 2)}
+    with SessionLocal() as db:
+        entry = db.query(AuditLog).filter(AuditLog.action == "model.activated").one()
+        assert entry.actor_label == "setup" and entry.target_id == XGB
+
+    # Once an administrator has chosen, a later start-up, even a reinstall of the files, changes nothing.
+    assert admin.post("/api/v1/models/deactivate").status_code == 200
+    shutil.rmtree(_models / XGB)
+    with SessionLocal() as db:
+        assert activate_on_first_install(db, install_bundled_models(db)) is None
+        db.commit()
+        assert db.get(ModelVersion, XGB).status != "active"
+
+
+def test_automatic_activation_can_be_turned_off(_models, monkeypatch):
+    monkeypatch.setattr(get_settings(), "bundled_models_dir", REPO_MODELS)
+    monkeypatch.setattr(get_settings(), "activate_bundled_model", False)
+    with SessionLocal() as db:
+        assert activate_on_first_install(db, install_bundled_models(db)) is None
+        db.commit()
+        assert db.get(ModelVersion, XGB).status == "registered"
 
 
 def test_activation_with_suggested_thresholds_explanations_history_and_rollback(client, device, admin, _models):

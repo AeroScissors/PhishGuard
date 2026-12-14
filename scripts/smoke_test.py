@@ -102,6 +102,11 @@ def main() -> int:
 
     s, models = call("GET", "/api/v1/models")
     s_settings, settings_before = call("GET", "/api/v1/settings")
+    # A fresh install has the recommended model on in monitoring mode: turn it off for the cycle, back on after.
+    active_before = next((m.get("id") for m in models.get("items", []) if m.get("status") == "active"), None)
+    if a.model_cycle and active_before:
+        st, resp = call("POST", "/api/v1/models/deactivate", {})
+        expect(f"{active_before} turned off for the model cycle", st == 200, resp)
     for model_id, method, use_suggested in (("lr-baseline-v1", "linear_contribution", False),
                                             ("xgb-multisource-v1", "tree_shap", True)):
         shipped = next((m for m in models.get("items", []) if m.get("id") == model_id), None)
@@ -109,30 +114,30 @@ def main() -> int:
                shipped)
         if not (a.model_cycle and shipped):
             continue
-        was_active = shipped.get("status") == "active"
-        if not was_active:
-            body = {"confirm": True, "reason": "smoke test"}
-            if use_suggested:
-                body["apply_recommended_thresholds"] = True
-            st, resp = call("POST", f"/api/v1/models/{model_id}/activate", body)
-            expect(f"{model_id} activated in monitoring mode", st == 200
-                   and resp.get("status", {}).get("model_enforcement") == "monitor", resp)
-            st, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
-            expect(f"{model_id} monitors without deciding", st == 200 and v.get("detection", {}).get("mode") == "heuristic"
-                   and v.get("enforcement", {}).get("model_enforcement") == "monitor", v.get("detection"))
-            st, resp = call("POST", "/api/v1/models/enforcement", {"mode": "enforce", "reason": "smoke test"})
-            expect("blocking by the model needs explicit confirmation", st == 400, resp)
-            st, resp = call("POST", "/api/v1/models/enforcement", {"mode": "warn_only", "reason": "smoke test"})
-            expect(f"{model_id} switched to warnings only", st == 200 and resp.get("mode") == "warn_only", resp)
+        body = {"confirm": True, "reason": "smoke test"}
+        if use_suggested:
+            body["apply_recommended_thresholds"] = True
+        st, resp = call("POST", f"/api/v1/models/{model_id}/activate", body)
+        expect(f"{model_id} activated in monitoring mode", st == 200
+               and resp.get("status", {}).get("model_enforcement") == "monitor", resp)
+        st, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
+        expect(f"{model_id} monitors without deciding", st == 200 and v.get("detection", {}).get("mode") == "heuristic"
+               and v.get("enforcement", {}).get("model_enforcement") == "monitor", v.get("detection"))
+        st, resp = call("POST", "/api/v1/models/enforcement", {"mode": "enforce", "reason": "smoke test"})
+        expect("blocking by the model needs explicit confirmation", st == 400, resp)
+        st, resp = call("POST", "/api/v1/models/enforcement", {"mode": "warn_only", "reason": "smoke test"})
+        expect(f"{model_id} switched to warnings only", st == 200 and resp.get("mode") == "warn_only", resp)
         st, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
         det = v.get("detection", {})
         expect(f"check uses {model_id}", st == 200 and det.get("mode") == "trained_model"
                and det.get("provider_version") == f"{model_id}@1.0.0", det)
         expect(f"{model_id} verdict is explained", det.get("explanation_method") == method and bool(det.get("explanations")), det)
-        if not was_active:
-            st, resp = call("POST", f"/api/v1/models/{model_id}/rollback", {})
-            expect(f"{model_id} rolled back to rule-based detection",
-                   st == 200 and resp.get("status", {}).get("detection_mode") == "heuristic", resp)
+        st, resp = call("POST", f"/api/v1/models/{model_id}/rollback", {})
+        expect(f"{model_id} rolled back to rule-based detection",
+               st == 200 and resp.get("status", {}).get("detection_mode") == "heuristic", resp)
+    if a.model_cycle and active_before:
+        st, resp = call("POST", f"/api/v1/models/{active_before}/activate", {"confirm": True, "reason": "smoke test: restore"})
+        expect(f"{active_before} turned back on", st == 200, resp)
     if a.model_cycle and s_settings == 200:
         st, _ = call("PUT", "/api/v1/settings", settings_before)
         expect("settings restored after the model cycle", st == 200, st)

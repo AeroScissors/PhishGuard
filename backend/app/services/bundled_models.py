@@ -6,10 +6,12 @@ one is checked with the same validation as any other artifact (manifest,
 SHA-256, feature schema, skops trusted types), copied into the writable models
 directory if it is not already there, and registered.
 
-A bundled model is never activated automatically: activation stays an explicit,
-audited administrator action. A model directory that already exists with a
-different artifact is left untouched, so an operator's own files are never
-overwritten.
+On a fresh install the recommended model is turned on in monitoring-only mode
+(see activate_on_first_install): it scores and explains every link, but the
+heuristic rules still decide what staff see. Letting the model warn or block
+stays an explicit, audited administrator action. A model directory that already
+exists with a different artifact is left untouched, so an operator's own files
+are never overwritten.
 """
 
 from __future__ import annotations
@@ -19,12 +21,16 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from phishguard_detection.providers.artifacts import ArtifactError, model_dir, read_manifest, validate_artifact
 
+from ..audit import audit
 from ..config import get_settings
-from .model_registry import register_model
+from ..models import AuditLog, ModelVersion
+from .model_registry import activate, register_model
+from .settings_service import ThresholdSettings, get_runtime_settings, save_runtime_settings
 
 log = logging.getLogger("phishguard.models")
 
@@ -40,6 +46,39 @@ def install_bundled_models(db: Session) -> list[dict]:
             continue
         results.append(_install_one(db, src, settings.models_dir))
     return results
+
+
+def activate_on_first_install(db: Session, results: list[dict]) -> str | None:
+    """Turn the recommended model on in monitoring-only mode, on a fresh install only.
+
+    Fresh means this start-up copied the model in and no model was ever activated,
+    so an administrator's own choice, including going back to the rules, is never undone.
+    """
+    settings = get_settings()
+    model_id = settings.recommended_model_id
+    copied_now = any(r.get("model_id") == model_id and r.get("ok") and r.get("installed") for r in results)
+    if not settings.activate_bundled_model or not copied_now:
+        return None
+    if db.execute(select(AuditLog.id).where(AuditLog.action == "model.activated").limit(1)).first() is not None:
+        return None
+    row = db.get(ModelVersion, model_id)
+    if row is None or not row.metrics_valid or row.status == "active":
+        return None
+    activate(db, model_id, None, confirm=True)
+    rs = get_runtime_settings(db)
+    row.previous_model_thresholds = rs.model_thresholds.model_dump()
+    update: dict = {"model_enforcement": "monitor"}
+    details: dict = {"reason": "Turned on at installation in monitoring-only mode; the heuristic rules still decide.",
+                     "model_enforcement": {"from": rs.model_enforcement, "to": "monitor"}}
+    rec = row.recommended_thresholds or {}
+    if "suspicious" in rec and "high" in rec:  # the same conversion the console's activation applies
+        new = ThresholdSettings(suspicious=round(float(rec["suspicious"]) * 100, 2), high=round(float(rec["high"]) * 100, 2))
+        details["model_thresholds"] = {"from": rs.model_thresholds.model_dump(), "to": new.model_dump()}
+        update["model_thresholds"] = new
+    save_runtime_settings(db, rs.model_copy(update=update), None)
+    audit(db, actor_type="system", actor_id=None, actor_label="setup", action="model.activated",
+          target_type="model", target_id=model_id, details=details)
+    return model_id
 
 
 def _install_one(db: Session, src: Path, models_root: Path) -> dict:

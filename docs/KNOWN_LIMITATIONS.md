@@ -9,8 +9,9 @@ in practice.
   `xgb-multisource-v1`, caught 67.1% of phishing links on independent data
   while warning on 1.50% of legitimate links (targets: over 90% and under 1%).
   It catches far fewer phishing home pages (45.7%) than phishing links with a
-  path (79.6%). It is registered but not active until an administrator
-  activates it, and it starts in monitoring-only or warnings-only mode.
+  path (79.6%). A fresh install turns it on in monitoring-only mode,
+  where the heuristic rules still decide; letting it warn or block is an
+  administrator's choice.
   These figures come from the round-5 evaluation (written into the model's
   `metrics.json` by that run); PhishGuard shows them as reported and has no
   measurement on real company traffic.

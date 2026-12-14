@@ -251,8 +251,9 @@ trusted-type list, so in practice they are not used.
 renamed. Activation errors: `400 confirmation_required`, `422 model_invalid`,
 `422 metrics_required`, `409 already_active`. Activation, rollback and
 deactivation clear cached verdicts on the server and, at their next check or
-rule sync, in every browser extension. All are recorded in the audit log. A
-model is never activated automatically.
+rule sync, in every browser extension. All are recorded in the audit log.
+Apart from the recommended shipped model, which a fresh install turns on in
+monitoring-only mode, a model is never activated automatically.
 
 ## 9. Retraining
 
