@@ -268,3 +268,20 @@ def test_analytics_and_reports(client, device, admin):
     csv_text = admin.get("/api/v1/reports/verdicts.csv").text
     assert csv_text.count("\n") == 3
     assert admin.get("/api/v1/reports/summary", params={"date_from": "2026-01-01T00:00:00Z", "date_to": "2025-01-01T00:00:00Z"}).status_code == 422
+
+
+def test_setup_enrollment_code_cli_single_use_and_replace(client, admin, capsys):
+    from app.cli import main
+
+    def new_code(*extra: str) -> str:
+        assert main(["enrollment-code", *extra]) == 0
+        return capsys.readouterr().out.strip()
+
+    first = new_code()
+    second = new_code("--replace")  # PhishGuard Setup run again: the unused first code stops working
+    assert client.post("/api/v1/enroll", json={"enrollment_code": first, "device_name": "a"}).status_code == 400
+    assert client.post("/api/v1/enroll", json={"enrollment_code": second, "device_name": "b"}).status_code == 200
+    assert client.post("/api/v1/enroll", json={"enrollment_code": second, "device_name": "c"}).status_code == 400  # single-use
+    listed = {c["label"]: c for c in admin.get("/api/v1/enrollment-codes").json()["items"] if c["state"] == "used_up"}
+    assert listed["PhishGuard Setup"]["max_uses"] == 1
+    assert main(["enrollment-code", "--hours", "0"]) == 2

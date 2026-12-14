@@ -1,0 +1,334 @@
+<#
+PhishGuard Setup for Windows. Start it with PhishGuard-Setup.cmd.
+
+  install    (default) Build and start PhishGuard, trust its certificate, prepare the
+             Chrome extension so it connects by itself, start PhishGuard at sign-in
+             and open the console. Running it again updates PhishGuard.
+  start      Start Docker Desktop and PhishGuard (run at Windows sign-in).
+  open       Start, then open the console.
+  uninstall  Stop PhishGuard and remove what Setup added. Data is kept.
+
+Windows asks once for administrator permission: to trust the PhishGuard
+certificate and to give the extension its server address and a single-use
+connection code through Chrome policy (only administrators may write policy).
+Chrome itself must be told to load the extension (Developer mode, Load unpacked):
+Chrome allows nothing else for an extension that is not in the Chrome Web Store.
+#>
+param([ValidateSet('install', 'start', 'open', 'uninstall')][string]$Action = 'install')
+
+# Native programs report through exit codes, which are checked one by one.
+$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$Root = Split-Path -Parent $PSScriptRoot
+$ExtensionId = 'mdpfickmnmjgcfeflmkbmalfogdclakj'  # fixed by "key" in extension/static/manifest.json
+$PolicyRoot = 'HKLM:\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions'
+$PolicyKey = "$PolicyRoot\$ExtensionId\policy"
+$AppDir = Join-Path $env:LOCALAPPDATA 'PhishGuard'
+$ExtensionDir = Join-Path $AppDir 'Chrome extension'
+$LogFile = Join-Path $AppDir 'phishguard.log'
+$CertFile = Join-Path $AppDir 'certificate-thumbprint.txt'
+$RunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$StartMenuLink = Join-Path ([Environment]::GetFolderPath('Programs')) 'PhishGuard.lnk'
+$PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+
+New-Item -ItemType Directory -Force -Path $AppDir | Out-Null
+
+function Write-Log([string]$Message) {
+    Add-Content -Path $LogFile -Value "$(Get-Date -Format s) [$Action] $Message" -Encoding UTF8
+}
+function Say([string]$Message) { Write-Host $Message; Write-Log $Message }
+function Step([string]$Message) { Write-Host ''; Write-Host "==> $Message" -ForegroundColor Cyan; Write-Log $Message }
+function Stop-Setup([string]$Message) {
+    Write-Host ''
+    Write-Host "PhishGuard Setup stopped: $Message" -ForegroundColor Red
+    Write-Log "FAILED: $Message"
+    exit 1
+}
+
+# ------------------------------------------------------------------ Docker --
+
+function Find-DockerDesktop {
+    $candidates = @()
+    $cli = Get-Command docker -ErrorAction SilentlyContinue
+    if ($cli) { $candidates += Join-Path (Split-Path (Split-Path (Split-Path $cli.Source))) 'Docker Desktop.exe' }
+    $candidates += "$env:ProgramFiles\Docker\Docker\Docker Desktop.exe", "$env:LOCALAPPDATA\Programs\DockerDesktop\Docker Desktop.exe"
+    foreach ($c in $candidates) { if (Test-Path $c) { return $c } }
+    return $null
+}
+
+function Test-DockerEngine {
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return $false }
+    & docker info --format '{{.ServerVersion}}' 2>$null | Out-Null
+    return $LASTEXITCODE -eq 0
+}
+
+function Start-DockerEngine {
+    if (Test-DockerEngine) { return }
+    $desktop = Find-DockerDesktop
+    if (-not $desktop) {
+        Stop-Setup 'Docker Desktop is not installed. Install it from https://www.docker.com/products/docker-desktop/, open it once, then run PhishGuard Setup again.'
+    }
+    $bin = Join-Path (Split-Path $desktop) 'resources\bin'
+    if (-not (Get-Command docker -ErrorAction SilentlyContinue) -and (Test-Path $bin)) { $env:Path = "$bin;$env:Path" }
+    Say 'Starting Docker Desktop...'
+    & docker desktop start --detach 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { Start-Process -FilePath $desktop }  # older Docker Desktop has no "docker desktop" command
+    $deadline = (Get-Date).AddMinutes(5)
+    while (-not (Test-DockerEngine)) {
+        if ((Get-Date) -gt $deadline) { Stop-Setup 'Docker Desktop did not start within 5 minutes. Open it, wait for "Engine running", then try again.' }
+        Start-Sleep -Seconds 3
+    }
+}
+
+function Invoke-Compose {
+    & docker compose @args
+    if ($LASTEXITCODE -ne 0) { Stop-Setup "'docker compose $($args -join ' ')' failed. Details: docker compose logs (in $Root)" }
+}
+
+function Get-ServerUrl {
+    $published = @(& docker compose port gateway 8443 2>$null)
+    $port = '443'
+    if ("$($published[0])" -match ':(\d+)\s*$') { $port = $Matches[1] }
+    if ($port -eq '443') { return 'https://localhost' }
+    return "https://localhost:$port"
+}
+
+function Wait-Ready([string]$Url) {
+    $deadline = (Get-Date).AddMinutes(5)
+    while ($true) {
+        try {
+            $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri "$Url/api/v1/ready"
+            if ($r.StatusCode -eq 200) { return }
+        } catch { }
+        if ((Get-Date) -gt $deadline) { Stop-Setup "PhishGuard did not become ready at $Url within 5 minutes. Details: docker compose logs backend gateway (in $Root)" }
+        Start-Sleep -Seconds 3
+    }
+}
+
+# ------------------------------------------------------------- Certificate --
+
+function Get-GatewayCertificate {
+    $tmp = Join-Path $env:TEMP 'phishguard-local-tls.crt'
+    & docker compose cp gateway:/etc/nginx/tls/tls.crt $tmp 2>$null | Out-Null
+    if ($LASTEXITCODE -ne 0) { Stop-Setup 'Could not read the PhishGuard certificate from the gateway.' }
+    $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $tmp
+    Remove-Item $tmp -Force
+    Set-Content -Path $CertFile -Value $cert.Thumbprint -Encoding ASCII
+    return $cert
+}
+
+function Test-Trusted([string]$Thumbprint) {
+    return (Test-Path "Cert:\LocalMachine\Root\$Thumbprint") -or (Test-Path "Cert:\CurrentUser\Root\$Thumbprint")
+}
+
+function Invoke-Elevated([string]$Script) {
+    # One Windows administrator prompt runs these few lines; nothing else in Setup is elevated.
+    $errFile = Join-Path $AppDir 'elevated-error.txt'
+    Remove-Item $errFile -Force -ErrorAction SilentlyContinue
+    $wrapped = "`$ErrorActionPreference = 'Stop'`ntry {`n$Script`n} catch { `$_ | Out-String | Set-Content -Path '$($errFile.Replace("'", "''"))'; exit 1 }"
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($wrapped))
+    try {
+        $p = Start-Process -FilePath $PowerShellExe -Verb RunAs -WindowStyle Hidden -Wait -PassThru `
+            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded
+    } catch {
+        Write-Log "Elevation refused: $($_.Exception.Message)"  # the person chose No, or the prompt was not answered
+        return $false
+    }
+    if (Test-Path $errFile) { Write-Log "Elevated step failed: $((Get-Content $errFile -Raw).Trim())" }
+    return $p.ExitCode -eq 0
+}
+
+# ------------------------------------------------------------------ Chrome --
+
+function Find-Chrome {
+    foreach ($hive in 'HKCU:', 'HKLM:') {
+        $p = (Get-ItemProperty "$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe" -ErrorAction SilentlyContinue).'(default)'
+        if ($p -and (Test-Path $p)) { return $p }
+    }
+    return $null
+}
+
+function Open-InChrome([string]$Url) {
+    $chrome = Find-Chrome
+    if ($chrome) { Start-Process -FilePath $chrome -ArgumentList $Url } else { Start-Process $Url }
+}
+
+function Update-ChromePolicy {
+    # A running Chrome re-reads its policy only every so often; this switch makes it re-read it now.
+    $chrome = Find-Chrome
+    if ($chrome -and (Get-Process chrome -ErrorAction SilentlyContinue)) { Start-Process -FilePath $chrome -ArgumentList '--refresh-platform-policy' }
+}
+
+function Test-ExtensionInChrome {
+    # Read-only look at Chrome's profile settings: is the PhishGuard extension already added?
+    $userData = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'
+    foreach ($f in Get-ChildItem -Path "$userData\*\Preferences", "$userData\*\Secure Preferences" -File -ErrorAction SilentlyContinue) {
+        if (Select-String -LiteralPath $f.FullName -SimpleMatch "`"$ExtensionId`"" -Quiet -ErrorAction SilentlyContinue) { return $true }
+    }
+    return $false
+}
+
+function Get-ExtensionIdFromManifest([string]$Dir) {
+    $key = (Get-Content (Join-Path $Dir 'manifest.json') -Raw | ConvertFrom-Json).key
+    if (-not $key) { return '' }
+    $hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Convert]::FromBase64String($key))
+    return -join ($hash[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
+}
+
+function Install-ExtensionFiles([string]$Url) {
+    $zip = Join-Path $env:TEMP 'phishguard-extension.zip'
+    try { Invoke-WebRequest -UseBasicParsing -Uri "$Url/downloads/phishguard-extension.zip" -OutFile $zip } catch { Stop-Setup "Could not download the extension from $Url." }
+    New-Item -ItemType Directory -Force -Path $ExtensionDir | Out-Null
+    Expand-Archive -Path $zip -DestinationPath $ExtensionDir -Force  # same folder every time, so Chrome keeps the extension
+    Remove-Item $zip -Force
+    if ((Get-ExtensionIdFromManifest $ExtensionDir) -ne $ExtensionId) { Stop-Setup 'The extension has an unexpected ID; Chrome would not apply its settings.' }
+}
+
+function Set-MachineSettings([string]$Url, $Cert) {
+    # A new single-use code for each run; an unused one from an earlier run stops working.
+    $out = & docker compose exec -T backend phishguard enrollment-code --replace --hours 24 2>$null
+    $code = ($out | Where-Object { $_ -match '^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$' } | Select-Object -Last 1)
+    if (-not $code) { Stop-Setup 'Could not create the browser connection code.' }
+    $lines = @()
+    if (-not (Test-Trusted $Cert.Thumbprint)) {
+        $b64 = [Convert]::ToBase64String($Cert.RawData)
+        $lines += "`$c = New-Object Security.Cryptography.X509Certificates.X509Certificate2 (,[Convert]::FromBase64String('$b64'))"
+        $lines += "`$s = New-Object Security.Cryptography.X509Certificates.X509Store 'Root', 'LocalMachine'; `$s.Open('ReadWrite'); `$s.Add(`$c); `$s.Close()"
+    }
+    # Chrome gives these values to the extension as its managed settings (chrome.storage.managed).
+    $lines += "New-Item -Path '$PolicyKey' -Force | Out-Null"
+    $lines += "New-ItemProperty -Path '$PolicyKey' -Name 'server_url' -Value '$Url' -PropertyType String -Force | Out-Null"
+    $lines += "New-ItemProperty -Path '$PolicyKey' -Name 'enrollment_code' -Value '$code' -PropertyType String -Force | Out-Null"
+    Say 'Windows will ask for administrator permission to trust the PhishGuard certificate and set up Chrome. Choose Yes.'
+    Say '(If no prompt appears, look for a flashing shield button on the taskbar.)'
+    $ok = Invoke-Elevated ($lines -join "`n")
+    $policy = Get-ItemProperty -Path $PolicyKey -ErrorAction SilentlyContinue
+    if (-not $ok -or -not (Test-Trusted $Cert.Thumbprint) -or $policy.server_url -ne $Url -or $policy.enrollment_code -ne $code) {
+        Stop-Setup "Administrator permission is needed once, to trust the PhishGuard certificate and set up Chrome. Run Setup again and choose Yes. Details: $LogFile"
+    }
+    Update-ChromePolicy
+    Say 'The certificate is trusted and Chrome is set up to connect the extension automatically.'
+}
+
+function Get-UninstallMachineScript {
+    $lines = @("Remove-Item -Path '$PolicyRoot\$ExtensionId' -Recurse -Force -ErrorAction SilentlyContinue")
+    # Remove the parent keys PhishGuard created if nothing else uses them, so Chrome stops showing "managed".
+    foreach ($k in $PolicyRoot, 'HKLM:\SOFTWARE\Policies\Google\Chrome\3rdparty', 'HKLM:\SOFTWARE\Policies\Google\Chrome', 'HKLM:\SOFTWARE\Policies\Google') {
+        $lines += "`$k = Get-Item '$k' -ErrorAction SilentlyContinue; if (`$k -and `$k.SubKeyCount -eq 0 -and `$k.ValueCount -eq 0) { Remove-Item '$k' }"
+    }
+    if (Test-Path $CertFile) {
+        $thumb = (Get-Content $CertFile -Raw).Trim()
+        $lines += "Remove-Item 'Cert:\LocalMachine\Root\$thumb' -ErrorAction SilentlyContinue"
+    }
+    return $lines -join "`n"
+}
+
+# --------------------------------------------------------------- Sign-in --
+
+function Register-Startup {
+    $script = Join-Path $PSScriptRoot 'phishguard.ps1'
+    $common = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`""
+    Set-ItemProperty -Path $RunKey -Name 'PhishGuard' -Value "`"$PowerShellExe`" $common start"
+    $shell = New-Object -ComObject WScript.Shell
+    $link = $shell.CreateShortcut($StartMenuLink)
+    $link.TargetPath = $PowerShellExe
+    $link.Arguments = "$common open"
+    $link.WorkingDirectory = $Root
+    $link.Description = 'Start PhishGuard and open its console'
+    $link.Save()
+}
+
+# ----------------------------------------------------------------- Actions --
+
+Push-Location $Root
+try {
+    switch ($Action) {
+        'start' {
+            Write-Log 'Starting at sign-in'
+            Start-DockerEngine
+            Invoke-Compose up -d
+            Write-Log 'Started'
+        }
+        'open' {
+            Start-DockerEngine
+            Invoke-Compose up -d
+            $url = Get-ServerUrl
+            Wait-Ready $url
+            Open-InChrome "$url/"
+        }
+        'uninstall' {
+            Step 'Removing PhishGuard from this computer (your data is kept)'
+            # The administrator step goes first: without it nothing is removed, so the extension is never
+            # left pointing at a server that has gone.
+            Say 'Windows will ask for administrator permission to remove the Chrome settings and the certificate. Choose Yes.'
+            Say '(If no prompt appears, look for a flashing shield button on the taskbar.)'
+            if (-not (Invoke-Elevated (Get-UninstallMachineScript))) { Stop-Setup "Nothing was removed: administrator permission is needed. Run it again and choose Yes. Details: $LogFile" }
+            Update-ChromePolicy
+            if (Test-DockerEngine) { Invoke-Compose down }
+            Remove-ItemProperty -Path $RunKey -Name 'PhishGuard' -ErrorAction SilentlyContinue
+            Remove-Item $StartMenuLink -Force -ErrorAction SilentlyContinue
+            if (Test-Path $CertFile) {
+                $thumb = (Get-Content $CertFile -Raw).Trim()
+                Remove-Item "Cert:\CurrentUser\Root\$thumb" -ErrorAction SilentlyContinue  # trusted this way by older versions
+            }
+            Remove-Item $ExtensionDir -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item $CertFile -Force -ErrorAction SilentlyContinue
+            Say 'Done. Now remove the PhishGuard extension in chrome://extensions. Until you do, Chrome warns before'
+            Say 'opening each website, because PhishGuard is no longer running to check links.'
+            Say "Your data is still in Docker. To delete it as well, run 'docker compose down -v' in $Root."
+        }
+        default {
+            Write-Host 'PhishGuard Setup' -ForegroundColor Cyan
+            Step '1/6 Checking Docker Desktop and Chrome'
+            Start-DockerEngine
+            if (-not (Find-Chrome)) { Say 'Google Chrome was not found. PhishGuard protects Chrome; install it to use the extension.' }
+
+            Step '2/6 Building and starting PhishGuard (the first run takes several minutes)'
+            Invoke-Compose up -d --build
+            $url = Get-ServerUrl
+
+            Step '3/6 Trusting the certificate and setting up Chrome'
+            Set-MachineSettings $url (Get-GatewayCertificate)
+            Wait-Ready $url
+            Say "PhishGuard is running at $url"
+
+            Step '4/6 Preparing the Chrome extension'
+            Install-ExtensionFiles $url
+            Say "Extension folder: $ExtensionDir"
+
+            Step '5/6 Starting PhishGuard when you sign in to Windows'
+            Register-Startup
+            Say 'Added PhishGuard to your sign-in apps and the Start menu.'
+
+            Step '6/6 Opening the console'
+            $setup = @(& docker compose exec -T backend phishguard setup-token 2>$null)
+            $token = "$($setup[0])".Trim()
+            if ($LASTEXITCODE -eq 0 -and $token -match '^[A-Za-z0-9_-]{20,}$') {
+                Open-InChrome "$url/setup#token=$token"
+                Say 'Create your administrator account in the Chrome tab that opened.'
+            } else {
+                Open-InChrome "$url/"
+            }
+
+            Write-Host ''
+            Write-Host 'PhishGuard is installed and running.' -ForegroundColor Green
+            if (Test-ExtensionInChrome) {
+                Say 'The PhishGuard extension is already in Chrome and connects by itself. Chrome uses updated extension files after it restarts.'
+            } else {
+                Set-Clipboard -Value $ExtensionDir
+                Write-Host ''
+                Write-Host 'One step is left: add the extension to Chrome (Chrome requires you to do this yourself).' -ForegroundColor Yellow
+                Write-Host '  1. In Chrome, type chrome://extensions into the address bar and turn on Developer mode (top right).'
+                Write-Host '  2. Click Load unpacked and choose this folder (its path is on your clipboard):'
+                Write-Host "     $ExtensionDir"
+                Write-Host '  The extension then connects to PhishGuard by itself.'
+            }
+            Write-Host 'Chrome now shows "Managed by your organisation": that is how Setup gives the extension its settings.'
+            Write-Log 'Install finished'
+        }
+    }
+} finally {
+    Pop-Location
+}

@@ -178,3 +178,23 @@ def test_password_change_revokes_other_sessions(client):
         assert r.status_code == 200
         assert adm2.get("/api/v1/auth/me").status_code == 401
     assert adm1.get("/api/v1/auth/me").status_code == 200
+
+
+def test_background_refresh_is_not_activity(client, admin, db):
+    """The console's automatic refreshes must not keep an unattended session alive."""
+    def age_session(minutes: int):
+        db.expire_all()
+        sess = db.execute(select(AdminSession)).scalars().one()
+        sess.last_seen_at = utcnow() - timedelta(minutes=minutes)
+        db.commit()
+        return sess
+
+    age_session(5)
+    assert admin.get("/api/v1/devices", headers={"X-PhishGuard-Background": "1"}).status_code == 200
+    db.expire_all()
+    assert utcnow() - db.execute(select(AdminSession)).scalars().one().last_seen_at > timedelta(minutes=4)
+    assert admin.get("/api/v1/devices").status_code == 200  # a real request is activity
+    db.expire_all()
+    assert utcnow() - db.execute(select(AdminSession)).scalars().one().last_seen_at < timedelta(minutes=1)
+    age_session(24 * 60)  # past the idle limit: a background refresh gets no new life either
+    assert admin.get("/api/v1/devices", headers={"X-PhishGuard-Background": "1"}).status_code == 401

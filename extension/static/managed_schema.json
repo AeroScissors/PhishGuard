@@ -2,7 +2,7 @@
   "type": "object",
   "properties": {
     "server_url": { "title": "PhishGuard server URL", "description": "https:// address of the PhishGuard server.", "type": "string" },
-    "enrollment_code": { "title": "Enrolment code", "description": "Multi-use enrolment code created in the admin console.", "type": "string" },
+    "enrollment_code": { "title": "Enrolment code", "description": "Enrolment code from PhishGuard Setup (single-use) or the admin console.", "type": "string" },
     "device_name": { "title": "Device name", "description": "Optional name reported for this browser.", "type": "string" },
     "offline_behaviour": { "title": "Behaviour when the server is unreachable", "description": "allow, warn or block. Overrides the server setting.", "type": "string", "enum": ["allow", "warn", "block"] }
   }

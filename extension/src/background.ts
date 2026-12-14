@@ -637,6 +637,7 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
     case "status": {
       if (!page) return { ok: false };
       if (msg.refresh) await refreshConnection();
+      if (msg.refresh && !(await getState()).apiKey) await managedAutoEnroll();
       const state = await getState();
       const managed = await getManaged();
       const rules = await chrome.declarativeNetRequest.getDynamicRules();
@@ -646,6 +647,8 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
         ok: true, enrolled, serverUrl: state.serverUrl, deviceName: state.deviceName,
         lastError: state.lastError, revoked: state.lastError === REVOKED_MESSAGE, lastSyncAt: state.lastSyncAt, detection: state.config?.detection ?? null,
         offlineBehaviour: (await effectiveConfig(state)).offline_behaviour, managed: Boolean(managed.server_url),
+        managedServerUrl: validateServerUrl(managed.server_url ?? "") || null,
+        autoConnectRefused: Boolean(managed.enrollment_code && (await managedCodeRefused(managed.enrollment_code))),
         blockingRules: rules.filter((r) => r.id >= RULE_ID_BASE).length, version: VERSION,
         stats, connectedSince: enrolled ? (state.connectedAt || stats?.since || null) : null,
       };
@@ -734,7 +737,7 @@ async function sweepSessionAllows(): Promise<void> {
 }
 
 /** The one enrolment routine: used by the code form, managed enrolment and pairing. */
-async function enroll(serverUrlRaw: string, code: string, deviceName: string): Promise<{ ok: boolean; deviceName?: string; error?: string }> {
+async function enroll(serverUrlRaw: string, code: string, deviceName: string): Promise<{ ok: boolean; deviceName?: string; error?: string; refused?: boolean }> {
   const serverUrl = validateServerUrl(serverUrlRaw);
   if (!serverUrl) return { ok: false, error: "Enter the server address, starting with https://" };
   if (!code.trim()) return { ok: false, error: "Enter the enrolment code from your administrator." };
@@ -749,7 +752,7 @@ async function enroll(serverUrlRaw: string, code: string, deviceName: string): P
     await syncBlockingRules(true);
     return { ok: true, deviceName: res.device_name };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Enrolment failed." };
+    return { ok: false, error: err instanceof Error ? err.message : "Enrolment failed.", refused: err instanceof ApiError && err.code === "invalid_enrollment_code" };
   }
 }
 
@@ -792,9 +795,11 @@ async function refreshConnection(): Promise<void> {
 // ----------------------------------------------------------------- pairing --
 
 async function startPairing(serverUrlRaw: string): Promise<unknown> {
-  if ((await getManaged()).server_url) return { ok: false, error: "This browser is managed by your organisation." };
   const serverUrl = validateServerUrl(String(serverUrlRaw ?? ""));
   if (!serverUrl) return { ok: false, error: "Enter the server address, starting with https://" };
+  // A policy-set browser may still be approved by an administrator, but only for its own server.
+  const managedUrl = (await getManaged()).server_url;
+  if (managedUrl && validateServerUrl(managedUrl) !== serverUrl) return { ok: false, error: "This browser is managed by your organisation." };
   const { os } = await chrome.runtime.getPlatformInfo();
   const state = newPairingState();
   try {
@@ -833,20 +838,53 @@ function platformName(): string {
   return String(ua?.platform ?? navigator.platform ?? "").slice(0, 60);
 }
 
+/** The policy's code was refused by the server: it is not tried again until the policy holds a new one. */
+async function managedCodeRefused(code: string): Promise<boolean> {
+  return (await chrome.storage.local.get("managedRefused")).managedRefused === (await sha256Hex(code.trim()));
+}
+
+let managedBusy = false;
+
+/**
+ * Connects with the server address and enrolment code from policy (written by
+ * PhishGuard Setup or an organisation). A browser that is already enrolled with
+ * that server, including a revoked one, is left alone: revocation is never undone here.
+ */
 async function managedAutoEnroll(): Promise<void> {
   const managed = await getManaged();
+  if (!managed.server_url || !managed.enrollment_code || managedBusy) return;
   const state = await getState();
-  if (!managed.server_url || !managed.enrollment_code) return;
   if (state.apiKey && validateServerUrl(managed.server_url) === state.serverUrl) return;
-  const res = await enroll(managed.server_url, managed.enrollment_code, managed.device_name ?? platformName());
-  if (!res.ok) await setState({ lastError: `Managed enrolment failed: ${res.error ?? "unknown error"}` });
+  if (await managedCodeRefused(managed.enrollment_code)) return;
+  managedBusy = true;
+  try {
+    const { os } = await chrome.runtime.getPlatformInfo();
+    const res = await enroll(managed.server_url, managed.enrollment_code, managed.device_name ?? defaultDeviceName(os));
+    if (res.ok) await chrome.storage.local.remove("managedRefused");
+    else if (res.refused) {
+      await chrome.storage.local.set({ managedRefused: await sha256Hex(managed.enrollment_code.trim()) });
+      await setState({ lastError: `Automatic connection was refused: ${res.error}` });
+    } else await setState({ lastError: `Waiting for the PhishGuard server: ${res.error ?? "it could not be reached."}` });
+  } finally {
+    managedBusy = false;
+  }
+}
+
+/** Once a minute: finish an automatic connection, or notice that an unreachable server is back. */
+async function reconnect(): Promise<void> {
+  const s = await getState();
+  if (!s.apiKey) await managedAutoEnroll();
+  else if (s.lastError && s.lastError !== REVOKED_MESSAGE) await refreshConnection();
 }
 
 // --------------------------------------------------------------- lifecycle --
 
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "sync") void syncBlockingRules();
-  if (a.name === "sweep") void sweepSessionAllows();
+  if (a.name === "sweep") {
+    void sweepSessionAllows();
+    void reconnect();
+  }
 });
 
 async function startup(): Promise<void> {

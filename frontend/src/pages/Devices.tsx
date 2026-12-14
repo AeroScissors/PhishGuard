@@ -60,10 +60,10 @@ function Install() {
     <section id="install" className="rounded-panel border border-rule bg-panel p-5">
       <h2 className="text-base font-semibold">Install the extension</h2>
       <ol className="mt-3 flex max-w-[75ch] list-decimal flex-col gap-2 pl-5 text-sm">
-        <li><a href="/downloads/phishguard-extension.zip" className="text-action hover:underline" download>Download phishguard-extension.zip</a> and unzip it.</li>
+        <li>On the computer that runs PhishGuard, PhishGuard Setup has already prepared the extension folder and copied its path. On another computer, <a href="/downloads/phishguard-extension.zip" className="text-action hover:underline" download>download phishguard-extension.zip</a> and unzip it.</li>
         <li>Open <code>chrome://extensions</code> in Chrome (type it into the address bar; web pages cannot link to it) and turn on Developer mode.</li>
-        <li>Choose Load unpacked, then pick the unzipped folder.</li>
-        <li>Click the PhishGuard icon in Chrome's toolbar and press Connect, then approve the browser on the page that opens.</li>
+        <li>Choose Load unpacked, then pick the folder.</li>
+        <li>On the computer where PhishGuard Setup ran, the extension connects by itself. Elsewhere, click the PhishGuard icon in Chrome's toolbar and press Connect, then approve the browser on the page that opens.</li>
       </ol>
       <p className="mt-3 max-w-[75ch] text-sm text-muted">Chrome installs extensions from outside the Chrome Web Store only in Developer mode, so these steps are manual.
         To roll the extension out to many managed computers, see docs/EXTENSION.md (managed deployment).</p>
@@ -73,7 +73,7 @@ function Install() {
 
 export function Devices() {
   const { can } = useAuth();
-  const { data, error, loading, reload } = useApi<{ items: any[] }>("/api/v1/devices");
+  const { data, error, loading, reload } = useApi<{ items: any[] }>("/api/v1/devices", undefined, 10_000); // a new browser shows up by itself
   const [target, setTarget] = useState<{ d: any; op: "revoke" | "rotate" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -93,7 +93,7 @@ export function Devices() {
       {msg ? <Notice tone="ok">{msg}</Notice> : null}
       <ErrorNote error={error} onRetry={reload} />
       <Panel title="Connected browsers" pad={false}>
-        {loading && !data ? <Loading /> : data && data.items.length === 0 ? <Empty title="No browsers connected yet">Follow the install steps above, then press Connect in the extension.</Empty> : data ? (
+        {loading && !data ? <Loading /> : data && data.items.length === 0 ? <Empty title="No browsers connected yet">Follow the install steps above. This list updates by itself.</Empty> : data ? (
           <Table head={["Device", "Status", "Last seen", "Extension", "Key", ""]}>
             {data.items.map((d) => (
               <tr key={d.id} className={d.status === "revoked" ? "text-muted" : ""}>

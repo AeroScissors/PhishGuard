@@ -61,6 +61,56 @@ Python packages are installed at the exact versions in
 
 ## Install on Windows
 
+### With PhishGuard Setup (recommended)
+
+Install Docker Desktop (WSL 2 backend) and Google Chrome, then double-click
+`PhishGuard-Setup.cmd` in the PhishGuard folder. It runs
+`installer/phishguard.ps1` and does the following, logging each step to
+`%LOCALAPPDATA%\PhishGuard\phishguard.log`:
+
+1. Starts Docker Desktop if it is not running, then runs
+   `docker compose up -d --build`.
+2. Asks Windows for administrator permission once (choose **Yes**) to:
+   - trust the gateway's self-signed certificate in the computer's Trusted Root
+     store (skipped when it is already trusted), and
+   - write the extension's Chrome policy under
+     `HKLM\Software\Policies\Google\Chrome\3rdparty\extensions\mdpfickmnmjgcfeflmkbmalfogdclakj\policy`:
+     `server_url` (this server) and `enrollment_code`, a single-use code that
+     expires after 24 hours, created with
+     `phishguard enrollment-code --replace` (which revokes Setup's earlier
+     unused code).
+   It then asks a running Chrome to re-read its policy
+   (`chrome.exe --refresh-platform-policy`), so no restart is needed.
+3. Downloads the extension package from the server and unpacks it to
+   `%LOCALAPPDATA%\PhishGuard\Chrome extension`. The extension has a fixed ID
+   (the `key` in its manifest), which the policy above is written for.
+4. Adds `PhishGuard` to the sign-in apps (`HKCU\...\CurrentVersion\Run`) and a
+   **PhishGuard** Start menu shortcut. At sign-in it starts Docker Desktop and
+   PhishGuard in the background; the shortcut opens the console.
+5. Opens the console in Chrome: the first-run setup page with the setup token
+   filled in, or the sign-in page.
+
+You then add the extension once: `chrome://extensions`, **Developer mode**,
+**Load unpacked**, and the folder above. Chrome does not let a program install
+an extension from outside the Chrome Web Store on a computer the organisation
+does not manage (no `--load-extension` in Chrome 137 and later; self-hosted
+force-install needs a domain-joined or cloud-managed browser), so this step
+stays manual. The extension then enrols itself with the code from the policy.
+
+If the permission prompt does not appear, look for a flashing shield on the
+taskbar; when it is refused or times out, Setup stops without changing
+Windows or Chrome. Run Setup again at any time to update or restart PhishGuard: a
+browser that is already connected keeps its connection, and a browser revoked
+in the console stays revoked. A code the server refuses is not tried again.
+
+`PhishGuard-Setup.cmd uninstall` asks for permission first, then removes the
+policy and certificate, stops the containers, and removes the sign-in entry,
+shortcut and extension folder. The database is kept; delete it with
+`docker compose down -v`. Remove the extension in `chrome://extensions`: until
+then it warns before opening sites, because no server can check them.
+
+### By hand
+
 1. Install Docker Desktop with the WSL 2 backend and start it.
 2. Install Git for Windows. The repository's `.gitattributes` keeps shell scripts
    with Linux line endings, so the default `core.autocrlf` setting is fine.
@@ -151,7 +201,9 @@ folder using **Load unpacked**, not the extension ZIP.
 
 ## Install the browser extension
 
-See [EXTENSION.md](EXTENSION.md). In short: download the ZIP from the console's
+On the computer where PhishGuard Setup ran, load the folder Setup prepared
+unpacked; the extension connects by itself. Elsewhere see
+[EXTENSION.md](EXTENSION.md). In short: download the ZIP from the console's
 **Browser extension** page, load it unpacked, press **Connect** in the popup and
 approve the browser in the console. For other servers use an enrolment code in
 the extension's settings, or deploy both through browser policy.

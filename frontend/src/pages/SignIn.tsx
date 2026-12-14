@@ -44,12 +44,18 @@ export function SignIn() {
   );
 }
 
+const SETUP_TOKEN = "phishguard-setup-token";
+
 export function Setup() {
   const { setUp } = useAuth();
   const navigate = useNavigate();
   const { hash } = useLocation();
   // The server prints a link ending in #token=...; use it once, then take it out of the address bar.
-  const [f, setF] = useState(() => ({ token: new URLSearchParams(hash.replace(/^#/, "")).get("token") ?? "", email: "", name: "", password: "", confirm: "" }));
+  const [f, setF] = useState(() => {
+    const fromLink = new URLSearchParams(hash.replace(/^#/, "")).get("token");
+    if (fromLink) sessionStorage.setItem(SETUP_TOKEN, fromLink); // this tab only, so a reload does not lose it
+    return { token: fromLink ?? sessionStorage.getItem(SETUP_TOKEN) ?? "", email: "", name: "", password: "", confirm: "" };
+  });
   useEffect(() => {
     if (new URLSearchParams(window.location.hash.replace(/^#/, "")).has("token")) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
@@ -60,7 +66,7 @@ export function Setup() {
     e.preventDefault();
     if (f.password !== f.confirm) { setError("The two passwords do not match."); return; }
     setBusy(true); setError("");
-    try { await setUp(f.token.trim(), f.email, f.name, f.password); navigate("/start?welcome=1"); } catch (err: any) { setError(err.message); } finally { setBusy(false); }
+    try { await setUp(f.token.trim(), f.email, f.name, f.password); sessionStorage.removeItem(SETUP_TOKEN); navigate("/start?welcome=1"); } catch (err: any) { setError(err.message); } finally { setBusy(false); }
   };
   return (
     <Frame title="Create the first administrator" intro="This server has no accounts yet. Enter the one-time setup token (the setup link fills it in) and create your administrator account.">

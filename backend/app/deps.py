@@ -61,7 +61,8 @@ def _load_session(request: Request, db: Session) -> tuple[User, AdminSession]:
     user = db.get(User, sess.user_id)
     if user is None or not user.active:
         raise APIError(401, "not_authenticated", "Sign in required.")
-    if now - sess.last_seen_at > timedelta(seconds=30):
+    # The console's automatic refreshes are not activity, so an unattended console still times out.
+    if now - sess.last_seen_at > timedelta(seconds=30) and request.headers.get("x-phishguard-background") != "1":
         sess.last_seen_at = now
         db.commit()
     return user, sess

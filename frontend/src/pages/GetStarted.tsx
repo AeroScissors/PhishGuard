@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { ApiError, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { POLICY_TEST_HOST } from "../lib/demo";
+import { ago } from "../lib/format";
 import { useApi } from "../lib/useApi";
 import { Button, ErrorNote, Loading, Notice, Page, Panel } from "../components/ui";
 import { UrlChecker } from "../components/UrlChecker";
@@ -81,12 +82,24 @@ function TrainedDetection() {
   return <Panel title="Trained detection"><div className="text-sm">{body}</div></Panel>;
 }
 
+type Browser = { id: string; name: string; status: string; last_seen_at: string | null };
+
 function ConnectedBrowsers() {
-  const { data, error } = useApi<{ items: { status: string }[]; total?: number }>("/api/v1/devices", { page_size: 200 });
-  if (error) return <p className="text-sm text-muted">The browser count could not be loaded.</p>;
+  // Refreshes by itself, so a browser appears here as soon as it connects.
+  const { data, error } = useApi<{ items: Browser[] }>("/api/v1/devices", { page_size: 200 }, 5000);
+  if (error) return <p className="text-sm text-muted">The connected browsers could not be loaded.</p>;
   if (!data) return null;
-  const n = data.items.filter((d) => d.status !== "revoked").length;
-  return <p className="text-sm"><span className="num font-semibold">{n}</span> {n === 1 ? "browser is" : "browsers are"} connected to this server.</p>;
+  const live = data.items.filter((d) => d.status !== "revoked");
+  if (!live.length) return <p className="text-sm text-muted" role="status">Waiting for a browser to connect. This page updates by itself.</p>;
+  return (
+    <div role="status" className="text-sm">
+      <p><span className="num font-semibold">{live.length}</span> {live.length === 1 ? "browser is" : "browsers are"} connected to this server.</p>
+      <ul className="mt-1 flex flex-col gap-1">
+        {live.slice(0, 5).map((d) => <li key={d.id}><span className="font-medium">✓ {d.name}</span> <span className="text-muted">last seen {ago(d.last_seen_at)}</span></li>)}
+      </ul>
+      {live.length > 5 ? <p className="mt-1"><Link to="/devices" className={lk}>See all browsers</Link></p> : null}
+    </div>
+  );
 }
 
 function PolicyTest() {
@@ -129,12 +142,12 @@ export function GetStarted() {
       <Panel title="2. Understand a verdict">
         <p className="text-sm">Every verdict explains in plain English which signals made a link look risky. <Link to="/verdicts" className={lk}>Open Verdict history</Link></p>
       </Panel>
-      <Panel title="3. Install the browser extension">
-        <p className="text-sm">Download the extension and load it into Chrome. <Link to="/devices#install" className={lk}>See the install steps</Link></p>
+      <Panel title="3. Add the extension to Chrome">
+        <p className="text-sm">PhishGuard Setup prepared the extension folder. In <code>chrome://extensions</code> turn on Developer mode, choose Load unpacked and pick that folder. <Link to="/devices#install" className={lk}>See the install steps</Link></p>
       </Panel>
-      <Panel title="4. Connect the extension">
+      <Panel title="4. Browser connected">
         <div className="flex flex-col gap-2">
-          <p className="text-sm">Click the PhishGuard icon in Chrome's toolbar and press Connect, then approve the browser on the page that opens.</p>
+          <p className="text-sm">On the computer where PhishGuard Setup ran, the extension connects by itself. On other computers, click the PhishGuard icon, press Connect and approve the browser.</p>
           <ConnectedBrowsers />
         </div>
       </Panel>

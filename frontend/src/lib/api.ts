@@ -26,8 +26,9 @@ export function withQuery(path: string, q?: Query): string {
   return s ? `${path}?${s}` : path;
 }
 
-export async function api<T = any>(method: string, path: string, body?: unknown, q?: Query): Promise<T> {
+export async function api<T = any>(method: string, path: string, body?: unknown, q?: Query, background = false): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
+  if (background) headers["X-PhishGuard-Background"] = "1"; // an automatic refresh, not user activity: the idle timeout still applies
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET" && method !== "HEAD") {
     const t = csrfToken();
@@ -63,7 +64,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   return data as T;
 }
 
-export const get = <T = any>(path: string, q?: Query) => api<T>("GET", path, undefined, q);
+export const get = <T = any>(path: string, q?: Query, background = false) => api<T>("GET", path, undefined, q, background);
 export const post = <T = any>(path: string, body?: unknown) => api<T>("POST", path, body ?? {});
 export const put = <T = any>(path: string, body: unknown) => api<T>("PUT", path, body);
 export const patch = <T = any>(path: string, body: unknown) => api<T>("PATCH", path, body);

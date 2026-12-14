@@ -143,6 +143,36 @@ def cmd_setup_token(args) -> int:
     return 0
 
 
+def cmd_enrollment_code(args) -> int:
+    """Print a new browser enrolment code. PhishGuard Setup gives it to Chrome as policy."""
+    from datetime import timedelta
+
+    from .audit import audit
+    from .models import EnrollmentCode, utcnow
+    from .security import keyed_hash, new_enrollment_code, normalise_enrollment_code
+
+    if not 1 <= args.max_uses <= 1000 or not 1 <= args.hours <= 24 * 30:
+        print("error: --max-uses must be 1-1000 and --hours 1-720", file=sys.stderr)
+        return 2
+    code = new_enrollment_code()
+    norm = normalise_enrollment_code(code)
+    with _db() as db:
+        if args.replace:  # one unused code per label at a time, so a re-run leaves no spare code behind
+            unused = select(EnrollmentCode).where(EnrollmentCode.label == args.label, EnrollmentCode.revoked.is_(False),
+                                                  EnrollmentCode.uses < EnrollmentCode.max_uses)
+            for old in db.execute(unused).scalars():
+                old.revoked = True
+        row = EnrollmentCode(code_hash=keyed_hash(norm), code_hint=norm[:4], label=args.label,
+                             expires_at=utcnow() + timedelta(hours=args.hours), max_uses=args.max_uses)
+        db.add(row)
+        db.flush()
+        audit(db, actor_type="system", actor_id=None, actor_label="cli", action="enrollment_code.created",
+              target_type="enrollment_code", target_id=row.id, details={"label": args.label, "max_uses": args.max_uses})
+        db.commit()
+    print(code)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="phishguard")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -181,6 +211,12 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--feed")
     s.set_defaults(func=cmd_sync_feeds)
     sub.add_parser("setup-token", help="print the one-time initial setup token").set_defaults(func=cmd_setup_token)
+    c = sub.add_parser("enrollment-code", help="print a new browser enrolment code (single-use by default)")
+    c.add_argument("--label", default="PhishGuard Setup")
+    c.add_argument("--max-uses", type=int, default=1)
+    c.add_argument("--hours", type=int, default=24, help="lifetime in hours (1-720)")
+    c.add_argument("--replace", action="store_true", help="revoke earlier codes with the same label first")
+    c.set_defaults(func=cmd_enrollment_code)
     args = p.parse_args(argv)
     return args.func(args)
 

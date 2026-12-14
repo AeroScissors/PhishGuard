@@ -12,3 +12,6 @@ Dockerfile  text eol=lf
 *.png       binary
 *.woff2     binary
 *.skops     binary
+# Windows scripts: cmd.exe needs CRLF; Windows PowerShell is happiest with it too.
+*.cmd       text eol=crlf
+*.ps1       text eol=crlf

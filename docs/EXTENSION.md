@@ -13,6 +13,23 @@ npm run package        # builds dist/ and writes phishguard-extension-<version>.
 
 `dist/` is the unpacked extension. The ZIP holds the same files.
 
+## With PhishGuard Setup (Windows)
+
+On the computer where `PhishGuard-Setup.cmd` ran, open `chrome://extensions`,
+turn on Developer mode, choose **Load unpacked** and pick
+`%LOCALAPPDATA%\PhishGuard\Chrome extension`. Nothing else: Setup gave Chrome
+the server address and a single-use enrolment code as policy for this
+extension's fixed ID (`mdpfickmnmjgcfeflmkbmalfogdclakj`), and the extension
+enrols itself, usually within seconds. See
+[INSTALLATION.md](INSTALLATION.md#with-phishguard-setup-recommended).
+
+After that it reconnects by itself: once a minute it retries an unreachable
+server, and after a Chrome or Windows restart it keeps its key. A browser
+revoked in the console is never re-enrolled automatically, even when Setup runs
+again with a new code; an administrator approves it again with **Reconnect** in
+the popup. A code the server refuses is remembered (as a hash) and not retried;
+the popup says so and offers **Connect** with an administrator's approval.
+
 ## Install by hand (one browser)
 
 1. Open `chrome://extensions` (or `edge://extensions`), turn on Developer mode,
@@ -46,7 +63,7 @@ The extension reads these keys from browser policy
 | Key | Meaning |
 | --- | --- |
 | `server_url` | HTTPS address of the PhishGuard server. When set, users cannot change or remove the enrolment. |
-| `enrollment_code` | A multi-use enrolment code created in the console. The extension enrols itself on start. |
+| `enrollment_code` | An enrolment code: multi-use from the console, or the single-use code PhishGuard Setup creates. The extension enrols itself when the code appears and retries every minute while the server cannot be reached; a code the server refuses is not retried. A revoked browser is not re-enrolled. |
 | `device_name` | Optional name shown in the console. Defaults to the platform name. |
 | `offline_behaviour` | `allow`, `warn` or `block` when the server cannot be reached. Overrides the server setting. |
 
@@ -70,8 +87,10 @@ Steps:
    - Force-install with `ExtensionInstallForcelist`, so users cannot turn it off.
 4. Revoke the multi-use code in the console when the rollout is finished.
 
-Managed deployment has not been tested in this release (no managed browser was
-available); the policy keys are read by the code and covered only by its design.
+The registry policy path was tested with PhishGuard Setup on Windows 11 Home and
+Chrome 159 (`server_url` and `enrollment_code`, written under HKLM).
+Force-install, Edge, Google Admin console and Intune have not been tested (no
+managed browser was available).
 
 ## Permissions and why
 

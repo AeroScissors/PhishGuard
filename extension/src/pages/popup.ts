@@ -56,6 +56,7 @@ async function load(): Promise<void> {
   setStatus("", "Checking protection…", "");
   showConnected(null);
   let s = await send({ type: "status" });
+  if (!s?.enrolled && s?.managed) s = await send({ type: "status", refresh: true }); // try the automatic connection now
   const connected = Boolean(s?.enrolled);
   $<HTMLInputElement>("url").disabled = $<HTMLButtonElement>("check").disabled = !connected;
   $("check-note").textContent = connected ? "" : "Connect this browser to PhishGuard to check links.";
@@ -63,7 +64,14 @@ async function load(): Promise<void> {
 
   if (!connected) {
     if (s?.managed) {
-      setStatus("warn", "Not connected", "Your organisation manages PhishGuard for this browser. It is still connecting; try again in a moment.");
+      const host = s.managedServerUrl ? new URL(s.managedServerUrl).host : "the PhishGuard server";
+      if (s.autoConnectRefused) {
+        setStatus("bad", "Not connected", `${s.lastError} Run PhishGuard Setup again, or connect with an administrator's approval.`,
+          s.managedServerUrl ? { label: "Connect", run: () => void pair(s.managedServerUrl) } : undefined);
+      } else {
+        setStatus("warn", "Connecting…", s.lastError ? `${s.lastError} PhishGuard tries again every minute.` : `This browser connects to ${host} automatically.`,
+          { label: "Try again", run: () => void load() });
+      }
       return;
     }
     const probe = await send({ type: "probeServer" });
@@ -77,8 +85,8 @@ async function load(): Promise<void> {
 
   s = await send({ type: "status", refresh: true });
   if (s.revoked) {
-    setStatus("bad", "Disconnected", "This browser was disconnected by your administrator.",
-      s.managed ? undefined : { label: "Reconnect", run: () => void pair(s.serverUrl) });
+    setStatus("bad", "Disconnected", "This browser was disconnected by your administrator. Only an administrator can approve it again.",
+      { label: "Reconnect", run: () => void pair(s.serverUrl) });
     showConnected("Disconnected", s);
   } else if (s.lastError) {
     setStatus("bad", "Protection is not working", `Links cannot be checked right now. ${OFFLINE[s.offlineBehaviour] ?? ""}`.trim(), { label: "Try again", run: () => void load() });

@@ -59,36 +59,47 @@ reviews.
 
 ## Install
 
-Needs Docker Desktop (or Docker Engine with Compose v2), 2 CPU cores and 4 GB
-RAM.
+On a Windows computer with [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/)
+and Google Chrome (2 CPU cores and 4 GB RAM for Docker):
 
-```bash
-git clone https://github.com/AeroScissors/PhishGuard.git
-cd PhishGuard
-git checkout develop
-docker compose up -d --build
-docker compose exec backend phishguard setup-token
-```
+1. Download PhishGuard (`git clone https://github.com/AeroScissors/PhishGuard.git`, or
+   the ZIP) and double-click **`PhishGuard-Setup.cmd`**. When Windows asks for
+   administrator permission, choose **Yes**: Setup uses it once, to trust
+   PhishGuard's certificate and to give Chrome the extension's settings. Setup
+   then builds and starts PhishGuard (the first run takes several minutes) and
+   opens the console in Chrome.
+2. **Create the administrator** in the Chrome tab that opens.
+3. **Add the extension to Chrome.** Type `chrome://extensions` in the address
+   bar, turn on **Developer mode**, choose **Load unpacked** and pick the folder
+   Setup names (`%LOCALAPPDATA%\PhishGuard\Chrome extension`; Setup puts its
+   path on the clipboard). Chrome only accepts extensions from outside the
+   Chrome Web Store this way, so this is the one step you do yourself.
 
-1. **Trust the certificate** (local Windows trial; on a server use your own
-   certificate). Then restart Chrome:
+That is all. The extension connects to PhishGuard by itself, with no server
+address, token or pairing code to enter. The console's **Get started** page
+shows the browser within seconds, and the popup shows **Protection active**.
+PhishGuard starts again when you sign in to Windows, and the extension
+reconnects by itself after Chrome, Windows or PhishGuard restart.
 
-   ```powershell
-   docker compose cp gateway:/etc/nginx/tls/tls.crt "$env:TEMP\phishguard-local-tls.crt"
-   Import-Certificate -FilePath "$env:TEMP\phishguard-local-tls.crt" -CertStoreLocation Cert:\CurrentUser\Root
-   ```
+Good to know:
 
-2. **Create the administrator:** open the link `setup-token` printed
-   (`https://localhost/setup#token=...`; the token is filled in).
-3. **Install the extension:** in the console open **Browser extension**,
-   download `phishguard-extension.zip` and unzip it. In `chrome://extensions`
-   turn on **Developer mode**, choose **Load unpacked** and pick the folder.
-4. **Connect it:** click the PhishGuard icon, press **Connect**, then **Approve
-   and connect** in the console tab that opens. The popup shows **Protection
-   active**. (Only an administrator can approve; the pairing code is single-use
-   and expires after 10 minutes.)
+- Chrome shows **Managed by your organisation**. That is how Setup gives the
+  extension its server address and a single-use enrolment code (a Chrome
+  policy for this extension only).
+- Setup's enrolment code works once and expires after 24 hours; running Setup
+  again makes a new one. A browser revoked in the console stays disconnected,
+  also when Setup runs again: only an administrator can approve it again
+  (popup, **Reconnect**).
+- While PhishGuard is not running, for example in the first minute or two
+  after Windows starts while Docker Desktop starts, the extension warns before
+  opening sites it cannot check. An administrator can change this in
+  **Settings**, "When the server cannot be reached".
+- Run `PhishGuard-Setup.cmd` again to update or restart PhishGuard.
+  `PhishGuard-Setup.cmd uninstall` removes it from Windows and Chrome's
+  settings (your data stays in Docker); then remove the extension in
+  `chrome://extensions`.
 
-Company CA certificates, other servers, employee computers, policy deployment,
+Linux, servers, company certificates, other computers, policy deployment,
 backups and a command-line install check are in
 [Installation](docs/INSTALLATION.md) and [Extension](docs/EXTENSION.md).
 
