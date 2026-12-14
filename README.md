@@ -247,9 +247,11 @@ in the [Test report](docs/TEST_REPORT.md).
 - [Model integration](docs/MODEL_INTEGRATION.md)
 - [ML training handover](docs/ML_TRAINING_HANDOVER.md)
 - [Final report](docs/FINAL_REPORT.md)
+- [Acceptance checklist](docs/ACCEPTANCE_CHECKLIST.md)
 
 ## Status
 
 Pre-release, under review on the `develop` branch. The
 [Final report](docs/FINAL_REPORT.md) lists what is complete, partial, unverified
-and deferred.
+and deferred, and the [Acceptance checklist](docs/ACCEPTANCE_CHECKLIST.md)
+checks each requirement of the original brief.

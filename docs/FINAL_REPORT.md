@@ -8,6 +8,77 @@ complete below was built and exercised by at least one of those runs.
 detection targets, the heuristic rules catch only a small share of phishing on
 independent data, and several environments were not tested (see "Untested" and "Unverified").
 
+## Sixth round: final QA and acceptance (14 December 2026)
+
+The acceptance check against every mandatory requirement of the original brief
+is in [ACCEPTANCE_CHECKLIST.md](ACCEPTANCE_CHECKLIST.md). Sections for earlier
+rounds below are kept as the record; where they differ, this section and the
+checklist are current.
+
+### Completed
+
+- **Model onboarding.** `xgb-multisource-v1` is the recommended model. The
+  Models page has a four-step setup panel (review results, thresholds 88.10 and
+  98.41, start mode, activate with a reason and confirmation).
+- **Conservative start.** A model can only be activated in *monitoring only*
+  (the model is scored and recorded, the rules decide) or *warnings only* (the
+  model decides but never blocks). Blocking by the model is a separate step with
+  a second confirmation. The Models page counts what the model did or would have
+  done on this server's traffic and lists links it rated higher than the rules;
+  each verdict shows the model's monitoring result with its explanations.
+- **Policies and threat intelligence with the model.** Block over allow, allow
+  over the model, and exact threat-feed matches decide in all three modes
+  (live verification, 37 of 37 checks).
+- **Features, inference and explanations.** All 63 features stored per verdict;
+  TreeSHAP explanations in plain words; 6,000 real URLs gave the same decision
+  through real Chromium's URL parser and the server in 5,999 cases.
+- **Retraining on real data, comparison, registration, activation and
+  rollback** (9 of 9 checks). **Defect fixed:** rollback left the newer model's
+  thresholds in place; it now restores the previous ones.
+- **False-positive reporting and review** from the extension's key through
+  approval and export.
+- **Flaky tests.** None left: 10 repeated full end-to-end runs passed (260 of
+  260 tests).
+- **Redirect coverage.** Server redirects are now checked when the redirect
+  happens, before the destination answers (new test failed on the old code).
+- **Console review.** Every page captured at desktop and phone width in two
+  states; six defects fixed (models all named "1.0.0", "[object Object]" on
+  Retraining, a date column off screen, a clipped table on phones, a clipped
+  "Why" table, dashboard rows without the action).
+- **Security and code audit.** Ruff with security rules, pip-audit and npm
+  audit clean; every admin route needs a signed-in role and every extension
+  route a device key.
+- **Fresh-clone install** from the README with a no-cache build: smoke test
+  30 of 30, both shipped models installed, onboarding clicked through in the
+  built console.
+
+### Partial
+
+- **Detection targets not met.** At 88.10 the model caught 67.1% of independent
+  phishing at 1.50% legitimate warnings; at 98.41, 50.0% at 0.19% (round-5
+  evaluation, as reported in the model's `metrics.json`). This is why it starts
+  in a mode that cannot block.
+- **Navigation coverage.** Typed addresses and redirects are checked as the
+  navigation starts; the site may already have the request. Single-page app
+  routes, iframes, downloads and the context menu are not checked or not tested.
+- **Retraining** runs from the server command line, not from the console.
+
+### Not verified
+
+- Real Gmail, Outlook on the web and Google Search with the extension (no
+  signed-in accounts were used; Google is not reachable from this network).
+- Microsoft Edge, managed installation, Docker on Windows or macOS.
+- Live PhishTank and OpenPhish downloads.
+- Detection quality on real company traffic.
+
+### Deferred
+
+- Turning on blocking by the model (the administrator's decision after
+  reviewing monitoring results).
+- Further model training or comparison (by request).
+- The URL sandbox, multi-factor sign-in, store publishing of the extension.
+- Merging into `main`.
+
 ## Fifth round: trained XGBoost model (13-14 December 2026)
 
 ### Tested
@@ -257,9 +328,13 @@ fixture. **No model was trained and no metrics exist.**
 
 ## Before using in production
 
-1. Run the extension against the real webmail and search sites your staff use.
-2. Collect a few weeks of verdicts with Warn instead of Block, review false
-   positives, and tune thresholds and allow lists.
-3. Replace the self-signed certificate and deploy the extension by policy.
-4. Decide on threat feeds and accept their terms if you want them.
-5. Set up backups of the database and the secrets volume.
+1. Run the extension against the real webmail and search sites your staff use,
+   signed in, with a few known-safe and known-bad test links.
+2. Activate `xgb-multisource-v1` in monitoring mode and collect a few weeks of
+   verdicts. Review the "Model results on your traffic" list and false-positive
+   reports, and allow-list the legitimate sites the model flags.
+3. Move to warnings only, then consider blocking only if the warnings on your
+   own traffic are acceptable.
+4. Replace the self-signed certificate and deploy the extension by policy.
+5. Decide on threat feeds and accept their terms if you want them.
+6. Set up backups of the database and the secrets volume.

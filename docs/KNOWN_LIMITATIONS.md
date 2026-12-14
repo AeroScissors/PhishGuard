@@ -9,7 +9,11 @@ in practice.
   `xgb-multisource-v1`, caught 67.1% of phishing links on independent data
   while warning on 1.50% of legitimate links (targets: over 90% and under 1%).
   It catches far fewer phishing home pages (45.7%) than phishing links with a
-  path (79.6%). It is registered but not active.
+  path (79.6%). It is registered but not active until an administrator
+  activates it, and it starts in monitoring-only or warnings-only mode.
+  These figures come from the round-5 evaluation (written into the model's
+  `metrics.json` by that run); PhishGuard shows them as reported and has no
+  measurement on real company traffic.
 - **The XGBoost model warns on some popular and small legitimate sites.** On a
   hand-picked set of 116 hard legitimate links it warned on 10.3%, including
   Google Docs and Drive links, Zoom, Apple sign-in, a bank's online banking page
@@ -54,8 +58,11 @@ in practice.
   started.
 - **Google Search results now go through an opaque redirect**
   (`/goto?url=<token>`, seen on a real results page on 13 December 2026), so
-  their destination is checked only by the fallback, after Google forwards the
-  browser. See BROWSER_LIMITATIONS.md.
+  their destination is checked only after Google forwards the browser. If
+  Google forwards with an HTTP redirect, the check now starts at the redirect
+  (since 14 December 2026), usually before the destination renders; the request
+  to the destination is still sent. Real Google Search was not tested with the
+  extension. See BROWSER_LIMITATIONS.md.
 - **Some navigations are checked only after the browser starts loading them:**
   typed addresses, bookmarks, links opened from other apps, redirects, and
   anything the click handler cannot see. A warning still replaces the page, but
@@ -129,9 +136,17 @@ in practice.
   to the score but can split credit unevenly between features that work
   together. XGBoost models get exact TreeSHAP values.
 - **Suggested thresholds are applied only on request.** A model's recommended
-  thresholds appear on the Models page and are applied when the administrator
-  ticks the option while activating. Rolling back does not restore the earlier
-  thresholds; reset them in Settings.
+  thresholds appear on the Models page and are applied by the setup panel, or
+  when the administrator ticks the option while activating. Rolling back
+  restores the thresholds in effect before that activation; switching models
+  with **Activate** on another row does not.
+- **Monitoring mode counts are this server's own records.** The "Model results
+  on your traffic" panel counts verdicts stored with a model result; cached
+  verdicts and checks made before activation are not scored retroactively.
+  A link the model flags in monitoring mode is not proof of phishing.
+- **Warnings-only mode still warns on false positives.** At 88.10 the model
+  warned on 1.50% of independent legitimate links; employees see those
+  warnings and can continue.
 - **xgboost-cpu has no macOS wheel.** The server image is Linux; training on
   macOS needs the `xgboost` package of the same version.
 - **Model metrics are not verified for externally trained models.** They come

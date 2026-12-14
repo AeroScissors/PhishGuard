@@ -232,6 +232,10 @@ and returns `{items, total, page, pages}`. Reports take `date_from` and `date_to
 | POST | `/api/v1/models/{model_id}/activate` | admin |
 | POST | `/api/v1/models/{model_id}/rollback` | admin |
 | POST | `/api/v1/models/deactivate` | admin |
+| GET | `/api/v1/models/onboarding` | viewer |
+| GET | `/api/v1/models/enforcement` | viewer |
+| POST | `/api/v1/models/enforcement` | admin |
+| GET | `/api/v1/models/monitoring?days=7` | viewer |
 | GET | `/api/v1/retraining` | viewer |
 | POST | `/api/v1/retraining` | admin |
 | GET | `/api/v1/retraining/{job_id}` | viewer |
@@ -244,6 +248,33 @@ model did not load) and `recommended_thresholds` (`null`, or `suspicious`,
 `high` from 0 to 1, `selected_on`, `method`). These fields were added in round 4;
 no field was removed or renamed. Recommended thresholds are informational: the
 model thresholds in `/api/v1/settings` decide.
+
+**Enforcement modes (round 6).** A trained model runs in one of three modes,
+stored as `model_enforcement` and shown in `GET /api/v1/models/status`:
+
+- `monitor` (default): the model scores every check and the result is stored
+  on the verdict as `shadow` (model version, risk level, would-be action, score,
+  explanations); the heuristic rules decide what the browser sees. The browser
+  never receives the shadow result.
+- `warn_only`: the model decides, but a `block` from the model becomes `warn`;
+  such verdicts have `action_capped: true`.
+- `enforce`: the model's verdicts follow the configured actions.
+
+Block-list rules, allow-list rules and exact threat-feed matches apply in
+every mode. `POST /api/v1/models/{model_id}/activate` takes
+`{confirm: true, reason, apply_recommended_thresholds, enforcement}`, where
+`enforcement` is `monitor` (default) or `warn_only`; `enforce` is refused
+(422). `POST /api/v1/models/enforcement` takes `{mode, confirm, reason}`;
+`enforce` needs `confirm: true` (otherwise 400) and an active model
+(otherwise 409). `PUT /api/v1/settings` cannot change the mode (422).
+Activation saves the trained-model thresholds in effect, and rollback restores
+them; rollback and deactivation return the mode to `monitor`. Every change is
+audited. `GET /api/v1/models/onboarding` returns the recommended model, its
+evaluation report (as reported by its training run), the suggested thresholds
+on the 0 to 100 scale and the current mode. `GET /api/v1/models/monitoring`
+counts checks with the model over a period and lists links the model rated
+higher than the rules. Verdicts gain `enforcement_mode`, `action_capped`,
+`model_would` and, in the detail view, `shadow`.
 
 `GET /api/v1/retraining` returns the jobs plus `training_configured: true`,
 `training_status_text` and `retrain_command` (the server command that trains).

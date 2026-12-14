@@ -47,7 +47,25 @@ chosen on validation sites, and its `metrics.json` holds the test-split and
 independent results. On independent data it caught 67.1% of phishing links at
 a 1.50% legitimate warning rate, short of the 90% and 1% targets, so it is
 installed and registered like the other model and never activated
-automatically.
+automatically. It is the recommended model (`PHISHGUARD_RECOMMENDED_MODEL_ID`,
+default `xgb-multisource-v1`): the console's **Set up trained detection** panel
+shows its evaluation report and activates it with those thresholds (88.10 and
+98.41 on the 0 to 100 scale) in monitoring-only or warnings-only mode.
+
+## Enforcement modes for trained models
+
+| Mode | What the model does | Who decides what the browser sees |
+|---|---|---|
+| `monitor` (default after every activation) | Scores every check; the result is stored on the verdict as `shadow` with its explanations | The heuristic rules |
+| `warn_only` | Decides the verdict; a `block` becomes `warn` (`action_capped: true`) | The model, but it never blocks |
+| `enforce` | Decides the verdict with the actions in Settings | The model |
+
+`enforce` cannot be chosen at activation; it needs a separate
+`POST /api/v1/models/enforcement` with `confirm: true` (console: **What the
+model may do**, second confirmation). Allow and block lists and exact
+threat-feed matches decide first in every mode. The **Model results on your
+traffic** panel counts what the model did or would have done and lists links it
+rated higher than the rules, for review before turning on blocking.
 
 ## Detection modes
 
@@ -113,7 +131,8 @@ default, both editable in Settings.
 |---|---|---|---|
 | Register | Models → Scan for models | `POST /api/v1/models/scan` (admin) | `phishguard register-models` |
 | Inspect | Models page | `GET /api/v1/models`, `GET /api/v1/models/status` | — |
-| Activate | Tick the confirmation (and, optionally, the suggested thresholds), Activate | `POST /api/v1/models/{id}/activate` with `{"confirm": true}`, optionally `"apply_recommended_thresholds": true` (admin) | — |
+| Activate | Set up trained detection panel, or Activate on a model row: start mode, reason, confirmation, optionally the suggested thresholds | `POST /api/v1/models/{id}/activate` with `{"confirm": true}`, optionally `"apply_recommended_thresholds": true` and `"enforcement": "monitor"` or `"warn_only"` (admin) | — |
+| Change mode | What the model may do | `POST /api/v1/models/enforcement` `{mode, confirm, reason}` (admin) | — |
 | Roll back | Roll back | `POST /api/v1/models/{id}/rollback` (admin) | — |
 | Use heuristics | Use heuristic rules | `POST /api/v1/models/deactivate` (admin) | — |
 
@@ -125,8 +144,11 @@ model whose manifest has none (checked before anything changes), and
 `409 already_active`. With `apply_recommended_thresholds`, the model's
 suggested thresholds become the trained-model thresholds in Settings (as
 risk scores, probability times 100) and the audit entry records the old and new
-values. Rollback leaves the thresholds as they are. Every lifecycle action is
-written to the audit log.
+values. Activation saves the trained-model thresholds in effect on the new model's
+record, and rollback restores them (recorded in the audit entry); before
+14 December 2026 rollback left the suggested thresholds in place, which this
+round fixed. Rollback and deactivation return the mode to `monitor`. Every
+lifecycle action is written to the audit log.
 
 Rollback is allowed only on the active model. It reactivates the model that was
 active before it if that one still validates; otherwise it returns to

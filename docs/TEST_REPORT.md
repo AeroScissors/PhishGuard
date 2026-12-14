@@ -1,12 +1,115 @@
 # Test report
 
-Results of the runs made on 13 December 2026 on the `develop` branch, on Linux
+Results of the runs made on 13 and 14 December 2026 on the `develop` branch, on Linux
 (x86-64, CPU only). Each number below comes from a run whose machine-readable
 output is kept with the release notes (JUnit XML for pytest, JSON for Vitest and
 Playwright). Nothing here was estimated.
 
 All test data uses reserved or synthetic names (`.test`, `.example`,
 `192.0.2.0/24`). No test contacts a real phishing site or a real threat feed.
+
+## Sixth round: final QA and acceptance (14 December 2026)
+
+Runs on the final `develop` code (head after commit `96c50f0` plus the
+documentation commit). These numbers replace earlier ones where they differ.
+Raw outputs are in `final/test-results/` with the release deliverables.
+
+### Test suites
+
+| Suite | Result |
+|---|---|
+| Detection engine | **127 passed** |
+| Backend API (real PostgreSQL 16 and Redis), including new tests for the three enforcement modes, onboarding, monitoring and rollback of thresholds | **119 passed**, 0 failed |
+| Threat intelligence | **8 passed** |
+| Model pipeline | **2 passed** |
+| Admin console unit (Vitest), TypeScript check and production build | **19 passed**; typecheck clean; build OK |
+| Extension unit (Vitest) and TypeScript check | **26 passed**; typecheck clean |
+| Extension end-to-end, real Chromium, fresh backend per run | **10 repeated runs of the 26-test suite: all passed (260 of 260)**; after the redirect change, **3 runs of 27 tests: all passed** |
+| Ruff with security rules (`E4,E7,E9,F,B,S`), repository `ruff.toml` | clean (2 small findings fixed) |
+| `pip-audit` on `deploy/backend/constraints.txt` | no known vulnerabilities |
+| `npm audit` (console and extension, production and all) | 0 vulnerabilities |
+| Docker Compose from a fresh clone of `develop`, `--no-cache` build, fresh volumes, README steps only | all services healthy; migrations 0001 to 0004; both shipped models installed, neither active; **smoke test with `--model-cycle`: 30 of 30 checks passed**; onboarding clicked through in the built console in real Chromium |
+
+The only addition to the README steps was the HTTPS-inspection CA of this test
+network in `deploy/certs/`, as `deploy/certs/README.md` describes. It is ignored
+by git and was not committed.
+
+### Live verification of the model workflow
+
+`live_verify.py` drove a real server (PostgreSQL, Redis, the final code) over
+HTTP with an enrolled device key. Before retraining, **37 of 37** checks passed:
+
+- the onboarding endpoint offers `xgb-multisource-v1` with thresholds 88.10 and
+  98.41 and the independent results 67.1% / 1.50% exactly as its `metrics.json`
+  reports them;
+- activation cannot jump to `enforce` (422), needs `confirm` and starts in
+  `monitor`; heuristic thresholds are not changed;
+- in `monitor` the rules decide, the browser response carries no model result,
+  and the verdict stores the model's result with TreeSHAP explanations and all
+  63 features;
+- in `warn_only` a High-risk model verdict is a warning, never a block;
+  `enforce` needs a confirmation; each change is audited;
+- in all three modes a block-list rule wins over an allow-list rule, an
+  allow-list rule overrides the model, and an exact threat-feed match decides;
+- a false-positive report sent with the extension's key is pending, is left out
+  of exports until approved, is exported with label 0 and the 63 features after
+  approval, and the extension sees the outcome.
+
+Then `phishguard retrain --algorithm xgboost` ran on 50,000 real labelled URLs
+(25,000 from the Phishing.Database active list, 25,000 from a Common Crawl
+shard) plus the approved report: 13 seconds, split by site (0 sites shared),
+test precision 0.967, recall 0.978, false positive rate 3.66%, registered and
+not activated, compared with the active model on the same 10,555 rows. **These
+numbers check the pipeline only**: each class came from one source, so the
+model can learn the source, and they are not comparable with the independent
+evaluation of `xgb-multisource-v1`. After retraining, **9 of 9** checks passed:
+the new model was registered and inactive, activated in `warn_only`, explained
+its verdicts, and rollback returned to `xgb-multisource-v1` in `monitor` with
+its thresholds 88.10 and 98.41 restored, then to heuristics.
+
+**Defect found and fixed:** rolling back a model that had been activated with
+its suggested thresholds left those thresholds in place, so the previous model
+ran at the wrong thresholds (31.22 and 74.03 instead of 88.10 and 98.41).
+Activation now records the thresholds in effect and rollback restores them
+(migration 0004, regression test).
+
+### Feature parity with real Chromium
+
+6,000 real URLs (from the phishing and Common Crawl samples) were parsed by
+real Chromium's URL parser and normalised by the extension's code, then
+featurised and scored, and compared with the server's own normalisation:
+5,996 gave identical URL text and identical 63 features; 5,999 of 6,000 gave the
+same decision at 88.10. The differences came from Chromium percent-encoding
+apostrophes and `<`, and dropping an empty `?`, which change `url_length`,
+`query_length`, `digit_count`, `url_entropy` and `percent_encoded_count`.
+The largest probability difference was 0.114.
+
+### Browser coverage change
+
+A new end-to-end test follows a link to a safe page that redirects (HTTP 302)
+to a phishing-looking page that takes 6 seconds to answer. With the old code
+the warning appeared after 6.1 seconds, when the page answered (test failed).
+The extension now starts the check at `webRequest.onBeforeRedirect`, and the
+warning appears before the page answers (test passed in 3 of 3 full runs).
+
+### Console review
+
+Every page was captured on desktop (1366 px) and phone (390 px) width in two
+states (heuristics with the setup panel; model in monitoring mode), with a check
+for horizontal page overflow (none) and console errors (none apart from the
+expected 401 before sign-in). Defects found and fixed: registered models were
+all labelled "1.0.0"; retraining label counts showed "[object Object]"; the
+verdict history pushed the date column off screen; the evaluation table was
+clipped on phones; the "Why" table on the verdict page was clipped beside the
+verdict panel; the dashboard's recent list did not say what action was taken.
+
+### Not tested this round
+
+- Real Gmail, Outlook on the web and Google Search with the extension: no
+  account was signed in, and this network refuses direct requests to Google.
+- Microsoft Edge, managed installation by policy, Docker on Windows or macOS.
+- Real company traffic; any detection measurement beyond the round-5
+  evaluation and the pipeline check above.
 
 ## Fifth round: trained XGBoost model (13-14 December 2026)
 
