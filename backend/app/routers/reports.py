@@ -66,6 +66,8 @@ def summary(ctx: AdminContext = Depends(require_viewer), db: Session = Depends(g
         "by_action": {k: by_action.get(k, 0) for k in ("allow", "warn", "block")},
         "by_decision_source": by_source,
         "by_detection_mode": by_mode,
+        "alert_only_flagged": db.execute(select(func.count(Verdict.id)).where(
+            *window, Verdict.action.in_(("warn", "block")), Verdict.browser_mode == "alert_only")).scalar_one(),
         "proceeded_after_warning": db.execute(select(func.count(Verdict.id)).where(*window, Verdict.user_proceeded.is_(True))).scalar_one(),
         "top_blocked_or_warned_domains": [{"domain": d, "count": n} for d, n in top],
         "checks_by_device": [{"device": d, "count": n} for d, n in devices],
@@ -74,6 +76,7 @@ def summary(ctx: AdminContext = Depends(require_viewer), db: Session = Depends(g
         "notes": [
             "Counts describe link checks recorded by PhishGuard; they are not a measure of detection accuracy.",
             "Heuristic scores are rule-based risk scores, not probabilities.",
+            "Warn and block counts are the server's verdicts. Browsers in alert-only mode opened those pages; alert_only_flagged counts them.",
         ],
     }
 
@@ -96,14 +99,14 @@ def export_verdicts(ctx: AdminContext = Depends(require_analyst), db: Session = 
         buf = io.StringIO()
         w = csv.writer(buf)
         w.writerow(["checked_at", "url_sanitized", "hostname", "risk_level", "action", "decision_source",
-                    "score", "score_type", "detection_mode", "device", "summary", "user_proceeded"])
+                    "score", "score_type", "detection_mode", "device", "summary", "user_proceeded", "browser_mode"])
         yield buf.getvalue()
         for v in db.execute(q).scalars():
             buf.seek(0)
             buf.truncate(0)
             w.writerow([v.created_at.isoformat(), _csv_safe(v.url_sanitized), _csv_safe(v.hostname or ""), v.risk_level, v.action,
                         v.decision_source, "" if v.risk_score is None else round(v.risk_score, 2), v.score_type,
-                        v.detection_mode, _csv_safe(names.get(v.device_id or "", "")), _csv_safe(v.summary), v.user_proceeded])
+                        v.detection_mode, _csv_safe(names.get(v.device_id or "", "")), _csv_safe(v.summary), v.user_proceeded, v.browser_mode or ""])
             yield buf.getvalue()
 
     stamp = start.strftime("%Y%m%d") + "-" + end.strftime("%Y%m%d")

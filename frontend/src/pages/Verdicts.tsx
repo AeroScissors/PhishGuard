@@ -5,7 +5,7 @@ import { post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { MATCH_LABEL, MODE_LABEL, RISK_LABEL, SOURCE_LABEL, TRIGGER_LABEL, riskOf, score, when } from "../lib/format";
 import { ShadowResult } from "./ModelSetup";
-import { ActionText, Button, Check, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Pager, Panel, RiskBadge, Select, Table, TextArea, riskBarClass, cx } from "../components/ui";
+import { ALERT_ONLY_NOTE, ActionText, Button, Check, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Pager, Panel, RiskBadge, Select, Table, TextArea, riskBarClass, cx } from "../components/ui";
 
 /** A check made from the console has no device and the "manual" trigger. */
 const sourceOf = (v: { device_name?: string | null; trigger?: string }) => v.device_name ?? (v.trigger === "manual" ? "Website check" : "Unknown");
@@ -71,7 +71,7 @@ export function Verdicts() {
                     </div>
                   </td>
                   <td><RiskBadge level={v.risk_level} />{v.model_would && v.model_would !== v.risk_level ? <span className="mt-1 block text-[13px] whitespace-nowrap text-muted">Model: {RISK_LABEL[riskOf(v.model_would)]}</span> : null}</td>
-                  <td><ActionText action={v.action} />{v.user_proceeded ? <span className="block text-[13px] text-muted">User continued</span> : null}</td>
+                  <td><ActionText action={v.action} alertOnly={v.browser_mode === "alert_only"} />{v.user_proceeded ? <span className="block text-[13px] text-muted">User continued</span> : null}</td>
                   <td className="num whitespace-nowrap">{score(v.risk_score, v.score_type).split(", ")[0]}{score(v.risk_score, v.score_type).split(", ")[1] ? <span className="block text-[12px] text-muted">{score(v.risk_score, v.score_type).split(", ")[1]}</span> : null}</td>
                   <td className="min-w-[110px]">{SOURCE_LABEL[v.decision_source] ?? v.decision_source}</td>
                   <td className="max-w-[160px] truncate">{sourceOf(v)}</td>
@@ -129,7 +129,7 @@ export function VerdictDetail() {
         <Panel title="Verdict">
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-sm">
             <dt className="text-muted">Risk</dt><dd><RiskBadge level={v.risk_level} /></dd>
-            <dt className="text-muted">Action</dt><dd><ActionText action={v.action} />{v.user_proceeded ? ", user continued past the warning" : ""}{v.action_capped ? <span className="block text-muted">The model would have blocked. Warnings-only mode turned this into a warning.</span> : null}</dd>
+            <dt className="text-muted">Action</dt><dd><ActionText action={v.action} alertOnly={v.browser_mode === "alert_only"} />{v.user_proceeded ? ", user continued past the warning" : ""}{v.browser_mode === "alert_only" && v.action !== "allow" ? <span className="block text-muted">{ALERT_ONLY_NOTE}</span> : null}{v.action_capped ? <span className="block text-muted">The model would have blocked. Warnings-only mode turned this into a warning.</span> : null}</dd>
             <dt className="text-muted">Decided by</dt><dd>{SOURCE_LABEL[v.decision_source] ?? v.decision_source}</dd>
             <dt className="text-muted">Detection</dt><dd>{MODE_LABEL[v.detection_mode] ?? v.detection_mode}{v.model_version ? `, ${v.model_version}` : ""}</dd>
             <dt className="text-muted">Score</dt><dd className="num">{score(v.risk_score, v.score_type)}{v.score_type === "heuristic_score" ? <span className="block text-muted">A rule-based risk score, not a probability.</span> : null}</dd>

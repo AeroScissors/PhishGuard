@@ -46,8 +46,24 @@ async function getState(): Promise<ExtensionState> {
   return { ...EMPTY_STATE, ...(state ?? {}) };
 }
 
+/** The warning page is on when this browser chose it or the administrator requires it. */
 async function enforcesNavigation(): Promise<boolean> {
-  return (await chrome.storage.local.get("enforceNavigation")).enforceNavigation === true;
+  const r = await chrome.storage.local.get(["enforceNavigation", "serverEnforce"]);
+  return r.enforceNavigation === true || r.serverEnforce === true;
+}
+
+/** Stores the administrator's browsing mode. Returns true when it changed what this browser does. */
+async function setServerEnforce(value: boolean): Promise<boolean> {
+  const before = await enforcesNavigation();
+  await chrome.storage.local.set({ serverEnforce: value });
+  return before !== (await enforcesNavigation());
+}
+
+/** Drops the toolbar alerts of alert-only mode (they do not apply once the mode changes). */
+async function clearNavigationAlerts(): Promise<void> {
+  const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith("alert:"));
+  await chrome.storage.session.remove(keys);
+  await Promise.allSettled(keys.map((key) => chrome.action.setBadgeText({ tabId: Number(key.slice(6)) })));
 }
 
 async function setState(patch: Partial<ExtensionState>): Promise<ExtensionState> {
@@ -203,15 +219,17 @@ async function checkUrlUncounted(raw: string, trigger: Trigger, opts: CheckOpts)
     const pending = inflight.get(key);
     if (pending) return pending;
   }
+  // What the browser will do with the verdict. A manual check opens nothing, so it records no mode.
+  const browserMode = trigger === "manual" ? undefined : trigger === "blocking_rule" || await enforcesNavigation() ? "enforce" : "alert_only";
   const p = (async (): Promise<Verdict> => {
     try {
       let body: Record<string, any>;
       try {
-        body = await api.check(apiOpts(state, cfg), normalised, trigger);
+        body = await api.check(apiOpts(state, cfg), normalised, trigger, browserMode);
       } catch (err) {
         if (err instanceof ApiError && err.code === "key_rotation_required") {
           await rotateKey();
-          body = await api.check(apiOpts(await getState(), cfg), normalised, trigger);
+          body = await api.check(apiOpts(await getState(), cfg), normalised, trigger, browserMode);
         } else {
           throw err;
         }
@@ -356,8 +374,7 @@ async function loadBlockingIndex(): Promise<void> {
 }
 
 async function syncBlockingRules(force = false): Promise<void> {
-  const enforce = await enforcesNavigation();
-  if (!enforce) await replaceDynamicRules([], {});
+  if (!(await enforcesNavigation())) await replaceDynamicRules([], {});
   const state = await getState();
   if (!state.apiKey) {
     await replaceDynamicRules([], {});
@@ -366,12 +383,20 @@ async function syncBlockingRules(force = false): Promise<void> {
   const cfg = await effectiveConfig(state);
   try {
     const conf = await api.config(apiOpts(state, cfg));
-    const next: ServerConfig = { offline_behaviour: conf.offline_behaviour, timeout_ms: conf.timeout_ms, cache_ttl_seconds: conf.cache_ttl_seconds, blocking_rules_version: conf.blocking_rules_version, policy_version: conf.policy_version, detection: conf.detection };
+    const next: ServerConfig = { offline_behaviour: conf.offline_behaviour, browser_mode: conf.browser_mode, timeout_ms: conf.timeout_ms, cache_ttl_seconds: conf.cache_ttl_seconds, blocking_rules_version: conf.blocking_rules_version, policy_version: conf.policy_version, detection: conf.detection };
     const changedCfg = JSON.stringify(next) !== JSON.stringify(state.config);
     await setState({ config: next, lastSyncAt: Date.now(), lastError: "" });
     await notePolicyVersion(conf.policy_version);
     if (changedCfg) await clearVerdictCache();
-    if (!enforce || (!force && conf.blocking_rules_version === state.rulesVersion)) return;
+    // The administrator's mode can turn the warning page on or off here; the rules are then rebuilt below.
+    const modeChanged = await setServerEnforce(conf.browser_mode === "enforce");
+    if (modeChanged) await clearNavigationAlerts();
+    const enforce = await enforcesNavigation();
+    if (!enforce) {
+      if (modeChanged) await replaceDynamicRules([], {});
+      return;
+    }
+    if (!force && !modeChanged && conf.blocking_rules_version === state.rulesVersion) return;
     const res = await api.blockingRules(apiOpts(state, cfg));
     const built = buildRules(res.rules);
     await replaceDynamicRules(built.rules, built.index);
@@ -752,7 +777,7 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
       const managed = await getManaged();
       if (managed.server_url) return { ok: false, error: "This browser is managed by your organisation." };
       await chrome.storage.local.set({ state: EMPTY_STATE, active: false });
-      await chrome.storage.local.remove("stats");
+      await chrome.storage.local.remove(["stats", "serverEnforce"]);
       await replaceDynamicRules([], {});
       await clearVerdictCache();
       await refreshBadge();
@@ -776,14 +801,13 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
         blockingRules: rules.filter((r) => r.id >= RULE_ID_BASE).length, version: VERSION,
         stats, connectedSince: enrolled ? (state.connectedAt || stats?.since || null) : null,
         enforceNavigation: await enforcesNavigation(),
+        enforcedByServer: (await chrome.storage.local.get("serverEnforce")).serverEnforce === true,
       };
     }
     case "setEnforceNavigation": {
       if (!page || typeof msg.enforce !== "boolean") return { ok: false };
       await chrome.storage.local.set({ enforceNavigation: msg.enforce });
-      const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith("alert:"));
-      await chrome.storage.session.remove(keys);
-      await Promise.allSettled(keys.map((key) => chrome.action.setBadgeText({ tabId: Number(key.slice(6)) })));
+      await clearNavigationAlerts();
       await syncBlockingRules(true);
       return { ok: true };
     }
@@ -897,6 +921,7 @@ async function enroll(serverUrlRaw: string, code: string, deviceName: string): P
     await statsQueue;
     await chrome.storage.local.set({ stats: freshStats(now) });
     await setState({ serverUrl, apiKey: res.api_key, deviceId: res.device_id, deviceName: res.device_name, config: res.config, lastError: "", rulesVersion: "", policyVersion: "", connectedAt: now });
+    await setServerEnforce(res.config.browser_mode === "enforce");
     await clearVerdictCache();
     await syncBlockingRules(true);
     return { ok: true, deviceName: res.device_name };

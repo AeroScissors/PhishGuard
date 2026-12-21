@@ -51,6 +51,8 @@ class RuntimeSettings(BaseModel):
     allowlist_overrides_threat_intel: bool = False
     threat_intel_action: Action = "block"
     offline_behaviour: Literal["allow", "warn", "block"] = "warn"
+    # What browsers do with a flagged link: alert only (the page opens) or show the warning page.
+    browser_mode: Literal["alert_only", "enforce"] = "alert_only"
     extension_timeout_ms: int = Field(default=2500, ge=300, le=15000)
     cache_ttl_seconds: int = Field(default=300, ge=0, le=86400)
     extension_cache_ttl_seconds: int = Field(default=600, ge=0, le=86400)

@@ -15,6 +15,7 @@ class StrictModel(BaseModel):
 class CheckRequest(StrictModel):
     url: str = Field(min_length=1, max_length=8192)
     trigger: Trigger = "unknown"
+    browser_mode: Literal["alert_only", "enforce"] | None = None  # older extensions send nothing
 
 
 class ConsoleCheckRequest(StrictModel):

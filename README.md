@@ -16,14 +16,17 @@ a local install.
 | **Admin console** (a website) | Shows every check. An admin manages rules, browsers and reports here. |
 
 > **Honest note:** PhishGuard decides with simple rules that look at the web
-> address. A trained machine-learning model is included and starts in
-> **watch-only** mode: it scores every link so you can compare, but the rules
-> still decide. In independent tests, the shipped v1 model flagged 67.1% of
-> phishing links and 1.5% of legitimate links at its suggested warning
-> threshold. An administrator can choose whether to let the model warn or
-> block. A newer candidate missed the release criteria, so v1 remains the
-> default. Treat "Low risk" as a risk estimate.
-> [Round 6 results](training/round6/README.md#results-and-release-gate)
+> address. They miss most phishing: in the round-5 independent test they
+> caught 11.4% of phishing links. A trained machine-learning model is included
+> and starts in **watch-only** mode: it scores every link so you can compare,
+> but the rules still decide. In the latest independent test (Round 6), the
+> shipped v1 model flagged 65.7% of phishing links and 2.1% of legitimate
+> links at its suggested warning threshold, and 4.6% of popular sites' home
+> pages. An administrator can choose whether to let the model warn or block.
+> A newer candidate missed the release criteria, so v1 remains the default.
+> Treat "Low risk" as a risk estimate, not a guarantee.
+> [Round 6 results](training/round6/README.md#results-and-release-gate),
+> [known limitations](docs/KNOWN_LIMITATIONS.md#detection)
 
 ## Try PhishGuard on Windows
 
@@ -91,7 +94,9 @@ so this is the one step you do by hand:
 **Done.** The extension connects to PhishGuard by itself. Click the puzzle icon
 in Chrome's toolbar and pin PhishGuard. Its popup shows **Alert-only mode**:
 pages still open, and when PhishGuard flags one its icon shows **!**. Click the
-icon to see why, or to report a mistake.
+icon to see why, or to report a mistake. To stop flagged links with a warning
+page in every browser instead, open **Settings → What browsers do** in the
+console and set **When a link is flagged** to **Show the warning page**.
 
 When you want to require sign-in, open **Settings → Create an administrator**.
 Use the **PhishGuard** Start menu shortcut to reopen the console if your local
@@ -104,12 +109,15 @@ These test links use made-up addresses, so nothing real is opened.
 - In the console, open **Get started** and check the example URLs. Each result
   explains the signals behind its risk level.
 - To try the warning page, choose **Add a demo block rule** in **Get started**.
-  In the extension settings, choose **Act on the server’s warn and block
-  verdicts** and click **Refresh connection**. Then open
+  In **Settings → What browsers do**, set **When a link is flagged** to **Show
+  the warning page** and save. In the extension settings, click **Refresh
+  connection** (browsers also pick the change up within 10 minutes). Then open
   `https://policy-test.phishguard.example/` in Chrome. The warning page should
   say that an administrator's rule blocked the address. You can remove the demo
   rule in **Allow and block lists**.
-- In the console, **Dashboard** and **Verdict history** show every check.
+- In the console, **Dashboard** and **Verdict history** show every check. A
+  verdict from a browser in alert-only mode is marked **alert only**: the
+  browser opened that page and showed the toolbar alert.
 
 ## Everyday use
 

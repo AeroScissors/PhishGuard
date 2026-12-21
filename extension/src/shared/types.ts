@@ -27,6 +27,8 @@ export interface Verdict {
 
 export interface ServerConfig {
   offline_behaviour: OfflineBehaviour;
+  /** Set by the administrator: "enforce" requires the warning page in every browser. */
+  browser_mode?: "alert_only" | "enforce";
   timeout_ms: number;
   cache_ttl_seconds: number;
   blocking_rules_version: string;

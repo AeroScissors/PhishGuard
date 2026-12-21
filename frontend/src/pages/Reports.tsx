@@ -58,7 +58,7 @@ export function Reports() {
               <div className="grid gap-6 md:grid-cols-2 [&>*]:min-w-0">
                 <Panel title="By risk level"><Breakdown rows={riskRows} total={data.total_checks} bar={(k) => riskBarClass(riskKey[k] ?? "unknown")} /></Panel>
                 <Panel title="By action"><Breakdown total={data.total_checks} rows={(["block", "warn", "allow"] as Action[]).map((a) => [ACTION_LABEL[a], data.by_action[a] ?? 0])} />
-                  <p className="mt-4 text-sm text-muted num">{count(data.proceeded_after_warning)} times someone continued after a warning.</p></Panel>
+                  <p className="mt-4 text-sm text-muted num">{count(data.proceeded_after_warning)} times someone continued after a warning.{data.alert_only_flagged > 0 ? ` ${count(data.alert_only_flagged)} of the warnings and blocks ${data.alert_only_flagged === 1 ? "was an alert" : "were alerts"} only: the browser opened the page.` : ""}</p></Panel>
                 <Panel title="Decided by"><Breakdown total={data.total_checks} rows={Object.entries(data.by_decision_source as Record<string, number>).map(([k, n]) => [SOURCE_LABEL[k] ?? k, n])} /></Panel>
                 <Panel title="Detection mode"><Breakdown total={data.total_checks} rows={Object.entries(data.by_detection_mode as Record<string, number>).map(([k, n]) => [MODE_LABEL[k] ?? k, n])} /></Panel>
               </div>

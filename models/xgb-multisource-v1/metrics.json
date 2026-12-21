@@ -52,7 +52,7 @@
     "rule": "highest validation recall at a shape-balanced validation FPR of 1% among formats the server can load securely"
   },
   "independent_evaluation": {
-    "note": "Domain-disjoint sets never used for training, tuning or thresholds; see review-5/INDEPENDENT_EVALUATION.md",
+    "note": "Domain-disjoint sets never used for training, tuning or thresholds; round-5 results as written by that run (its full report is not included in this package)",
     "at_suspicious": {
       "threshold": 0.88096,
       "precision": 0.9930299072155662,

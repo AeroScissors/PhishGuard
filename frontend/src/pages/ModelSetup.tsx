@@ -258,7 +258,7 @@ export function ShadowResult({ v }: { v: any }) {
   const s = v.shadow;
   return (
     <Panel title="Trained model, monitoring only">
-      <p className="mb-3 max-w-[72ch] text-sm text-muted">The model scored this link but did not decide the verdict. Employees saw the result above.</p>
+      <p className="mb-3 max-w-[72ch] text-sm text-muted">The model scored this link but did not decide the verdict.</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
         <dt className="text-muted">Model</dt><dd>{s.model_version}</dd>
         <dt className="text-muted">Would rate</dt><dd><RiskBadge level={riskOf(s.risk_level)} /> <span className="sr-only">{RISK_LABEL[riskOf(s.risk_level)]}</span></dd>

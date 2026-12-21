@@ -2,10 +2,14 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const OFFLINE: Record<string, string> = { allow: "Links open without being checked", warn: "Show a warning", block: "Block the link" };
 const when = (t: number | null | undefined) => (t ? new Date(t).toLocaleString() : "–");
 let firstLoad = true;
+let lockedByServer = false;
 
 async function load(): Promise<void> {
   const s = await chrome.runtime.sendMessage({ type: "status" });
   $<HTMLSelectElement>("mode").value = s?.enforceNavigation ? "enforce" : "alert";
+  lockedByServer = s?.enforcedByServer === true;
+  $<HTMLSelectElement>("mode").disabled = lockedByServer;
+  $("mode-locked").hidden = !lockedByServer;
   const enrolled = Boolean(s?.enrolled);
   $("enrolled").hidden = !enrolled;
   $("not-connected").hidden = enrolled || Boolean(s?.managed);
@@ -43,7 +47,7 @@ mode.addEventListener("change", async () => {
   } catch {
     $("mode-msg").textContent = "Could not save browsing mode.";
   } finally {
-    mode.disabled = false;
+    mode.disabled = lockedByServer;
   }
 });
 

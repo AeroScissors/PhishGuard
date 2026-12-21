@@ -28,6 +28,20 @@ To have the browser enforce the server's verdicts, open the extension's
 settings and select **Act on the server’s warn and block verdicts**. The
 interstitial and browser-rule behavior described below applies to that mode.
 
+An administrator can require this for every browser: in the console open
+**Settings → What browsers do → When a link is flagged** and choose **Show the
+warning page**. Browsers pick the setting up at their next sync (every 10
+minutes), or straight away when someone chooses **Refresh connection** in the
+extension's settings. A browser can turn the warning page on for itself, but
+cannot turn it off while the administrator requires it; its settings page then
+shows the choice greyed out with a note.
+
+Each verdict records what the browser did with it. In **Verdict history**, the
+dashboard and reports, a warning or block that came from a browser in
+alert-only mode is marked "alert only": the server flagged the link, but the
+page opened. Checks made from the console, and from browsers that predate this
+setting, carry no mark.
+
 ## With PhishGuard Setup (Windows)
 
 On the computer where `PhishGuard-Setup.cmd` ran, open `chrome://extensions`,

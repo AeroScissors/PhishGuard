@@ -4,7 +4,7 @@ import { download, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { MODE_LABEL, count, when } from "../lib/format";
 import { Button, Check, Confirm, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Panel, Select, Table, TextArea, cx } from "../components/ui";
-import { ENFORCEMENT_TEXT, EnforcementPanel, ModelOnboarding, MonitoringPanel, type Enforcement } from "./ModelSetup";
+import { ENFORCEMENT_TEXT, EnforcementPanel, ModelOnboarding, MonitoringPanel, pct as share, type Enforcement } from "./ModelSetup";
 
 const FORMAT: Record<string, string> = { skops: "skops (linear model)", phishguard_tree_json: "PhishGuard tree JSON", xgboost_json: "XGBoost JSON" };
 const EXPLAIN: Record<string, string> = {
@@ -25,6 +25,15 @@ function Suggested({ t }: { t: any }) {
       Suggested thresholds: suspicious {pct(t.suspicious)}, high {pct(t.high)}{t.selected_on ? `, chosen on ${t.selected_on}` : ""}. Not applied unless you choose them when activating, or set them in Settings.
     </p>
   );
+}
+
+/** The independent result the training run reported, so held-out figures are never shown alone. */
+function Independent({ report }: { report: any }) {
+  const r = report?.independent_evaluation?.at_suspicious;
+  if (!r || typeof r.recall !== "number" || typeof r.fpr !== "number") {
+    return <p className="mt-2 max-w-[44ch] text-[12px] text-muted">No independent test result in this model's files. Held-out figures come from the model's own data and can be far better than results on new links.</p>;
+  }
+  return <p className="mt-2 max-w-[44ch] text-[12px] text-muted">Independent test reported by its training run: {share(r.recall)} of phishing links caught, {share(r.fpr, 2)} of legitimate links warned.</p>;
 }
 
 const STATUS: Record<string, string> = { active: "Active", inactive: "Inactive", registered: "Registered", rejected: "Rejected", retired: "Retired" };
@@ -121,7 +130,7 @@ export function Models() {
                   <span className="block text-[13px] text-muted break-all">SHA-256 {m.artifact_sha256?.slice(0, 16)}…</span></td>
                 <td><span className={cx(m.status === "active" ? "font-semibold text-low" : m.status === "rejected" ? "text-high" : "")}>{STATUS[m.status] ?? m.status}</span>
                   {m.validation_messages?.length ? <ul className="mt-1 text-[13px] text-muted">{m.validation_messages.slice(0, 3).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul> : null}</td>
-                <td><Metrics m={m.metrics} /><span className="mt-1 block text-[12px] text-muted">{m.metrics_source}</span><Suggested t={m.recommended_thresholds} /></td>
+                <td><Metrics m={m.metrics} /><span className="mt-1 block text-[12px] text-muted">{m.metrics_source}</span><Independent report={m.evaluation_report} /><Suggested t={m.recommended_thresholds} /></td>
                 <td className="text-sm">
                   <span className={m.compatible ? "text-low" : "text-high"}>{m.compatible ? "Schema matches" : `Schema ${m.feature_schema_version} does not match ${m.server_feature_schema_version}`}</span>
                   <span className={cx("block", m.metrics_valid ? "text-low" : "text-high")}>{m.metrics_valid ? "Metrics present" : "Metrics missing or invalid"}</span>

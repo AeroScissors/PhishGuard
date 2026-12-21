@@ -32,7 +32,7 @@ Act as a first-time recruiter testing `PhishGuard-0.1.0-day3-review.zip` on Wind
    ```
 
 3. Confirm Chrome shows a DNS error, such as `DNS_PROBE_FINISHED_NXDOMAIN`. Open the PhishGuard popup. A **Pass** means Chrome keeps its error page, the toolbar shows `!`, and the popup shows the flagged address and reasons. Switch away to check history, then return after at least one minute and confirm the badge and reasons are still present without refreshing the DNS tab. If the network redirects the tab to a search or proxy page, record that and mark the DNS check **Not tested**.
-4. In the console, open **Verdict history**. Confirm there is a new row for the test hostname. A **Blocked** verdict in history can appear in alert-only mode while Chrome stays on its own DNS error page. Record both observations.
+4. In the console, open **Verdict history**. Confirm there is a new row for the test hostname. The row should show **Blocked · alert only**: the server flagged the address, and the browser, in alert-only mode, left Chrome on its own DNS error page. Record both observations.
 
 ## Finish and report
 

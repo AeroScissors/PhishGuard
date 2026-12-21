@@ -110,6 +110,8 @@ class Verdict(Base):
     threat_intel: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
     trigger: Mapped[str] = mapped_column(String(24), nullable=False, default="unknown")
     cached: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    # What the browser did with the verdict: alert_only or enforce; null for console checks and older extensions.
+    browser_mode: Mapped[str | None] = mapped_column(String(16))
     latency_ms: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     user_proceeded: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     # Trained-model enforcement in force for this check ("" when no trained model was active).

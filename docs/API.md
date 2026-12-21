@@ -63,8 +63,13 @@ POST /api/v1/check
 Authorization: Bearer pgk_...
 Content-Type: application/json
 
-{"url": "http://paypal-secure-login.account-verify.test/signin/verify.php?session=1", "trigger": "click"}
+{"url": "http://paypal-secure-login.account-verify.test/signin/verify.php?session=1", "trigger": "click", "browser_mode": "alert_only"}
 ```
+
+`browser_mode` is optional: `alert_only` (the page opens, the browser only
+shows an alert) or `enforce` (the browser shows the warning page). It records
+what the browser did with the verdict and does not change the verdict. Older
+extensions omit it.
 
 `trigger` is one of `click`, `auxclick`, `keyboard`, `navigation`, `address_bar`,
 `redirect`, `popup`, `manual`, `unknown`. Response (shortened):
@@ -181,6 +186,13 @@ and returns `{items, total, page, pages}`. Reports take `date_from` and `date_to
 | GET | `/api/v1/reports/summary` | viewer |
 | GET | `/api/v1/reports/verdicts.csv` | analyst |
 
+Each verdict carries `browser_mode` (`alert_only`, `enforce` or `null` for
+console checks and older extensions). `totals.alert_only` in
+`/api/v1/analytics` and `alert_only_flagged` in `/api/v1/reports/summary` count
+warn and block verdicts from alert-only browsers, whose pages opened. The
+`blocked` and `warned` counts stay server verdicts. `verdicts.csv` ends with a
+`browser_mode` column (empty when null).
+
 ### Allow and block rules
 
 | Method | Path | Needs |
@@ -290,4 +302,9 @@ higher than the rules. Verdicts gain `enforcement_mode`, `action_capped`,
 | PUT | `/api/v1/settings` | admin |
 | GET | `/api/v1/system/info` | viewer |
 | GET | `/api/v1/audit-logs` | admin |
+
+`browser_mode` in the settings (`alert_only`, the default, or `enforce`) is
+what an administrator requires of every browser. It is returned to browsers as
+`browser_mode` in the enrolment `config` and in `GET /api/v1/extension/config`.
+A browser may enforce on its own, but never drops below this setting.
 

@@ -14,7 +14,12 @@ in practice.
   administrator's choice.
   These figures come from the round-5 evaluation (written into the model's
   `metrics.json` by that run); PhishGuard shows them as reported and has no
-  measurement on real company traffic.
+  measurement on real company traffic. That run's full evaluation and dataset
+  audit reports are not included in this package; `metrics.json` holds its
+  figures. The later Round 6 comparison, on a different independent set,
+  measured v1 at 65.7% of phishing links caught and 2.1% of legitimate links
+  warned at the same threshold, and 4.6% of popular sites' home pages warned
+  ([Round 6 results](../training/round6/README.md#results-and-release-gate)).
 - **The XGBoost model warns on some popular and small legitimate sites.** On a
   hand-picked set of 116 hard legitimate links it warned on 10.3%, including
   Google Docs and Drive links, Zoom, Apple sign-in, a bank's online banking page

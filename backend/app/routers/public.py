@@ -51,6 +51,7 @@ def _extension_config(db: Session) -> dict:
     rs = get_runtime_settings(db)
     return {
         "offline_behaviour": rs.offline_behaviour,
+        "browser_mode": rs.browser_mode,
         "timeout_ms": rs.extension_timeout_ms,
         "cache_ttl_seconds": rs.extension_cache_ttl_seconds,
         "blocking_rules_version": _rules_version(db),
@@ -94,7 +95,7 @@ def enroll(body: EnrollRequest, request: Request, db: Session = Depends(get_db))
 def check(body: CheckRequest, ctx: DeviceContext = Depends(device_context), db: Session = Depends(get_db)) -> dict:
     rs = get_runtime_settings(db)
     rate_limit(f"check:{ctx.device.id}", rs.check_rate_limit_per_minute)
-    return check_and_record(db, body.url, ctx.device, body.trigger)
+    return check_and_record(db, body.url, ctx.device, body.trigger, browser_mode=body.browser_mode)
 
 
 @router.post("/feedback", tags=["extension"])

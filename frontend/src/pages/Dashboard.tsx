@@ -71,10 +71,11 @@ function DailyChart({ series }: { series: Analytics["series"] }) {
 }
 
 /** "Blocked by block list", or "Warned, could not be analysed". */
-function decidedBy(v: { action: string; decision_source: string }): string {
+function decidedBy(v: { action: string; decision_source: string; browser_mode?: string | null }): string {
   const act = ACTION_LABEL[v.action as keyof typeof ACTION_LABEL] ?? v.action;
   const src = (SOURCE_LABEL[v.decision_source] ?? v.decision_source).toLowerCase();
-  return v.decision_source === "unavailable" ? `${act}, ${src}` : `${act} by ${src}`;
+  const alertOnly = v.browser_mode === "alert_only" && v.action !== "allow" ? " (alert only)" : "";
+  return (v.decision_source === "unavailable" ? `${act}, ${src}` : `${act} by ${src}`) + alertOnly;
 }
 
 /** A quick way into the Check a link page. */
@@ -109,7 +110,7 @@ export function Dashboard() {
           <Panel>
             <div className="mb-5 flex flex-wrap items-baseline justify-between gap-3">
               <p className="text-[15px]"><span className="num text-[34px] leading-none font-semibold tracking-tight">{count(data.totals.checked)}</span> <span className="text-muted">links checked</span></p>
-              <p className="text-sm text-muted num">{count(data.totals.blocked)} blocked, {count(data.totals.warned)} warned, {count(data.totals.proceeded_after_warning)} continued after a warning</p>
+              <p className="text-sm text-muted num">{count(data.totals.blocked)} blocked, {count(data.totals.warned)} warned, {count(data.totals.proceeded_after_warning)} continued after a warning{(data.totals.alert_only ?? 0) > 0 ? ` · ${count(data.totals.alert_only)} ${data.totals.alert_only === 1 ? "was an alert" : "were alerts"} only: the browser opened the page` : ""}</p>
             </div>
             <RiskStrip t={data.totals} />
           </Panel>

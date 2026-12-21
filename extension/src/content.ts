@@ -10,15 +10,18 @@ import { needsClickCheck } from "./shared/navpolicy";
 import type { Disposition, Trigger } from "./shared/types";
 
 let active = false;
-let enforceNavigation = false;
-chrome.storage.local.get(["active", "enforceNavigation"]).then((r) => {
+let enforceNavigation = false; // this browser's own choice
+let serverEnforce = false; // required by the administrator
+chrome.storage.local.get(["active", "enforceNavigation", "serverEnforce"]).then((r) => {
   active = Boolean(r.active);
   enforceNavigation = r.enforceNavigation === true;
+  serverEnforce = r.serverEnforce === true;
 }).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local") return;
   if (changes.active) active = Boolean(changes.active.newValue);
   if (changes.enforceNavigation) enforceNavigation = changes.enforceNavigation.newValue === true;
+  if (changes.serverEnforce) serverEnforce = changes.serverEnforce.newValue === true;
 });
 
 interface Candidate { event: Event; url: string; disposition: Disposition; trigger: Trigger }
@@ -57,7 +60,7 @@ function disposition(e: MouseEvent, link: HTMLAnchorElement | HTMLAreaElement): 
 
 function onCapture(e: Event): void {
   candidate = null;
-  if (!active || !enforceNavigation || !(e instanceof MouseEvent) || !e.isTrusted) return;
+  if (!active || !(enforceNavigation || serverEnforce) || !(e instanceof MouseEvent) || !e.isTrusted) return;
   const link = linkFrom(e);
   if (!link) return;
   const url = outboundUrl(link);
@@ -106,7 +109,7 @@ function onBubble(e: Event): void {
 }
 
 function onPointerDown(e: PointerEvent): void {
-  if (!active || !enforceNavigation || !e.isTrusted || (e.button !== 0 && e.button !== 1)) return;
+  if (!active || !(enforceNavigation || serverEnforce) || !e.isTrusted || (e.button !== 0 && e.button !== 1)) return;
   const link = linkFrom(e);
   const url = link && outboundUrl(link);
   if (!url || !extensionAlive()) return;

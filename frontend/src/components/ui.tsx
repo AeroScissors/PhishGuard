@@ -68,9 +68,13 @@ export function RiskTick({ level }: { level: string }) {
 }
 export const riskBarClass = (level: string) => RISK_BAR[riskOf(level)];
 
-export function ActionText({ action }: { action: string }) {
+export const ALERT_ONLY_NOTE = "The browser was in alert-only mode: the page opened and the toolbar showed an alert.";
+
+/** `alertOnly`: the verdict flagged the link but the browser only showed an alert and opened the page. */
+export function ActionText({ action, alertOnly = false }: { action: string; alertOnly?: boolean }) {
   const a = (["allow", "warn", "block"].includes(action) ? action : "warn") as Action;
-  return <span className={cx("text-sm font-medium", a === "block" ? "text-high" : a === "warn" ? "text-suspicious" : "text-muted")}>{ACTION_LABEL[a]}</span>;
+  const flagged = alertOnly && a !== "allow";
+  return <span title={flagged ? ALERT_ONLY_NOTE : undefined} className={cx("text-sm font-medium", a === "block" ? "text-high" : a === "warn" ? "text-suspicious" : "text-muted")}>{ACTION_LABEL[a]}{flagged ? " · alert only" : ""}</span>;
 }
 
 export function Page({ title, intro, actions, children }: { title: string; intro?: ReactNode; actions?: ReactNode; children: ReactNode }) {

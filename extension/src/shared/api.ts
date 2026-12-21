@@ -67,7 +67,8 @@ export const api = {
     request<{ device_id: string; device_name: string; api_key: string; config: ServerConfig }>(o, "POST", "/api/v1/enroll", {
       enrollment_code, device_name, platform, extension_version,
     }),
-  check: (o: ApiOptions, url: string, trigger: Trigger) => request<Record<string, any>>(o, "POST", "/api/v1/check", { url, trigger }),
+  check: (o: ApiOptions, url: string, trigger: Trigger, browser_mode?: "alert_only" | "enforce") =>
+    request<Record<string, any>>(o, "POST", "/api/v1/check", { url, trigger, browser_mode }), // undefined is left out of the JSON
   config: (o: ApiOptions) => request<ServerConfig & { device: { id: string; name: string; status: string } }>(o, "GET", "/api/v1/extension/config"),
   blockingRules: (o: ApiOptions) =>
     request<{ version: string; rules: Array<{ kind: "host" | "url"; value: string; include_subdomains?: boolean; source: string }> }>(

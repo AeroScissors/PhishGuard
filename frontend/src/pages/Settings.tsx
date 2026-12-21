@@ -58,6 +58,10 @@ function RuntimeSettings({ section }: { section: "detection" | "data" }) {
             </div>
           </Panel>
           <Panel title="What browsers do">
+            <div className="mb-4 max-w-md">
+              <Field label="When a link is flagged" hint="Browsers pick this up at their next sync, within 10 minutes, or straight away when someone clicks Refresh connection in the extension. A browser can also turn the warning page on for itself.">{(id) => <Select id={id} disabled={ro} value={s.browser_mode} onChange={(e) => set("browser_mode", e.target.value)}>
+                <option value="alert_only">Show an alert only (the page opens)</option><option value="enforce">Show the warning page (act on warn and block)</option></Select>}</Field>
+            </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {(["low", "suspicious", "high", "unknown"] as const).map((r) => (
                 <Field key={r} label={{ low: "Low risk", suspicious: "Suspicious", high: "High risk", unknown: "Could not be analysed" }[r]}>

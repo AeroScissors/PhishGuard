@@ -199,7 +199,7 @@ def _unknown_decision(rs: RuntimeSettings, code: str, message: str) -> dict:
     }
 
 
-def check_and_record(db: Session, raw_url: str, device: Device | None, trigger: str) -> dict:
+def check_and_record(db: Session, raw_url: str, device: Device | None, trigger: str, *, browser_mode: str | None = None) -> dict:
     start = time.perf_counter()
     decision = evaluate(db, raw_url)
     internal = decision.pop("_internal", {})
@@ -227,6 +227,7 @@ def check_and_record(db: Session, raw_url: str, device: Device | None, trigger: 
         action_capped=decision["enforcement"]["action_capped"],
         shadow=internal.get("shadow"),
         cached=decision["cache"]["hit"],
+        browser_mode=browser_mode,
         latency_ms=round((time.perf_counter() - start) * 1000, 3),
     )
     db.add(verdict)
