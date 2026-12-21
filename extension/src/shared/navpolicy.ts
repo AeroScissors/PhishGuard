@@ -3,7 +3,7 @@
  * They live here so that unit tests can cover them without a browser.
  */
 
-import { isSameHost, unwrapRedirector } from "./url";
+import { isSameHost, normaliseForCache, parseHttpUrl, unwrapRedirector } from "./url";
 import type { Verdict } from "./types";
 
 /**
@@ -19,6 +19,19 @@ export function needsClickCheck(link: URL, page: URL | null): boolean {
 
 /** Every new warning/block attempt must reach the server and receive its own record. */
 export const SHORT_CACHE_SECONDS = 0;
+
+export function isBrowserErrorPage(url?: string): boolean {
+  return url?.startsWith("chrome-error://") === true;
+}
+
+/** Chrome can hide the error page's URL or keep it pending after DNS failed. */
+export function alertMatchesTab(url: string, dnsFailed: boolean, tab: Pick<chrome.tabs.Tab, "url" | "pendingUrl" | "status">): boolean {
+  const failedUrl = parseHttpUrl(url);
+  if (!failedUrl) return false;
+  const shown = parseHttpUrl(tab.pendingUrl || tab.url || "");
+  if (shown) return (dnsFailed || !tab.pendingUrl) && normaliseForCache(shown) === normaliseForCache(failedUrl);
+  return dnsFailed && (isBrowserErrorPage(tab.pendingUrl || tab.url) || (!tab.pendingUrl && !tab.url && tab.status === "complete"));
+}
 
 export function cacheSecondsFor(v: Verdict, configuredSeconds: number): number {
   if (configuredSeconds <= 0 || v.origin !== "server") return 0;

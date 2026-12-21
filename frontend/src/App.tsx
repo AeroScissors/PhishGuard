@@ -13,7 +13,7 @@ import { Reports } from "./pages/Reports";
 import { Settings } from "./pages/Settings";
 import { CheckLink } from "./pages/CheckLink";
 import { GetStarted } from "./pages/GetStarted";
-import { Connect } from "./pages/Connect";
+import { AutoConnectBrowser, Connect } from "./pages/Connect";
 import { Link } from "react-router";
 
 function Routed() {
@@ -24,6 +24,7 @@ function Routed() {
   if (status === "signed_out") return <SignIn />;
   return (
     <Shell>
+      <AutoConnectBrowser />
       <Routes>
         <Route path="/" element={<Dashboard />} />
         <Route path="/start" element={<GetStarted />} />
@@ -31,6 +32,7 @@ function Routed() {
         <Route path="/connect" element={<Connect />} />
         {/* The setup-token link points here; once set up it just opens the console. */}
         <Route path="/setup" element={<Navigate to="/start?welcome=1" replace />} />
+        <Route path="/local" element={<Navigate to="/" replace />} />
         <Route path="/verdicts" element={<Verdicts />} />
         <Route path="/verdicts/:id" element={<VerdictDetail />} />
         <Route path="/lists" element={<Lists />} />

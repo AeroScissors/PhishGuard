@@ -1,7 +1,8 @@
 /**
  * PhishGuard service worker.
  *
- * Protection layers, strongest first:
+ * Alert-only mode checks committed navigations and shows verdicts in the popup.
+ * When browser enforcement is enabled, the navigation paths below also use:
  *  1. declarativeNetRequest rules for known-bad hosts/URLs (admin blocklist and
  *     threat feeds). Enforced by the browser before any request is sent.
  *  2. Link clicks intercepted by the content script. The destination is checked
@@ -16,9 +17,9 @@ import { ApiError, NetworkError, api, validateServerUrl, type ApiOptions } from 
 import { buildRules, matchesEntry, RULE_ID_BASE, type BlockingEntry } from "./shared/dnr";
 import { offlineVerdict, verdictFromServer } from "./shared/decision";
 import { isServerPage, normaliseForCache, parseHttpUrl, sha256Hex, unwrapRedirector } from "./shared/url";
-import { DEFAULT_LOCAL_SERVER, PAIRING_TTL_MS, cleanDeviceName, defaultDeviceName, handoffError, newPairingState, pairingUrl, type PendingPairing } from "./shared/pairing";
+import { DEFAULT_LOCAL_SERVER, PAIRING_TTL_MS, cleanDeviceName, defaultDeviceName, handoffError, isLocalConsole, newPairingState, pairingUrl, type PendingPairing } from "./shared/pairing";
 import { RecentCounts, addVerdict, freshStats, type Stats } from "./shared/stats";
-import { cacheSecondsFor, NavigationSequence, OneUse, RecentAllows, SESSION_ALLOW_TTL_MS, sessionAllowDone, type SessionAllow } from "./shared/navpolicy";
+import { alertMatchesTab, cacheSecondsFor, isBrowserErrorPage, NavigationSequence, OneUse, RecentAllows, SESSION_ALLOW_TTL_MS, sessionAllowDone, type SessionAllow } from "./shared/navpolicy";
 import { DEFAULT_CONFIG, type Disposition, type ExtensionState, type OfflineBehaviour, type ServerConfig, type Trigger, type Verdict } from "./shared/types";
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -43,6 +44,10 @@ interface ManagedPolicy {
 async function getState(): Promise<ExtensionState> {
   const { state } = await chrome.storage.local.get("state");
   return { ...EMPTY_STATE, ...(state ?? {}) };
+}
+
+async function enforcesNavigation(): Promise<boolean> {
+  return (await chrome.storage.local.get("enforceNavigation")).enforceNavigation === true;
 }
 
 async function setState(patch: Partial<ExtensionState>): Promise<ExtensionState> {
@@ -278,7 +283,8 @@ async function navigate(tabId: number, url: string, disposition: Disposition, op
   return t.id;
 }
 
-async function showWarning(tabId: number, verdict: Verdict, target: string, disposition: Disposition, inPlace: boolean, openerIndex?: number): Promise<void> {
+async function showWarning(tabId: number, verdict: Verdict, target: string, disposition: Disposition, inPlace: boolean, openerIndex?: number): Promise<boolean> {
+  if (!(await enforcesNavigation())) return false;
   // For a new-tab click the warning opens in the new tab, and "continue" stays there.
   const token = await storePending({ verdict, target, disposition: inPlace ? "current_tab" : disposition, tabId, createdAt: Date.now() });
   const url = `${WARNING_PAGE}?t=${token}`;
@@ -286,6 +292,7 @@ async function showWarning(tabId: number, verdict: Verdict, target: string, disp
   if (newTab !== undefined && newTab !== tabId) {
     await chrome.storage.session.set({ [`pd:${token}`]: { verdict, target, disposition: "current_tab", tabId: newTab, createdAt: Date.now() } satisfies Pending });
   }
+  return true;
 }
 
 const navSeq = new NavigationSequence();
@@ -328,21 +335,20 @@ async function handleClick(tab: chrome.tabs.Tab, url: string, disposition: Dispo
   const verdict = await (takePrefetch(url) ?? safeCheck(url, trigger, { bypassCache: true }));
   if (stale()) return;
   const u = parseHttpUrl(url);
-  if (verdict === null || verdict.action === "allow") {
-    if (u) {
-      recentAllows.add(normaliseForCache(u));
-      if (disposition === "current_tab") await approve(tab.id, normaliseForCache(u));
-    }
-    const newTab = await navigate(tab.id, url, disposition, tab.index);
-    if (newTab !== undefined && u && newTab !== tab.id) await approve(newTab, normaliseForCache(u));
-    return;
+  if (verdict && verdict.action !== "allow" && await showWarning(tab.id, verdict, url, disposition, false, tab.index)) return;
+  if (stale()) return;
+  if (u && (!verdict || verdict.action === "allow")) {
+    recentAllows.add(normaliseForCache(u));
+    if (disposition === "current_tab") await approve(tab.id, normaliseForCache(u));
   }
-  await showWarning(tab.id, verdict, url, disposition, false, tab.index);
+  const newTab = await navigate(tab.id, url, disposition, tab.index);
+  if (newTab !== undefined && u && newTab !== tab.id && (!verdict || verdict.action === "allow")) await approve(newTab, normaliseForCache(u));
 }
 
 // --------------------------------------------------- DNR blocking rules --
 
 let blockingEntries: BlockingEntry[] = [];
+let ruleUpdates: Promise<void> = Promise.resolve();
 
 async function loadBlockingIndex(): Promise<void> {
   const { dnrIndex } = await chrome.storage.local.get("dnrIndex");
@@ -350,6 +356,8 @@ async function loadBlockingIndex(): Promise<void> {
 }
 
 async function syncBlockingRules(force = false): Promise<void> {
+  const enforce = await enforcesNavigation();
+  if (!enforce) await replaceDynamicRules([], {});
   const state = await getState();
   if (!state.apiKey) {
     await replaceDynamicRules([], {});
@@ -363,7 +371,7 @@ async function syncBlockingRules(force = false): Promise<void> {
     await setState({ config: next, lastSyncAt: Date.now(), lastError: "" });
     await notePolicyVersion(conf.policy_version);
     if (changedCfg) await clearVerdictCache();
-    if (!force && conf.blocking_rules_version === state.rulesVersion) return;
+    if (!enforce || (!force && conf.blocking_rules_version === state.rulesVersion)) return;
     const res = await api.blockingRules(apiOpts(state, cfg));
     const built = buildRules(res.rules);
     await replaceDynamicRules(built.rules, built.index);
@@ -383,14 +391,23 @@ async function syncBlockingRules(force = false): Promise<void> {
   }
 }
 
-async function replaceDynamicRules(rules: chrome.declarativeNetRequest.Rule[], index: Record<number, BlockingEntry>): Promise<void> {
-  const existing = await chrome.declarativeNetRequest.getDynamicRules();
-  await chrome.declarativeNetRequest.updateDynamicRules({
-    removeRuleIds: existing.map((r) => r.id).filter((id) => id >= RULE_ID_BASE),
-    addRules: rules,
+function replaceDynamicRules(rules: chrome.declarativeNetRequest.Rule[], index: Record<number, BlockingEntry>): Promise<void> {
+  const update = ruleUpdates.then(async () => {
+    const enforce = await enforcesNavigation();
+    const existing = await chrome.declarativeNetRequest.getDynamicRules();
+    const owned = existing.filter((r) => r.id >= RULE_ID_BASE);
+    if (owned.length || (enforce && rules.length)) {
+      await chrome.declarativeNetRequest.updateDynamicRules({
+        removeRuleIds: owned.map((r) => r.id),
+        addRules: enforce ? rules : [],
+      });
+    }
+    const next = enforce ? index : {};
+    await chrome.storage.local.set({ dnrIndex: next });
+    blockingEntries = Object.values(next);
   });
-  await chrome.storage.local.set({ dnrIndex: index });
-  blockingEntries = Object.values(index);
+  ruleUpdates = update.catch(() => {});
+  return update;
 }
 
 function matchesBlockingRule(u: URL): BlockingEntry | null {
@@ -415,12 +432,65 @@ async function tabStillOnHost(tabId: number, hostname: string): Promise<boolean>
   }
 }
 
+const navigationUrls = new Map<number, string>();
+const pendingDnsChecks = new Map<number, { url: string }>();
+
+interface NavigationAlert {
+  verdict: Verdict;
+  dnsFailed: boolean;
+}
+
+async function readNavigationAlert(tabId: number): Promise<NavigationAlert | undefined> {
+  const key = `alert:${tabId}`;
+  return (await chrome.storage.session.get(key))[key] as NavigationAlert | undefined;
+}
+
+async function clearNavigationAlert(tabId: number, seq: number) {
+  if (!navSeq.isCurrent(tabId, seq)) return;
+  await chrome.storage.session.remove(`alert:${tabId}`);
+  if (navSeq.isCurrent(tabId, seq)) await chrome.action.setBadgeText({ tabId });
+}
+
+async function showAlertBadge(tabId: number, seq: number, action: Verdict["action"]) {
+  if (!navSeq.isCurrent(tabId, seq)) return;
+  await chrome.action.setBadgeBackgroundColor({ tabId, color: action === "block" ? "#b91c1c" : "#b45309" });
+  if (navSeq.isCurrent(tabId, seq)) await chrome.action.setBadgeText({ tabId, text: "!" });
+}
+
+async function recordNavigationAlert(tabId: number, seq: number, url: string, trigger: Trigger, dnsCheck?: { url: string }) {
+  // Chrome can issue another provisional navigation for the same DNS error.
+  // Keep the in-flight check until the address changes or a real page commits.
+  const isCurrent = () => dnsCheck ? pendingDnsChecks.get(tabId) === dnsCheck : navSeq.isCurrent(tabId, seq);
+  if (!isCurrent()) return;
+  if (!dnsCheck) await clearNavigationAlert(tabId, seq);
+  const verdict = await safeCheck(url, trigger, { bypassCache: true });
+  if (await enforcesNavigation() || !isCurrent()) return;
+  const current = navSeq.current(tabId);
+  if (!verdict || verdict.action === "allow") {
+    if (dnsCheck) await clearNavigationAlert(tabId, current);
+    return;
+  }
+  const alert: NavigationAlert = { verdict, dnsFailed: Boolean(dnsCheck) };
+  await chrome.storage.session.set({ [`alert:${tabId}`]: alert });
+  if (isCurrent()) await showAlertBadge(tabId, navSeq.current(tabId), verdict.action);
+}
+
 chrome.webNavigation.onBeforeNavigate.addListener((d) => {
-  if (d.frameId !== 0) return;
+  // The browser's error screen belongs to the failed attempt in this tab.
+  if (d.frameId !== 0 || isBrowserErrorPage(d.url)) return;
   // Every top-level navigation, including to the warning page, supersedes
   // checks still running for an earlier navigation in this tab.
   const seq = navSeq.begin(d.tabId);
+  navigationUrls.set(d.tabId, d.url);
+  if (pendingDnsChecks.get(d.tabId)?.url !== d.url) pendingDnsChecks.delete(d.tabId);
   void (async () => {
+    if (!(await enforcesNavigation())) {
+      if (!navSeq.isCurrent(d.tabId, seq)) return;
+      const alert = await readNavigationAlert(d.tabId);
+      if (alert?.dnsFailed && alertMatchesTab(alert.verdict.url, true, { url: d.url })) return;
+      await clearNavigationAlert(d.tabId, seq);
+      return;
+    }
     const u = parseHttpUrl(d.url);
     if (!u) return;
     const normalised = normaliseForCache(u);
@@ -459,24 +529,29 @@ chrome.webRequest.onBeforeRedirect.addListener((d) => {
   const normalised = normaliseForCache(u);
   const seq = navSeq.current(d.tabId);
   const done = (async () => {
+    if (!(await enforcesNavigation())) return false;
     if ((await isApproved(d.tabId, normalised)) || matchesBlockingRule(u)) return false;
     const verdict = await safeCheck(d.redirectUrl, "redirect");
     if (!verdict || verdict.action === "allow") return false;
     if (!navSeq.isCurrent(d.tabId, seq) && !(await tabStillOnHost(d.tabId, u.hostname))) return false;
     if (await isApproved(d.tabId, normalised)) return false;
-    await showWarning(d.tabId, verdict, d.redirectUrl, "current_tab", true);
-    return true;
+    return showWarning(d.tabId, verdict, d.redirectUrl, "current_tab", true);
   })().catch((e) => { console.warn("PhishGuard early redirect check failed", e); return false; });
   earlyRedirects.set(d.tabId, { url: normalised, done });
 }, { urls: ["http://*/*", "https://*/*"], types: ["main_frame"] });
 
 chrome.webNavigation.onCommitted.addListener((d) => {
-  if (d.frameId !== 0) return;
+  if (d.frameId !== 0 || isBrowserErrorPage(d.url)) return;
   const seq = navSeq.current(d.tabId);
+  pendingDnsChecks.delete(d.tabId);
   const redirected = d.transitionQualifiers.some((q) => q === "server_redirect" || q === "client_redirect");
   void (async () => {
     const u = parseHttpUrl(d.url);
     if (!u) return;
+    if (!(await enforcesNavigation())) {
+      await recordNavigationAlert(d.tabId, seq, d.url, redirected ? "redirect" : "navigation");
+      return;
+    }
     await endSessionAllowIfDone(d.tabId, { kind: "committed", url: normaliseForCache(u), hostname: u.hostname });
     if (!redirected) return;
     if ((await isApproved(d.tabId, normaliseForCache(u))) || matchesBlockingRule(u)) return;
@@ -493,9 +568,54 @@ chrome.webNavigation.onCommitted.addListener((d) => {
   })().catch((e) => console.warn("PhishGuard redirect check failed", e));
 });
 
+chrome.webNavigation.onErrorOccurred.addListener((d) => {
+  if (d.frameId !== 0 || !parseHttpUrl(d.url)) return;
+  const aborted = d.error === "net::ERR_ABORTED";
+  if (!aborted && !/^net::ERR_(?:NAME_NOT_RESOLVED|NAME_RESOLUTION_FAILED|DNS_\w+)$/.test(d.error)) return;
+  const seq = navSeq.current(d.tabId);
+  void (async () => {
+    if (await enforcesNavigation()) return;
+    if (navigationUrls.get(d.tabId) !== d.url) {
+      const tab = await chrome.tabs.get(d.tabId);
+      if ((tab.pendingUrl || tab.url) !== d.url) return;
+    }
+    if (!navSeq.isCurrent(d.tabId, seq)) return;
+    if (aborted) {
+      const alert = await readNavigationAlert(d.tabId);
+      if (alert?.dnsFailed && alertMatchesTab(alert.verdict.url, true, { url: d.url })) {
+        await showAlertBadge(d.tabId, seq, alert.verdict.action);
+      }
+      return;
+    }
+    const check = { url: d.url };
+    pendingDnsChecks.set(d.tabId, check);
+    try {
+      await recordNavigationAlert(d.tabId, seq, d.url, "navigation", check);
+    } finally {
+      if (pendingDnsChecks.get(d.tabId) === check) pendingDnsChecks.delete(d.tabId);
+    }
+  })().catch((e) => console.warn("PhishGuard could not check the failed navigation", e));
+});
+
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.status !== "complete") return;
+  const seq = navSeq.current(tabId);
+  void (async () => {
+    if (await enforcesNavigation()) return;
+    const alert = await readNavigationAlert(tabId);
+    // A completed error page can replace tab-specific badge state after the verdict arrives.
+    if (alert?.dnsFailed && alertMatchesTab(alert.verdict.url, true, tab)) {
+      await showAlertBadge(tabId, seq, alert.verdict.action);
+    }
+  })().catch(() => { /* the tab may have closed */ });
+});
+
 chrome.tabs.onRemoved.addListener((tabId) => {
   navSeq.forget(tabId);
+  navigationUrls.delete(tabId);
+  pendingDnsChecks.delete(tabId);
   earlyRedirects.delete(tabId);
+  void chrome.storage.session.remove(`alert:${tabId}`);
   void chrome.storage.session.get("pairing").then(({ pairing }) => { if ((pairing as PendingPairing | undefined)?.tabId === tabId) return chrome.storage.session.remove("pairing"); });
   void endSessionAllow(tabId);
 });
@@ -513,9 +633,13 @@ type Msg =
   | { type: "unenroll" }
   | { type: "status"; refresh?: boolean }
   | { type: "checkActiveTab" }
+  | { type: "activeAlert" }
+  | { type: "setEnforceNavigation"; enforce: boolean }
+  | { type: "reportAlert"; verdictId: string }
   | { type: "checkUrl"; url: string }
   | { type: "probeServer"; serverUrl?: string }
   | { type: "startPairing"; serverUrl: string }
+  | { type: "startLocalPairing" }
   | { type: "pairingHandoff"; state: string; code: string; deviceName: string }
   | { type: "sync" };
 
@@ -532,13 +656,13 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, sendResponse) => {
 async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: boolean, content: boolean): Promise<unknown> {
   switch (msg.type) {
     case "prefetch":
-      if (content) {
+      if (content && await enforcesNavigation()) {
         const k = attemptKey(msg.url);
         if (k) prefetches.set(k, safeCheck(msg.url, "click", { bypassCache: true })); // as the click itself would
       }
       return { ok: true };
     case "navigate":
-      if (!content || !sender.tab) return { ok: false };
+      if (!content || !sender.tab || !(await enforcesNavigation())) return { ok: false };
       await handleClick(sender.tab, msg.url, msg.disposition, msg.trigger);
       return { ok: true };
     case "getPending": {
@@ -651,7 +775,27 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
         autoConnectRefused: Boolean(managed.enrollment_code && (await managedCodeRefused(managed.enrollment_code))),
         blockingRules: rules.filter((r) => r.id >= RULE_ID_BASE).length, version: VERSION,
         stats, connectedSince: enrolled ? (state.connectedAt || stats?.since || null) : null,
+        enforceNavigation: await enforcesNavigation(),
       };
+    }
+    case "setEnforceNavigation": {
+      if (!page || typeof msg.enforce !== "boolean") return { ok: false };
+      await chrome.storage.local.set({ enforceNavigation: msg.enforce });
+      const keys = Object.keys(await chrome.storage.session.get(null)).filter((key) => key.startsWith("alert:"));
+      await chrome.storage.session.remove(keys);
+      await Promise.allSettled(keys.map((key) => chrome.action.setBadgeText({ tabId: Number(key.slice(6)) })));
+      await syncBlockingRules(true);
+      return { ok: true };
+    }
+    case "activeAlert":
+      return page ? await activeAlert() : null;
+    case "reportAlert": {
+      if (!page) return { ok: false };
+      const verdict = await activeAlert();
+      if (!verdict?.verdictId || verdict.verdictId !== msg.verdictId) return { ok: false, error: "The alert has changed. Reopen the extension and try again." };
+      const state = await getState();
+      await api.feedback(apiOpts(state, await effectiveConfig(state)), verdict.verdictId, "false_positive", "");
+      return { ok: true };
     }
     case "checkActiveTab": {
       if (!page) return { ok: false };
@@ -677,6 +821,11 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
     case "startPairing": {
       if (!page) return { ok: false };
       return startPairing(msg.serverUrl);
+    }
+    case "startLocalPairing": {
+      const tabId = sender.tab?.id;
+      if (!content || tabId === undefined || !isLocalConsole(sender)) return { ok: false };
+      return startLocalPairing(tabId);
     }
     case "pairingHandoff": {
       if (!content) return { ok: false, error: "Not allowed." };
@@ -766,6 +915,15 @@ async function manualCheck(url: string, invalidMessage: string): Promise<unknown
   return v ? { ok: true, verdict: v } : { ok: false, error: invalidMessage };
 }
 
+async function activeAlert(): Promise<Verdict | null> {
+  if (await enforcesNavigation() || !(await getState()).apiKey) return null;
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab?.id === undefined) return null;
+  const alert = await readNavigationAlert(tab.id);
+  if (!alert?.verdict) return null;
+  return alertMatchesTab(alert.verdict.url, alert.dnsFailed, tab) ? alert.verdict : null;
+}
+
 /** A quick, uncached look at the real connection so the popup can show the true state. */
 async function refreshConnection(): Promise<void> {
   const state = await getState();
@@ -815,6 +973,33 @@ async function startPairing(serverUrlRaw: string): Promise<unknown> {
 
 let pairingBusy = false;
 
+async function canPairLocally(): Promise<boolean> {
+  const state = await getState();
+  const managedUrl = (await getManaged()).server_url;
+  return !state.apiKey && state.lastError !== REVOKED_MESSAGE &&
+    (!managedUrl || validateServerUrl(managedUrl) === DEFAULT_LOCAL_SERVER);
+}
+
+async function startLocalPairing(tabId: number): Promise<unknown> {
+  if (pairingBusy || managedBusy) return { ok: false };
+  pairingBusy = true;
+  try {
+    if (!(await canPairLocally())) return { ok: false };
+    const { pairing } = await chrome.storage.session.get("pairing") as { pairing?: PendingPairing };
+    if (pairing && Date.now() < pairing.expiresAt && (!pairing.automatic || pairing.tabId !== tabId)) return { ok: false };
+    const { os } = await chrome.runtime.getPlatformInfo();
+    const state = newPairingState();
+    const pending: PendingPairing = {
+      serverUrl: DEFAULT_LOCAL_SERVER, origin: DEFAULT_LOCAL_SERVER, tabId, state,
+      expiresAt: Date.now() + 30_000, automatic: true,
+    };
+    await chrome.storage.session.set({ pairing: pending });
+    return { ok: true, state, deviceName: defaultDeviceName(os) };
+  } finally {
+    pairingBusy = false;
+  }
+}
+
 async function completePairing(sender: chrome.runtime.MessageSender, msg: { state: string; code: string; deviceName: string }): Promise<unknown> {
   const pending = ((await chrome.storage.session.get("pairing")).pairing as PendingPairing | undefined) ?? null;
   const refusal = pairingBusy ? "A pairing is already being completed." : handoffError(pending, sender, msg, Date.now());
@@ -826,6 +1011,9 @@ async function completePairing(sender: chrome.runtime.MessageSender, msg: { stat
   pairingBusy = true;
   try {
     await chrome.storage.session.remove("pairing"); // one attempt only
+    if (pending.automatic && (managedBusy || !(await canPairLocally()))) {
+      return { ok: false, error: "This browser already has a connection or is connecting." };
+    }
     const { os } = await chrome.runtime.getPlatformInfo();
     return await enroll(pending.serverUrl, msg.code, cleanDeviceName(msg.deviceName, defaultDeviceName(os)));
   } finally {
@@ -856,6 +1044,7 @@ async function managedAutoEnroll(): Promise<void> {
   const state = await getState();
   if (state.apiKey && validateServerUrl(managed.server_url) === state.serverUrl) return;
   if (await managedCodeRefused(managed.enrollment_code)) return;
+  if (managedBusy || pairingBusy) return;
   managedBusy = true;
   try {
     const { os } = await chrome.runtime.getPlatformInfo();
@@ -890,6 +1079,7 @@ chrome.alarms.onAlarm.addListener((a) => {
 async function startup(): Promise<void> {
   await chrome.storage.session.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" as chrome.storage.AccessLevel });
   await loadBlockingIndex();
+  if (!(await enforcesNavigation())) await replaceDynamicRules([], {});
   await chrome.alarms.create("sync", { periodInMinutes: 10 });
   await chrome.alarms.create("sweep", { periodInMinutes: 1 });
   await sweepSessionAllows();

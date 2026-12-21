@@ -11,12 +11,20 @@ export interface PendingPairing {
   state: string;
   tabId: number;
   expiresAt: number;
+  automatic?: boolean;
 }
 
 export interface HandoffSender {
   tab?: { id?: number };
   frameId?: number;
   url?: string;
+}
+
+/** Automatic pairing is available to the top-level HTTPS console on this computer. */
+export function isLocalConsole(sender: HandoffSender): boolean {
+  if (sender.tab?.id === undefined || sender.frameId !== 0) return false;
+  try { return new URL(sender.url ?? "").origin === DEFAULT_LOCAL_SERVER; }
+  catch { return false; }
 }
 
 /** 32 lowercase hex characters from 16 random bytes. */

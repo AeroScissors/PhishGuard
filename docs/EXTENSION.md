@@ -13,6 +13,21 @@ npm run package        # builds dist/ and writes phishguard-extension-<version>.
 
 `dist/` is the unpacked extension. The ZIP holds the same files.
 
+## Browsing mode
+
+Alert-only mode is the default. Pages open normally. After a flagged page
+opens, the PhishGuard toolbar badge shows an exclamation mark. Click the
+extension icon to read the reasons or report a mistake. The server still
+records its verdict in history, including any matching block rules.
+
+If DNS cannot resolve the address, Chrome keeps its error page. PhishGuard
+still checks the address, records the verdict, and shows the badge and reasons
+when the server flags it.
+
+To have the browser enforce the server's verdicts, open the extension's
+settings and select **Act on the server’s warn and block verdicts**. The
+interstitial and browser-rule behavior described below applies to that mode.
+
 ## With PhishGuard Setup (Windows)
 
 On the computer where `PhishGuard-Setup.cmd` ran, open `chrome://extensions`,
@@ -35,12 +50,11 @@ the popup says so and offers **Connect** with an administrator's approval.
 1. Open `chrome://extensions` (or `edge://extensions`), turn on Developer mode,
    choose **Load unpacked** and pick `extension/dist` (or the unzipped
    `phishguard-extension.zip` from the console's **Browser extension** page).
-2. Click the PhishGuard icon and press **Connect**. The popup looks for a
-   server at `https://localhost`. A console tab opens on `/connect`; an
-   administrator signs in there and chooses **Approve and connect**. The
-   console creates a single-use code that expires after 10 minutes and posts
-   it only to that tab, where the extension checks that it came from the tab,
-   origin and request it opened, then enrols with it.
+2. For a server on this computer, open `https://localhost` and sign in as an
+   administrator. The extension connects automatically, and its popup shows
+   **Alert-only mode** (see Browsing mode above). If you installed the
+   extension while the console was open, reload the console once. An
+   administrator can reconnect a revoked browser from the popup.
 3. For another server, or without an administrator at the computer: open the
    extension's settings, **Connect to a different server**, enter the server
    address (`https://phishguard.example.com`) and either choose **Connect with

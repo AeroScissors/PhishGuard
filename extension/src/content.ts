@@ -10,9 +10,15 @@ import { needsClickCheck } from "./shared/navpolicy";
 import type { Disposition, Trigger } from "./shared/types";
 
 let active = false;
-chrome.storage.local.get("active").then((r) => { active = Boolean(r.active); }).catch(() => {});
+let enforceNavigation = false;
+chrome.storage.local.get(["active", "enforceNavigation"]).then((r) => {
+  active = Boolean(r.active);
+  enforceNavigation = r.enforceNavigation === true;
+}).catch(() => {});
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.active) active = Boolean(changes.active.newValue);
+  if (area !== "local") return;
+  if (changes.active) active = Boolean(changes.active.newValue);
+  if (changes.enforceNavigation) enforceNavigation = changes.enforceNavigation.newValue === true;
 });
 
 interface Candidate { event: Event; url: string; disposition: Disposition; trigger: Trigger }
@@ -51,7 +57,7 @@ function disposition(e: MouseEvent, link: HTMLAnchorElement | HTMLAreaElement): 
 
 function onCapture(e: Event): void {
   candidate = null;
-  if (!active || !(e instanceof MouseEvent) || !e.isTrusted) return;
+  if (!active || !enforceNavigation || !(e instanceof MouseEvent) || !e.isTrusted) return;
   const link = linkFrom(e);
   if (!link) return;
   const url = outboundUrl(link);
@@ -100,7 +106,7 @@ function onBubble(e: Event): void {
 }
 
 function onPointerDown(e: PointerEvent): void {
-  if (!active || !e.isTrusted || (e.button !== 0 && e.button !== 1)) return;
+  if (!active || !enforceNavigation || !e.isTrusted || (e.button !== 0 && e.button !== 1)) return;
   const link = linkFrom(e);
   const url = link && outboundUrl(link);
   if (!url || !extensionAlive()) return;
@@ -120,7 +126,18 @@ function onPointerDown(e: PointerEvent): void {
 if (window.top === window) {
   window.addEventListener("message", (event: MessageEvent) => {
     const d = event.data;
-    if (event.source !== window || event.origin !== location.origin || d?.source !== "phishguard-console" || d.type !== "pair") return;
+    if (event.source !== window || event.origin !== location.origin || d?.source !== "phishguard-console") return;
+    if (d.type === "local-pair-request") {
+      if (location.origin !== "https://localhost" || typeof d.state !== "string" || !extensionAlive()) return;
+      chrome.runtime.sendMessage({ type: "startLocalPairing" }).then((r) => {
+        if (r?.ok) window.postMessage({
+          source: "phishguard-extension", type: "local-pair-ready", state: d.state,
+          pairingState: r.state, deviceName: r.deviceName,
+        }, location.origin);
+      }).catch(() => {});
+      return;
+    }
+    if (d.type !== "pair") return;
     if (typeof d.state !== "string" || typeof d.code !== "string" || typeof d.deviceName !== "string") return;
     const reply = (ok: boolean, error?: string) =>
       window.postMessage({ source: "phishguard-extension", type: "pair-result", state: d.state, ok, error }, location.origin);

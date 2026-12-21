@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanDeviceName, defaultDeviceName, handoffError, newPairingState, pairingUrl, type PendingPairing } from "../../src/shared/pairing";
+import { cleanDeviceName, defaultDeviceName, handoffError, isLocalConsole, newPairingState, pairingUrl, type PendingPairing } from "../../src/shared/pairing";
 
 const NOW = 1_000_000;
 const pending: PendingPairing = { serverUrl: "https://localhost", origin: "https://localhost", state: "a".repeat(32), tabId: 7, expiresAt: NOW + 60_000 };
@@ -44,6 +44,15 @@ describe("handoffError", () => {
 });
 
 describe("pairing helpers", () => {
+  it("offers automatic enrolment only to the local HTTPS console's top frame", () => {
+    expect(isLocalConsole(sender)).toBe(true);
+    expect(isLocalConsole({ ...sender, frameId: 1 })).toBe(false);
+    expect(isLocalConsole({ ...sender, tab: {} })).toBe(false);
+    for (const url of ["http://localhost/", "https://localhost:8443/", "https://localhost.example.test/"]) {
+      expect(isLocalConsole({ ...sender, url })).toBe(false);
+    }
+  });
+
   it("makes 32 lowercase hex characters from 16 bytes", () => {
     const s = newPairingState((b) => b.fill(0xab));
     expect(s).toBe("ab".repeat(16));

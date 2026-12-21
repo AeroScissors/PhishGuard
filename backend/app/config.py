@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     activate_bundled_model: bool = True
     exports_dir: Path | None = None
     cookie_secure: bool = True
+    local_console_access: bool = False
     session_idle_minutes: int = 30
     session_absolute_hours: int = 12
     cors_origins: list[str] = Field(default_factory=list)

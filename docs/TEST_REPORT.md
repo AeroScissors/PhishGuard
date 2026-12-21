@@ -9,6 +9,56 @@ All test data uses reserved or synthetic names (`.test`, `.example`,
 `192.0.2.0/24`). No test contacts a real phishing site or a real threat feed.
 How to run every suite: [Developer guide](DEVELOPER_GUIDE.md#development-and-tests).
 
+## Reviewer QA retest
+
+- A desktop Compose project started alongside the original `phishguard`
+  project on Windows. The original database container stayed up with the same
+  volume. The desktop project used its own empty volumes and a loopback HTTPS
+  port.
+- Chromium opened the local dashboard from the Setup link before creating an
+  account. Creating an administrator in Settings kept that tab signed in,
+  ended another local setup session, and enabled username and password sign-in.
+- **29 Chromium end-to-end tests passed**, including the new DNS regression.
+  Chrome showed its DNS error and the popup still received the flagged verdict.
+  The reachable alert-only case and enforcement warnings also passed.
+- **16 backend authentication tests**, **49 extension unit tests**, and
+  **33 console unit tests** passed.
+
+### DNS alert display follow-up
+
+The next manual review recorded a high-risk DNS failure in history and saw no
+badge or popup explanation. In Review A, a browser trace showed Chrome start
+and abort another navigation to the same address about one second after the
+verdict. PhishGuard had treated that retry as a new destination and cleared the
+alert. The fix preserves the result through same-address retries and clears it
+when the tab moves on or the destination loads successfully.
+
+A manual Review A retest kept Chrome on `DNS_PROBE_FINISHED_NXDOMAIN`. The
+toolbar badge and popup reasons were visible six seconds after the address-bar
+navigation and again 74 seconds later, after switching away and back. No
+refresh was used. Review A recorded a new high-risk verdict in history.
+
+All 29 browser tests and 52 extension unit tests passed. The new Chromium
+regression verifies that an aborted retry keeps the badge and popup alert,
+without a duplicate verdict, and that the next page clears the alert. It failed
+on the previous build because the badge disappeared after the retry.
+
+### Windows reviewer launcher
+
+The reviewer launcher ran from a fresh extraction of the release ZIP with
+Docker Desktop and Chrome already installed. It opened stock Chrome in a new
+profile. Computer use confirmed that the dashboard showed zero checks and that
+Settings offered administrator creation without asking for credentials. The
+existing Chrome policy, shared extension files and Windows startup entries
+matched before and after this test. Review A and the legacy Docker databases
+kept their container IDs, start times and volumes.
+
+In a separate automated Chromium profile, the launcher’s unpacked extension
+loaded with a different ID, completed the README’s approval flow and started
+in alert-only mode. The reserved DNS failure produced one high-risk row. Its
+badge and reasons remained 67 seconds later after a tab switch. The packaged
+launcher was invoked from the command line for the test.
+
 ## Automated tests
 
 | Suite | Result |
@@ -59,6 +109,15 @@ The independent data came from sites never used for training or tuning:
 82,434 legitimate ones (Common Crawl pages and home pages, and curated GitHub
 lists). A company's real traffic is different, so its false-warning rate may be
 too: check the model's results on the **Models** page before letting it warn.
+
+## Round 6 evaluation
+
+The December 17 Colab GPU run completed with zero observed parity difference.
+On the same independent URLs at a 0.9991% false-warning rate, the shipped v1
+caught 57.92% of phishing URLs and the v2 candidate caught 49.67%. At the
+models' suggested thresholds, their false-warning rates on the Majestic
+sample were 4.60% and 9.24% respectively. V1 remains the shipped default.
+[Full Round 6 results](../training/round6/README.md#results-and-release-gate)
 
 ## Mocked versus real
 

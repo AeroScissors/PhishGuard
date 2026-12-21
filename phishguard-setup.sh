@@ -16,15 +16,24 @@ docker compose version >/dev/null 2>&1 || fail "The Docker Compose plugin ('dock
 command -v curl >/dev/null 2>&1 || fail "curl is not installed."
 command -v unzip >/dev/null 2>&1 || fail "unzip is not installed."
 
+if command -v sha256sum >/dev/null 2>&1; then
+  path_hash="$(printf '%s' "$(pwd -P)" | sha256sum)"
+else
+  path_hash="$(printf '%s' "$(pwd -P)" | shasum -a 256)"
+fi
+project="phishguard-desktop-${path_hash:0:16}"
+compose=(docker compose -p "$project" -f docker-compose.yml -f docker-compose.desktop.yml)
+
 cert="$(mktemp)"
 zip="$(mktemp)"
 trap 'rm -f "$cert" "$zip"' EXIT
 
 step "1/5 Building and starting PhishGuard (the first run takes several minutes)"
-docker compose up -d --build || fail "'docker compose up' failed. Details: docker compose logs"
-port="$(docker compose port gateway 8443 2>/dev/null | sed -n 's/.*:\([0-9][0-9]*\)$/\1/p' | head -n 1)"
-url="https://localhost"
-if [ -n "$port" ] && [ "$port" != "443" ]; then url="https://localhost:$port"; fi
+say "Docker project: $project"
+"${compose[@]}" up -d --build || fail "Docker could not start $project. Check its container logs."
+published="$("${compose[@]}" port gateway 8443)"
+[[ "$published" =~ ^127\.0\.0\.1:([0-9]+)$ ]] || fail "Could not find the local HTTPS port for $project."
+url="https://localhost:${BASH_REMATCH[1]}"
 
 step "2/5 Waiting for PhishGuard to be ready"
 tries=0
@@ -37,7 +46,7 @@ done
 say "PhishGuard is running at $url"
 
 step "3/5 Trusting PhishGuard's certificate"
-docker compose cp gateway:/etc/nginx/tls/tls.crt "$cert" >/dev/null || fail "Could not read the certificate from the gateway."
+"${compose[@]}" cp gateway:/etc/nginx/tls/tls.crt "$cert" >/dev/null || fail "Could not read the certificate from the gateway."
 case "$(uname -s)" in
   Darwin)
     say "macOS asks for your password to add the certificate to the System keychain."
@@ -65,17 +74,17 @@ esac
 
 step "4/5 Preparing the Chrome extension"
 ext="$HOME/PhishGuard-extension"
-docker compose cp gateway:/usr/share/nginx/html/downloads/phishguard-extension.zip "$zip" >/dev/null \
+"${compose[@]}" cp gateway:/usr/share/nginx/html/downloads/phishguard-extension.zip "$zip" >/dev/null \
   || fail "Could not read the extension from the gateway."
 mkdir -p "$ext"
 unzip -q -o "$zip" -d "$ext"  # same folder every time, so Chrome keeps the extension
 say "Extension folder: $ext"
 
 step "5/5 Opening the console"
-token="$(docker compose exec -T backend phishguard setup-token 2>/dev/null | head -n 1 | tr -d '[:space:]')" || token=""
+token="$("${compose[@]}" exec -T backend phishguard setup-token 2>/dev/null | head -n 1 | tr -d '[:space:]')" || token=""
 case "$token" in *[!A-Za-z0-9_-]*) token="" ;; esac
 page="$url/"
-if [ "${#token}" -ge 20 ]; then page="$url/setup#token=$token"; fi
+if [ "${#token}" -ge 20 ]; then page="$url/local#token=$token"; fi
 opened=no
 if [ "$(uname -s)" = "Darwin" ]; then
   if open -a "Google Chrome" "$page" 2>/dev/null || open "$page" 2>/dev/null; then opened=yes; fi
@@ -85,14 +94,10 @@ else
   done
 fi
 if [ "$opened" = no ]; then say "Open this address in Chrome: $page"; fi
-if [ "$page" != "$url/" ]; then say "Create your administrator account on that page."; fi
 
 printf '\nPhishGuard is installed and running.\n'
 say "One step is left: add the extension to Chrome (Chrome requires you to do this yourself)."
 say "  1. In Chrome, open chrome://extensions and turn on Developer mode (top right)."
 say "  2. Click Load unpacked and choose this folder: $ext"
-say "  3. Click the PhishGuard icon, press Connect, and approve the browser in the console tab that opens."
-if [ "$url" != "https://localhost" ]; then
-  say "     PhishGuard uses $url, so first set that server address in the extension's settings."
-fi
-say "To stop PhishGuard: docker compose stop. To start it again: run this script."
+say "  3. In the extension settings, use Connect to a different server, enter $url, and choose Connect with approval."
+say "To stop PhishGuard: docker compose -p $project -f docker-compose.yml -f docker-compose.desktop.yml stop. To start it again: run this script."

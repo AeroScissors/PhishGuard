@@ -30,10 +30,12 @@ reviews.
   shown), optional threat feeds, configurable thresholds and actions, and risk
   levels (Low, Suspicious, High, Unknown) kept separate from actions (Allow,
   Warn, Block).
-- **Browser extension (Manifest V3, Chromium 116+):** checks clicked, opened,
-  typed and redirected links, shows a warning page, never treats a server
-  failure as a passed check, takes false-positive reports, and enforces admin
-  block rules in the browser itself.
+- **Browser extension (Manifest V3, Chromium 116+):** by default (alert-only)
+  it checks each page after it opens and marks the toolbar icon when the
+  server flags it. Set to act on verdicts, it checks clicked, opened, typed
+  and redirected links before they open, shows a warning page and enforces
+  admin block rules in the browser itself. In both modes it takes
+  false-positive reports and never treats a server failure as a passed check.
 - **Admin console:** dashboard, verdict history, lists, devices and enrolment,
   false-positive review and export, models, retraining datasets, reports (CSV
   and print) and settings. Roles: viewer, analyst, admin.

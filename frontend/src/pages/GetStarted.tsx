@@ -147,7 +147,7 @@ export function GetStarted() {
       </Panel>
       <Panel title="4. Browser connected">
         <div className="flex flex-col gap-2">
-          <p className="text-sm">On the computer where PhishGuard Setup ran, the extension connects by itself. On other computers, click the PhishGuard icon, press Connect and approve the browser.</p>
+          <p className="text-sm">On this computer, sign in at https://localhost and the extension connects automatically. For a different server, use Connect with approval in the extension settings.</p>
           <ConnectedBrowsers />
         </div>
       </Panel>

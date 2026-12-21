@@ -1,0 +1,11 @@
+services:
+  secrets:
+    image: phishguard-backend:day1-verify
+  backend:
+    image: phishguard-backend:day1-verify
+    environment:
+      PHISHGUARD_FEED_SCHEDULER_ENABLED: "false"
+  gateway:
+    image: phishguard-gateway:day1-verify
+    ports: !override
+      - "127.0.0.1:18443:8443"

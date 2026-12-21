@@ -23,7 +23,7 @@ def cmd_create_admin(args) -> int:
     from .security import hash_password, validate_password_strength
 
     email = _valid_login(args.email)
-    password = getpass.getpass("New admin password: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
+    password = getpass.getpass("New admin password: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\r\n")
     problem = validate_password_strength(password)
     if problem:
         print(f"error: {problem}", file=sys.stderr)

@@ -1,0 +1,11 @@
+# Used after docker-compose.desktop.yml by the Windows reviewer launcher.
+services:
+  backend:
+    environment:
+      PHISHGUARD_FEED_SCHEDULER_ENABLED: "false"
+  gateway:
+    ports: !override
+      - target: 8081
+        host_ip: 127.0.0.1
+    volumes:
+      - ./deploy/gateway/review.conf:/etc/nginx/conf.d/review.conf:ro

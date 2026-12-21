@@ -5,6 +5,7 @@ let firstLoad = true;
 
 async function load(): Promise<void> {
   const s = await chrome.runtime.sendMessage({ type: "status" });
+  $<HTMLSelectElement>("mode").value = s?.enforceNavigation ? "enforce" : "alert";
   const enrolled = Boolean(s?.enrolled);
   $("enrolled").hidden = !enrolled;
   $("not-connected").hidden = enrolled || Boolean(s?.managed);
@@ -26,11 +27,25 @@ async function load(): Promise<void> {
   }
   $("e-version").textContent = s?.version ?? "–";
   $("e-detection").textContent = s?.detection?.status_text ?? (enrolled ? "Unknown" : "–");
-  $("e-offline").textContent = enrolled ? (OFFLINE[s?.offlineBehaviour] ?? "–") : "–";
+  $("e-offline").textContent = !enrolled ? "–" : s?.enforceNavigation ? (OFFLINE[s?.offlineBehaviour] ?? "–") : "Links open. The extension shows a connection alert.";
   $("e-rules").textContent = String(s?.blockingRules ?? 0);
   $("e-synced").textContent = when(s?.lastSyncAt);
   $("e-error").textContent = s?.lastError || "None";
 }
+
+const mode = $<HTMLSelectElement>("mode");
+mode.addEventListener("change", async () => {
+  mode.disabled = true;
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "setEnforceNavigation", enforce: mode.value === "enforce" });
+    $("mode-msg").textContent = res?.ok ? "Browsing mode saved." : (res?.error ?? "Could not save browsing mode.");
+    await load();
+  } catch {
+    $("mode-msg").textContent = "Could not save browsing mode.";
+  } finally {
+    mode.disabled = false;
+  }
+});
 
 $("pair").addEventListener("click", async () => {
   const msg = $("pair-msg");
@@ -66,7 +81,7 @@ $("form").addEventListener("submit", async (e) => {
 $("sync").addEventListener("click", async () => {
   $("e-msg").textContent = "Refreshing…";
   await chrome.runtime.sendMessage({ type: "sync" });
-  $("e-msg").textContent = "Rules refreshed.";
+  $("e-msg").textContent = "Connection refreshed.";
   await load();
 });
 

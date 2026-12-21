@@ -1,8 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { cacheSecondsFor, NavigationSequence, needsClickCheck, OneUse, RecentAllows, sessionAllowDone, SHORT_CACHE_SECONDS, type SessionAllow } from "../../src/shared/navpolicy";
+import { alertMatchesTab, cacheSecondsFor, NavigationSequence, needsClickCheck, OneUse, RecentAllows, sessionAllowDone, SHORT_CACHE_SECONDS, type SessionAllow } from "../../src/shared/navpolicy";
 import type { Verdict } from "../../src/shared/types";
 
 const u = (s: string) => new URL(s);
+
+describe("alertMatchesTab", () => {
+  const address = "http://missing.example/path";
+
+  it("shows the DNS alert when Chrome still reports the failed address as pending", () => {
+    expect(alertMatchesTab(address, true, { url: "http://previous.test/", pendingUrl: address })).toBe(true);
+    expect(alertMatchesTab(address, false, { url: "http://previous.test/", pendingUrl: address })).toBe(false);
+  });
+
+  it("shows the DNS alert on the browser error page even without tab URL access", () => {
+    expect(alertMatchesTab(address, true, { url: "chrome-error://chromewebdata/" })).toBe(true);
+    expect(alertMatchesTab(address, true, { url: address, pendingUrl: "chrome-error://chromewebdata/" })).toBe(true);
+    expect(alertMatchesTab(address, true, { status: "complete" })).toBe(true);
+    expect(alertMatchesTab(address, false, { status: "complete" })).toBe(false);
+  });
+
+  it("keeps the failed address tied to its tab when the user navigates elsewhere", () => {
+    expect(alertMatchesTab(address, true, { url: address, pendingUrl: "https://later.test/" })).toBe(false);
+    expect(alertMatchesTab(address, true, { url: "https://later.test/" })).toBe(false);
+  });
+});
 
 describe("needsClickCheck", () => {
   it("checks links to another host", () => {

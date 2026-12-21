@@ -34,7 +34,15 @@ def main() -> int:
     ap.add_argument("--insecure", action="store_true", help="accept a self-signed certificate")
     ap.add_argument("--model-cycle", action="store_true",
                     help="also activate each shipped model (lr-baseline-v1, xgb-multisource-v1), check one link with it, then roll it back")
+    ap.add_argument("--baseline-model", metavar="MODEL_ID",
+                    help="scan and exercise an additional logistic regression baseline in a test installation")
     a = ap.parse_args()
+    cycle_models = [
+        ("lr-baseline-v1", "linear_contribution", False),
+        ("xgb-multisource-v1", "tree_shap", True),
+    ] if a.model_cycle else []
+    if a.baseline_model:
+        cycle_models.append((a.baseline_model, "linear_contribution", True))
     password = os.environ.get("PHISHGUARD_SMOKE_PASSWORD", "")
     if not password:
         print("Set PHISHGUARD_SMOKE_PASSWORD", file=sys.stderr)
@@ -100,19 +108,25 @@ def main() -> int:
     s, an = call("GET", "/api/v1/analytics?days=1")
     expect("dashboard counts the checks", s == 200 and an.get("totals", {}).get("checked", 0) >= len(CASES), an.get("totals"))
 
+    if a.baseline_model:
+        s, scan = call("POST", "/api/v1/models/scan", {})
+        result = next((r for r in scan.get("results", []) if r.get("model_id") == a.baseline_model), {})
+        expect(f"{a.baseline_model} passed artifact scanning", s == 200 and result.get("ok") is True, result)
+
     s, models = call("GET", "/api/v1/models")
     s_settings, settings_before = call("GET", "/api/v1/settings")
     # A fresh install has the recommended model on in monitoring mode: turn it off for the cycle, back on after.
     active_before = next((m.get("id") for m in models.get("items", []) if m.get("status") == "active"), None)
-    if a.model_cycle and active_before:
+    if cycle_models and active_before:
         st, resp = call("POST", "/api/v1/models/deactivate", {})
         expect(f"{active_before} turned off for the model cycle", st == 200, resp)
-    for model_id, method, use_suggested in (("lr-baseline-v1", "linear_contribution", False),
-                                            ("xgb-multisource-v1", "tree_shap", True)):
-        shipped = next((m for m in models.get("items", []) if m.get("id") == model_id), None)
-        expect(f"shipped model {model_id} is registered", s == 200 and shipped is not None and shipped.get("compatible"),
-               shipped)
-        if not (a.model_cycle and shipped):
+    registered = {m["id"]: m for m in models.get("items", [])}
+    for model_id in dict.fromkeys(["lr-baseline-v1", "xgb-multisource-v1", *(m[0] for m in cycle_models)]):
+        model = registered.get(model_id, {})
+        expect(f"model {model_id} is registered", s == 200 and model.get("compatible"), model)
+    for model_id, method, use_suggested in cycle_models:
+        model = registered.get(model_id)
+        if not model or not model.get("compatible"):
             continue
         body = {"confirm": True, "reason": "smoke test"}
         if use_suggested:
@@ -129,16 +143,24 @@ def main() -> int:
         expect(f"{model_id} switched to warnings only", st == 200 and resp.get("mode") == "warn_only", resp)
         st, v = call("POST", "/api/v1/check", {"url": "http://smoke-model-check.example.test/account/verify", "trigger": "manual"}, auth)
         det = v.get("detection", {})
+        version = f"{model_id}@{model['model_version']}"
         expect(f"check uses {model_id}", st == 200 and det.get("mode") == "trained_model"
-               and det.get("provider_version") == f"{model_id}@1.0.0", det)
-        expect(f"{model_id} verdict is explained", det.get("explanation_method") == method and bool(det.get("explanations")), det)
+               and det.get("provider_version") == version, det)
+        explanations = det.get("explanations") or []
+        expect(f"{model_id} verdict is explained", det.get("explanation_method") == method and bool(explanations), det)
+        if model_id == a.baseline_model and st == 200:
+            print(f"     HTTP {st}, {v.get('action')}, {det.get('provider_version')}")
+            if explanations:
+                print(f"     {explanations[0]['explanation']}")
+            st, saved = call("GET", f"/api/v1/verdicts/{v['verdict_id']}")
+            expect(f"{model_id} verdict is in history", st == 200 and saved.get("model_version") == version, saved)
         st, resp = call("POST", f"/api/v1/models/{model_id}/rollback", {})
         expect(f"{model_id} rolled back to rule-based detection",
                st == 200 and resp.get("status", {}).get("detection_mode") == "heuristic", resp)
-    if a.model_cycle and active_before:
+    if cycle_models and active_before:
         st, resp = call("POST", f"/api/v1/models/{active_before}/activate", {"confirm": True, "reason": "smoke test: restore"})
         expect(f"{active_before} turned back on", st == 200, resp)
-    if a.model_cycle and s_settings == 200:
+    if cycle_models and s_settings == 200:
         st, _ = call("PUT", "/api/v1/settings", settings_before)
         expect("settings restored after the model cycle", st == 200, st)
 

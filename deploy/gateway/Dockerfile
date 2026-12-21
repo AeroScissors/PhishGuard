@@ -42,6 +42,7 @@ USER root
 RUN mkdir -p /etc/nginx/tls /etc/nginx/snippets && rm -f /etc/nginx/conf.d/default.conf
 COPY deploy/gateway/nginx.conf /etc/nginx/conf.d/phishguard.conf
 COPY deploy/gateway/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY deploy/gateway/phishguard-site.conf /etc/nginx/snippets/phishguard-site.conf
 COPY deploy/gateway/10-tls-certificate.sh /docker-entrypoint.d/10-tls-certificate.sh
 RUN chmod 0755 /docker-entrypoint.d/10-tls-certificate.sh
 COPY --from=console /src/frontend/dist /usr/share/nginx/html

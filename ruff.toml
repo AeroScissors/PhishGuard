@@ -3,6 +3,7 @@ target-version = "py312"
 line-length = 160
 extend-exclude = [
   "training/round5",          # research scripts kept exactly as they were run (see their README)
+  "training/round6",          # same, for xgb-multisource-v2
   "ml_training_kit/notebooks", # notebook template; shell cells call the kit's own scripts
   "**/node_modules",
 ]

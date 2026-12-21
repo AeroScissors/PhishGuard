@@ -83,6 +83,12 @@ def trusted_domains() -> frozenset[str]:
 
 
 @lru_cache(maxsize=1)
+def _brand_label_exceptions() -> dict[str, str]:
+    raw = json.loads(resources.files("phishguard_detection").joinpath("data/brand_label_exceptions.json").read_text("utf-8"))
+    return {host: entry["brand"] for host, entry in raw.items()}
+
+
+@lru_cache(maxsize=1)
 def tld_risk_table() -> dict[str, float]:
     raw = json.loads(resources.files("phishguard_detection").joinpath("data/tld_risk.json").read_text("utf-8"))
     return {str(k): float(v) for k, v in raw["tlds"].items()}
@@ -289,6 +295,16 @@ def extract_from_parsed(parsed: ParsedURL) -> FeatureSet:
     reg_tokens = _tokens(reg_label)
     path_text = unquote(f"{parsed.path} {parsed.query}").lower()
     path_tokens = _tokens(path_text)
+    query_pairs = parse_qsl(parsed.query, keep_blank_values=True) if parsed.query else []
+    gmail_path_text = path_text
+    if host == "login.nvgs.nvidia.com" and parsed.scheme == "https" and parsed.path in {"/v1/login", "/v1/login/identifier"}:
+        # NVIDIA's sign-in form can carry the user's email address in the URL.
+        # An address in that field does not imply the page is a Gmail login.
+        other_pairs = [(key, value) for key, value in query_pairs
+                       if key.lower() != "email" or not re.fullmatch(r"[a-z0-9._+\-]+@gmail\.com", value, re.IGNORECASE)]
+        if len(other_pairs) != len(query_pairs):
+            gmail_path_text = f"{unquote(parsed.path)} " + "&".join(f"{key}={value}" for key, value in other_pairs)
+            gmail_path_text = gmail_path_text.lower()
 
     brand_in_sub = brand_in_reg = brand_in_path = False
     mentioned_brand: str | None = None
@@ -298,12 +314,17 @@ def extract_from_parsed(parsed: ParsedURL) -> FeatureSet:
 
     if parsed.host_type == "domain" and not is_trusted:
         label_skeleton = skeleton(reg_label_unicode)
+        label_exception = _brand_label_exceptions().get(host)
         for brand, official in brands.items():
             if registrable in official:
                 continue
             if _brand_mentioned(sub_tokens, subdomain, brand):
                 brand_in_sub = True
                 mentioned_brand = mentioned_brand or brand
+            if label_skeleton == brand and reg_label_unicode != brand:
+                homoglyph_brand = homoglyph_brand or brand
+            if brand == label_exception:
+                continue
             if reg_label != brand and _brand_mentioned(reg_tokens, reg_label, brand):
                 brand_in_reg = True
                 mentioned_brand = mentioned_brand or brand
@@ -311,15 +332,15 @@ def extract_from_parsed(parsed: ParsedURL) -> FeatureSet:
                 d = damerau_levenshtein(reg_label, brand)
                 if d < best_distance:
                     best_distance, closest_brand = d, brand
-            if label_skeleton == brand and reg_label_unicode != brand:
-                homoglyph_brand = homoglyph_brand or brand
         if best_distance == 0 and reg_label in brands:
             # The label equals a brand name but on a domain the brand does not
             # officially use (e.g. paypal.example-tld). Treat as impersonation.
             closest_brand = reg_label
     if not is_trusted:
         for brand, official in brands.items():
-            if registrable not in official and _brand_mentioned(path_tokens, path_text, brand):
+            brand_text = gmail_path_text if brand == "gmail" else path_text
+            tokens = path_tokens if brand_text == path_text else _tokens(brand_text)
+            if registrable not in official and _brand_mentioned(tokens, brand_text, brand):
                 brand_in_path = True
                 mentioned_brand = mentioned_brand or brand
                 break
@@ -328,7 +349,6 @@ def extract_from_parsed(parsed: ParsedURL) -> FeatureSet:
         # Too far away to be meaningful.
         best_distance, closest_brand = NO_BRAND_DISTANCE, None
 
-    query_pairs = parse_qsl(parsed.query, keep_blank_values=True) if parsed.query else []
     tld = suffix.split(".")[-1] if suffix else ""
 
     values: dict[str, float | int | bool] = {

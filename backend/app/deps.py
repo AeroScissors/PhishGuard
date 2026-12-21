@@ -10,13 +10,14 @@ from sqlalchemy.orm import Session
 from .config import get_settings
 from .db import get_db
 from .errors import APIError
-from .models import AdminSession, Device, User, utcnow
+from .models import AdminSession, Device, SettingRow, User, utcnow
 from .redis_client import get_redis
 from .security import constant_time_equals, keyed_hash, parse_api_key
 
 SESSION_COOKIE = "pg_session"
 CSRF_COOKIE = "pg_csrf"
 CSRF_HEADER = "x-csrf-token"
+SETUP_HASH_SETTING = "setup_token_hash"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 ROLE_LEVEL = {"viewer": 1, "analyst": 2, "admin": 3}
@@ -58,7 +59,13 @@ def _load_session(request: Request, db: Session) -> tuple[User, AdminSession]:
     settings = get_settings()
     if sess is None or sess.revoked or sess.expires_at <= now or now - sess.last_seen_at > timedelta(minutes=settings.session_idle_minutes):
         raise APIError(401, "session_expired", "Your session has expired. Please sign in again.")
-    user = db.get(User, sess.user_id)
+    if sess.user_id is None:
+        setup = db.get(SettingRow, SETUP_HASH_SETTING)
+        if not settings.local_console_access or request.url.hostname != "localhost" or not setup or not setup.value:
+            raise APIError(401, "session_expired", "Local console access has ended. Please sign in again.")
+        user = User(email="Local setup", display_name="Local access", role="admin", active=True, created_at=sess.created_at)
+    else:
+        user = db.get(User, sess.user_id)
     if user is None or not user.active:
         raise APIError(401, "not_authenticated", "Sign in required.")
     # The console's automatic refreshes are not activity, so an unattended console still times out.

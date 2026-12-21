@@ -125,6 +125,12 @@ in practice.
 
 ## Models and retraining
 
+- **The shipped model can over-warn on popular domains.** In the Round 6
+  Majestic sample, v1 flagged 86.87% of the 716 retained .net home pages at its
+  suggested warning threshold. V2 reduced warnings on that subset and
+  increased them across the overall Majestic sample, so v2 was not shipped.
+  This is one reason the model starts in monitoring-only mode.
+  [Round 6 results](../training/round6/README.md#results-and-release-gate)
 - **Built-in retraining runs from the command line only.** `phishguard
   retrain` trains (five algorithms) and registers; the console shows the job but
   cannot start training. Console feedback alone is rarely enough to train on, so

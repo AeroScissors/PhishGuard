@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PhishGuard",
   "version": "0.1.0",
-  "description": "Checks links against your organisation's self-hosted PhishGuard server before you open them.",
+  "description": "Checks links against your organisation's self-hosted PhishGuard server and shows risk alerts in Chrome.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA10pxpvUNbCkVP0ZzxRADXHgroGJl+WZ26VBgeqq/PLqHq2lrJD08yJ3V7qTBQo0u1wLyEMkeMclS4na/1ffGxwCjaqzstw82S8zbVW7O7V0Nyod4dJFjuaM0PCSdKpZkFxOj4bOe5MxpAgUXJCNEBFGWHs2jJ29XftNuPoHSzr+Is6A7I6vyWwMn/nlYRYvVGcxohvUtjaL9jMVCSRbrKEjMuQjMgRoFZKSUeL1rjxS1S64avWvuabrrbUbdsbR6w8XqHuODsNbinSBa715KZ7Zf010DlAvym+uwLduWWh9cxNNZD3Oem+C+zTAy/mauMQL6SGkyg3F88cljmlmc2wIDAQAB",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "declarativeNetRequest", "webNavigation", "webRequest", "alarms"],

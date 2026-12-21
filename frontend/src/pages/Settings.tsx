@@ -252,19 +252,48 @@ function Account() {
   );
 }
 
+function FirstAdministrator() {
+  const { createAdministrator } = useAuth();
+  const [form, setForm] = useState({ username: "", password: "", confirmation: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (form.password !== form.confirmation) { setError("The passwords do not match."); return; }
+    setBusy(true);
+    setError("");
+    try { await createAdministrator(form.username.trim(), form.password); }
+    catch (err) { setError(err instanceof Error ? err.message : "Could not create the administrator."); }
+    finally { setBusy(false); }
+  };
+
+  return <Panel title="Create an administrator">
+    <p className="mb-4 text-sm text-muted">After you create an account, other browsers must sign in. This browser stays signed in.</p>
+    <form onSubmit={submit} className="flex max-w-md flex-col gap-4">
+      <Field label="Username">{(id) => <Input id={id} required minLength={3} autoComplete="username" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />}</Field>
+      <Field label="Password" hint="At least 12 characters.">{(id) => <Input id={id} type="password" required minLength={12} autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />}</Field>
+      <Field label="Repeat the password">{(id) => <Input id={id} type="password" required minLength={12} autoComplete="new-password" value={form.confirmation} onChange={(e) => setForm({ ...form, confirmation: e.target.value })} />}</Field>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <div><Button tone="primary" type="submit" busy={busy}>Create administrator</Button></div>
+    </form>
+  </Panel>;
+}
+
 export function Settings() {
-  const { can } = useAuth();
+  const { can, localAccess } = useAuth();
   const [tab, setTab] = useState<Tab>("detection");
-  const tabs = TABS.filter((t) => !t.admin || can("admin"));
+  const tabs = TABS.filter((t) => (!t.admin || can("admin")) && (!localAccess || t.id !== "account"));
   return (
     <Page title="Settings" intro="How PhishGuard decides, what it keeps, and who can use this console. Every change is recorded in the audit log.">
+      {localAccess ? <FirstAdministrator /> : null}
       <div role="tablist" aria-label="Settings sections" className="flex flex-wrap gap-1 border-b border-rule">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
             className={cx("-mb-px border-b-2 px-4 py-2 text-[15px]", tab === t.id ? "border-action font-semibold" : "border-transparent text-muted hover:text-ink")}>{t.label}</button>
         ))}
       </div>
-      {tab === "detection" || tab === "data" ? <RuntimeSettings key={tab} section={tab} /> : tab === "feeds" ? <Feeds /> : tab === "users" ? <Users /> : tab === "audit" ? <Audit /> : <Account />}
+      {tab === "detection" || tab === "data" ? <RuntimeSettings key={tab} section={tab} /> : tab === "feeds" ? <Feeds /> : tab === "users" ? (localAccess ? <p className="text-sm text-muted">Create the first administrator to manage users.</p> : <Users />) : tab === "audit" ? <Audit /> : <Account />}
     </Page>
   );
 }

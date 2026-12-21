@@ -41,6 +41,12 @@ def test_benign_is_low_and_never_called_safe():
     "http://example.com/",  # no https alone
     "https://something.xyz/",  # high-abuse TLD alone
     "https://accounts.google.com/signin/v2/identifier",  # real brand login
+    "https://www.amazon.jobs/en/search?base_query=",  # Amazon's official job board
+    "https://www.amazon.co.jp/",
+    "https://www.google.de/",
+    "https://github.blog/",
+    "https://cloud.microsoft/",
+    "https://www.yahoo.co.jp/",
 ])
 def test_single_weak_signals_stay_low(url):
     assert h(url).risk_level is RiskLevel.LOW
@@ -51,9 +57,39 @@ def test_single_weak_signals_stay_low(url):
     "http://203.0.113.9/paypal/login/verify",
     "https://xn--pypal-4ve.com/signin",
     "https://rnicrosoft-account.example.xyz/login/verify",
+    "http://amazon.jobs.verify-account.example:8080/login/confirm",  # official name on an unrelated domain
+    "http://google.de.verify-account.example:8080/login/confirm",
 ])
 def test_combined_signals_are_high(url):
     assert h(url).risk_level is RiskLevel.HIGH
+
+
+def test_verified_brand_collision_only_corrects_the_exact_hostname():
+    official = extract_features("https://gitlab.com/")
+    assert evaluate_heuristics(official).risk_level is RiskLevel.LOW
+    assert not official.values["is_trusted_brand_domain"]
+
+    login = extract_features("http://gitlab.com:8080/github/login/verify")
+    assert login.values["brand_in_path"]
+    assert evaluate_heuristics(login).risk_level is RiskLevel.SUSPICIOUS
+
+    assert h("https://github.gitlab.com/").risk_level is not RiskLevel.LOW
+    assert h("http://gitlab.com.verify-account.example:8080/github/login/confirm").risk_level is RiskLevel.HIGH
+
+
+def test_verified_brand_collision_clears_both_label_signals():
+    features = extract_features("https://stripes.com/")
+    assert not features.values["brand_in_registrable_label"]
+    assert evaluate_heuristics(features).risk_level is RiskLevel.LOW
+
+
+def test_nvidia_sign_in_email_does_not_trigger_gmail_impersonation():
+    query = "email=person%40gmail.com&key=" + "a" * 220
+    nvidia = "https://login.nvgs.nvidia.com/v1/login"
+    assert h(f"{nvidia}?{query}").risk_level is RiskLevel.LOW
+    assert extract_features(f"{nvidia}?{query}&next=gmail").values["brand_in_path"]
+    assert extract_features(f"{nvidia}/other?{query}").values["brand_in_path"]
+    assert extract_features(f"https://login.nvgs.nvidia.com.example/v1/login?{query}").values["brand_in_path"]
 
 
 def test_suspicious_middle_band():

@@ -63,7 +63,7 @@ function Install() {
         <li>On the computer that runs PhishGuard, PhishGuard Setup has already prepared the extension folder and copied its path. On another computer, <a href="/downloads/phishguard-extension.zip" className="text-action hover:underline" download>download phishguard-extension.zip</a> and unzip it.</li>
         <li>Open <code>chrome://extensions</code> in Chrome (type it into the address bar; web pages cannot link to it) and turn on Developer mode.</li>
         <li>Choose Load unpacked, then pick the folder.</li>
-        <li>On the computer where PhishGuard Setup ran, the extension connects by itself. Elsewhere, click the PhishGuard icon in Chrome's toolbar and press Connect, then approve the browser on the page that opens.</li>
+        <li>For a server on this computer, sign in at https://localhost to connect automatically. For another server, open the extension settings and choose Connect with approval.</li>
       </ol>
       <p className="mt-3 max-w-[75ch] text-sm text-muted">Chrome installs extensions from outside the Chrome Web Store only in Developer mode, so these steps are manual.
         To roll the extension out to many managed computers, see docs/EXTENSION.md (managed deployment).</p>

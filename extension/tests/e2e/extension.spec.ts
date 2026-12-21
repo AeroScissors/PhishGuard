@@ -18,6 +18,7 @@ const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "";
 
 const LINKS = "http://links.example.test/";
 const HIGH = "http://paypal-secure-login.account-verify.test/signin/verify.php?session=1";
+const DNS_FAILURE_HOST = "secure-login.paypal.com.verify-account.example";
 
 let context: BrowserContext;
 let extId: string;
@@ -59,7 +60,7 @@ test.beforeAll(async () => {
     const allow = await admin.post("/api/v1/allowlist", { data: { match_type: "host_and_subdomains", value, reason: "E2E local fixture page" }, headers: { "X-CSRF-Token": csrf } });
     expect([200, 409], await allow.text()).toContain(allow.status());
   }
-  const code = (await adminPost("/api/v1/enrollment-codes", { label: "e2e", max_uses: 1, expires_in_hours: 1 })).code;
+  const code = (await adminPost("/api/v1/enrollment-codes", { label: "e2e", max_uses: 1, expires_in_minutes: 60 })).code;
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pg-e2e-"));
   context = await chromium.launchPersistentContext(userDataDir, {
@@ -69,7 +70,7 @@ test.beforeAll(async () => {
       `--disable-extensions-except=${DIST}`,
       `--load-extension=${DIST}`,
       // The SafeLinks-style wrapper host is mapped here too, so a test can never reach the real service.
-      `--host-resolver-rules=MAP *.test 127.0.0.1:${SITE_PORT}, MAP *.safelinks.protection.outlook.com 127.0.0.1:${SITE_PORT}, EXCLUDE localhost`,
+      `--host-resolver-rules=MAP ${DNS_FAILURE_HOST} ~NOTFOUND, MAP *.test 127.0.0.1:${SITE_PORT}, MAP *.safelinks.protection.outlook.com 127.0.0.1:${SITE_PORT}, EXCLUDE localhost`,
     ],
   });
   let [sw] = context.serviceWorkers();
@@ -84,6 +85,9 @@ test.beforeAll(async () => {
   await opts.click("#submit");
   await expect(opts.locator("#enrolled")).toBeVisible();
   await expect(opts.locator("#e-detection")).toContainText("heuristic", { ignoreCase: true });
+  await expect(opts.locator("#mode")).toHaveValue("alert");
+  await opts.selectOption("#mode", "enforce");
+  await expect(opts.locator("#mode-msg")).toHaveText("Browsing mode saved.");
   await opts.click("#sync");
   await expect(opts.locator("#e-msg")).not.toHaveText("");
   await opts.close();
@@ -102,6 +106,75 @@ test("a low-risk link opens normally", async () => {
   await page.click("#safe");
   await expect(page.locator("#landing")).toHaveText("Landing page on news.example.test");
   await page.close();
+});
+
+test("alert-only browsing opens flagged links, adds a badge and records verdicts", async () => {
+  const opts = await context.newPage();
+  await opts.goto(`chrome-extension://${extId}/options.html`);
+  const host = "www.blocked-by-admin.test";
+  const before = await countVerdicts(host, "navigation");
+  const page = await context.newPage();
+  try {
+    await opts.selectOption("#mode", "alert");
+    await expect(opts.locator("#mode-msg")).toHaveText("Browsing mode saved.");
+    await expect(opts.locator("#e-rules")).toHaveText("0");
+    await page.bringToFront();
+    await page.goto(`http://${host}/alerts-only`);
+    await expect(page.locator("#landing")).toHaveText(`Landing page on ${host}`);
+    await expect.poll(() => countVerdicts(host, "navigation")).toBe(before + 1);
+    const badge = () => opts.evaluate(async (url) => {
+      const [tab] = await chrome.tabs.query({ url });
+      return tab?.id === undefined ? null : chrome.action.getBadgeText({ tabId: tab.id });
+    }, page.url());
+    await expect.poll(badge).toBe("!");
+    await page.goto(LINKS);
+    await expect.poll(badge).toBe("");
+  } finally {
+    await page.close();
+    await opts.selectOption("#mode", "enforce");
+    await expect(opts.locator("#e-rules")).not.toHaveText("0");
+    await opts.close();
+  }
+});
+
+test("alert-only keeps a DNS alert through an aborted retry and clears it on the next page", async () => {
+  const opts = await context.newPage();
+  await opts.goto(`chrome-extension://${extId}/options.html`);
+  const tab = await context.newPage();
+  const failedUrl = `http://${DNS_FAILURE_HOST}/webscr?cmd=_login`;
+  const before = await countVerdicts(DNS_FAILURE_HOST, "navigation");
+  try {
+    await opts.selectOption("#mode", "alert");
+    await expect(opts.locator("#mode-msg")).toHaveText("Browsing mode saved.");
+    await tab.bringToFront();
+    await expect(tab.goto(failedUrl)).rejects.toThrow("ERR_NAME_NOT_RESOLVED");
+    await expect.poll(() => countVerdicts(DNS_FAILURE_HOST, "navigation")).toBe(before + 1);
+    await expect.poll(() => opts.evaluate(async () => {
+      const v = await chrome.runtime.sendMessage({ type: "activeAlert" });
+      return v?.action;
+    })).toBe("block");
+    const badge = () => opts.evaluate(async () => {
+      const [active] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      return active?.id === undefined ? null : chrome.action.getBadgeText({ tabId: active.id });
+    });
+    await expect.poll(badge).toBe("!");
+    expect(isWarning(tab.url())).toBe(false);
+    await tab.route(failedUrl, (route) => route.abort("aborted"));
+    await expect(tab.goto(failedUrl)).rejects.toThrow("ERR_ABORTED");
+    await expect.poll(badge).toBe("!");
+    await expect.poll(() => opts.evaluate(async () => {
+      const v = await chrome.runtime.sendMessage({ type: "activeAlert" });
+      return v?.action;
+    })).toBe("block");
+    await tab.goto(LINKS);
+    await expect.poll(badge).toBe("");
+    expect(await opts.evaluate(() => chrome.runtime.sendMessage({ type: "activeAlert" }))).toBeNull();
+    expect(await countVerdicts(DNS_FAILURE_HOST, "navigation")).toBe(before + 1);
+  } finally {
+    await tab.close();
+    await opts.selectOption("#mode", "enforce");
+    await opts.close();
+  }
 });
 
 test("a high-risk link is stopped before the page loads and cannot be continued", async () => {

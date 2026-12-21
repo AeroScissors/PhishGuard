@@ -23,9 +23,11 @@
   .check-row { display: flex; gap: 0.4rem; }
   .check-row button { flex: none; }
   #result { margin-top: 0.6rem; font-size: 0.88rem; }
-  #result .top { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
-  #result p { margin: 0.4rem 0 0; }
-  #result ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+  .top { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+  #result p, #alert-verdict p { margin: 0.4rem 0 0; }
+  #result ul, #alert-verdict ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+  #alert { margin-top: 0.8rem; font-size: 0.88rem; }
+  #alert h2 { font-size: 1rem; margin: 0 0 0.35rem; overflow-wrap: anywhere; }
   #dashboard { width: 100%; margin-top: 0.9rem; }
 </style></head>
 <body>
@@ -43,6 +45,13 @@
     <button id="st-action" class="primary" type="button" hidden></button>
     <p id="st-msg" class="msg" role="status"></p>
     <button id="other-server" class="link" type="button" hidden>Use a different server</button>
+  </section>
+
+  <section class="status" id="alert" aria-live="polite" hidden>
+    <h2 id="alert-host"></h2>
+    <div id="alert-verdict"></div>
+    <button id="report-alert" type="button" class="link" hidden>Report a mistake</button>
+    <p id="alert-msg" class="msg" role="status"></p>
   </section>
 
   <div id="conn" hidden>

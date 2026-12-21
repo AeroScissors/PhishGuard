@@ -46,11 +46,18 @@ class LoginRequest(StrictModel):
     password: str = Field(min_length=1, max_length=256)
 
 
-class SetupRequest(StrictModel):
-    setup_token: str = Field(min_length=10, max_length=200)
+class FirstAdminRequest(StrictModel):
     email: str = Field(min_length=3, max_length=254)
     display_name: str = Field(default="", max_length=120)
     password: str = Field(min_length=1, max_length=256)
+
+
+class SetupRequest(FirstAdminRequest):
+    setup_token: str = Field(min_length=10, max_length=200)
+
+
+class LocalAccessRequest(StrictModel):
+    setup_token: str = Field(min_length=10, max_length=200)
 
 
 class ChangePasswordRequest(StrictModel):

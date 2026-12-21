@@ -7,6 +7,8 @@ PhishGuard Setup for Windows. Start it with PhishGuard-Setup.cmd.
   start      Start Docker Desktop and PhishGuard (run at Windows sign-in).
   open       Start, then open the console.
   uninstall  Stop PhishGuard and remove what Setup added. Data is kept.
+  review     Start a local review in a separate Chrome profile and Docker project.
+  review-stop  Stop only the review from this folder. Data is kept.
 
 Windows asks once for administrator permission: to trust the PhishGuard
 certificate and to give the extension its server address and a single-use
@@ -14,7 +16,7 @@ connection code through Chrome policy (only administrators may write policy).
 Chrome itself must be told to load the extension (Developer mode, Load unpacked):
 Chrome allows nothing else for an extension that is not in the Chrome Web Store.
 #>
-param([ValidateSet('install', 'start', 'open', 'uninstall')][string]$Action = 'install')
+param([ValidateSet('install', 'start', 'open', 'uninstall', 'review', 'review-stop')][string]$Action = 'install')
 
 # Native programs report through exit codes, which are checked one by one.
 $ErrorActionPreference = 'Continue'
@@ -22,10 +24,28 @@ $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Root = Split-Path -Parent $PSScriptRoot
+$rootBytes = [Text.Encoding]::UTF8.GetBytes($Root.ToLowerInvariant())
+$rootHash = [Security.Cryptography.SHA256]::Create().ComputeHash($rootBytes)
+$FolderId = -join ($rootHash[0..7] | ForEach-Object { $_.ToString('x2') })
+$IsReview = $Action -in 'review', 'review-stop'
+$Project = "phishguard-desktop-$FolderId"
+if ($IsReview) { $Project = "phishguard-review-$FolderId" }
+$ComposeArgs = @('-p', $Project, '-f', 'docker-compose.yml', '-f', 'docker-compose.desktop.yml')
+$DockerArgs = @()
+$GatewayPort = 8443
+$Protocol = 'https'
 $ExtensionId = 'mdpfickmnmjgcfeflmkbmalfogdclakj'  # fixed by "key" in extension/static/manifest.json
 $PolicyRoot = 'HKLM:\SOFTWARE\Policies\Google\Chrome\3rdparty\extensions'
 $PolicyKey = "$PolicyRoot\$ExtensionId\policy"
 $AppDir = Join-Path $env:LOCALAPPDATA 'PhishGuard'
+if ($IsReview) {
+    $DockerArgs = @('--context', 'desktop-linux')
+    $ComposeArgs += @('-f', 'docker-compose.review.yml')
+    $GatewayPort = 8081
+    $Protocol = 'http'
+    $AppDir = Join-Path $env:LOCALAPPDATA "PhishGuard Review\$FolderId"
+}
+$ReviewProfile = Join-Path $AppDir 'Chrome profile'
 $ExtensionDir = Join-Path $AppDir 'Chrome extension'
 $LogFile = Join-Path $AppDir 'phishguard.log'
 $CertFile = Join-Path $AppDir 'certificate-thumbprint.txt'
@@ -60,7 +80,7 @@ function Find-DockerDesktop {
 
 function Test-DockerEngine {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { return $false }
-    & docker info --format '{{.ServerVersion}}' 2>$null | Out-Null
+    & docker @DockerArgs info --format '{{.ServerVersion}}' 2>$null | Out-Null
     return $LASTEXITCODE -eq 0
 }
 
@@ -74,7 +94,7 @@ function Start-DockerEngine {
     if (-not (Get-Command docker -ErrorAction SilentlyContinue) -and (Test-Path $bin)) { $env:Path = "$bin;$env:Path" }
     Say 'Starting Docker Desktop...'
     & docker desktop start --detach 2>$null | Out-Null
-    if ($LASTEXITCODE -ne 0) { Start-Process -FilePath $desktop }  # older Docker Desktop has no "docker desktop" command
+    if ($LASTEXITCODE -ne 0) { Start-Process -FilePath $desktop -WindowStyle Hidden }
     $deadline = (Get-Date).AddMinutes(5)
     while (-not (Test-DockerEngine)) {
         if ((Get-Date) -gt $deadline) { Stop-Setup 'Docker Desktop did not start within 5 minutes. Open it, wait for "Engine running", then try again.' }
@@ -83,16 +103,16 @@ function Start-DockerEngine {
 }
 
 function Invoke-Compose {
-    & docker compose @args
-    if ($LASTEXITCODE -ne 0) { Stop-Setup "'docker compose $($args -join ' ')' failed. Details: docker compose logs (in $Root)" }
+    & docker @DockerArgs compose @ComposeArgs @args
+    if ($LASTEXITCODE -ne 0) { Stop-Setup "'docker compose $($args -join ' ')' failed for $Project. See the Docker Desktop logs." }
 }
 
 function Get-ServerUrl {
-    $published = @(& docker compose port gateway 8443 2>$null)
-    $port = '443'
-    if ("$($published[0])" -match ':(\d+)\s*$') { $port = $Matches[1] }
-    if ($port -eq '443') { return 'https://localhost' }
-    return "https://localhost:$port"
+    $published = @(& docker @DockerArgs compose @ComposeArgs port gateway $GatewayPort 2>$null)
+    if ($LASTEXITCODE -ne 0 -or "$($published[0])" -notmatch '^127\.0\.0\.1:(\d+)\s*$') {
+        Stop-Setup "Could not find the local $Protocol port for $Project."
+    }
+    return "${Protocol}://localhost:$($Matches[1])"
 }
 
 function Wait-Ready([string]$Url) {
@@ -111,7 +131,7 @@ function Wait-Ready([string]$Url) {
 
 function Get-GatewayCertificate {
     $tmp = Join-Path $env:TEMP 'phishguard-local-tls.crt'
-    & docker compose cp gateway:/etc/nginx/tls/tls.crt $tmp 2>$null | Out-Null
+    & docker compose @ComposeArgs cp gateway:/etc/nginx/tls/tls.crt $tmp 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { Stop-Setup 'Could not read the PhishGuard certificate from the gateway.' }
     $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2 $tmp
     Remove-Item $tmp -Force
@@ -152,7 +172,24 @@ function Find-Chrome {
 
 function Open-InChrome([string]$Url) {
     $chrome = Find-Chrome
-    if ($chrome) { Start-Process -FilePath $chrome -ArgumentList $Url } else { Start-Process $Url }
+    if ($IsReview) {
+        if (-not $chrome) { Stop-Setup 'Install Google Chrome before starting the review.' }
+        Start-Process -FilePath $chrome -ArgumentList @("--user-data-dir=`"$ReviewProfile`"", '--no-first-run', '--new-window', $Url) -ErrorAction Stop
+    } elseif ($chrome) {
+        Start-Process -FilePath $chrome -ArgumentList $Url
+    } else {
+        Start-Process $Url
+    }
+}
+
+function Open-Console([string]$Url) {
+    $setup = @(& docker @DockerArgs compose @ComposeArgs exec -T backend phishguard setup-token 2>$null)
+    $token = "$($setup[0])".Trim()
+    if ($LASTEXITCODE -eq 0 -and $token -match '^[A-Za-z0-9_-]{20,}$') {
+        Open-InChrome "$Url/local#token=$token"
+    } else {
+        Open-InChrome "$Url/"
+    }
 }
 
 function Update-ChromePolicy {
@@ -178,17 +215,64 @@ function Get-ExtensionIdFromManifest([string]$Dir) {
 }
 
 function Install-ExtensionFiles([string]$Url) {
-    $zip = Join-Path $env:TEMP 'phishguard-extension.zip'
-    try { Invoke-WebRequest -UseBasicParsing -Uri "$Url/downloads/phishguard-extension.zip" -OutFile $zip } catch { Stop-Setup "Could not download the extension from $Url." }
-    New-Item -ItemType Directory -Force -Path $ExtensionDir | Out-Null
-    Expand-Archive -Path $zip -DestinationPath $ExtensionDir -Force  # same folder every time, so Chrome keeps the extension
-    Remove-Item $zip -Force
-    if ((Get-ExtensionIdFromManifest $ExtensionDir) -ne $ExtensionId) { Stop-Setup 'The extension has an unexpected ID; Chrome would not apply its settings.' }
+    $zip = Join-Path $AppDir 'extension-download.zip'
+    $staging = Join-Path $AppDir ('extension-' + [guid]::NewGuid().ToString('N'))
+    try {
+        Invoke-WebRequest -UseBasicParsing -TimeoutSec 30 -Uri "$Url/downloads/phishguard-extension.zip" -OutFile $zip
+        # Windows PowerShell 5.1 supports the two-argument extraction API.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+        [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
+        if ((Get-ExtensionIdFromManifest $staging) -ne $ExtensionId) { throw 'The extension has an unexpected ID.' }
+        if ($IsReview) {
+            # Chrome derives the unpacked ID from this folder. The review copy
+            # must never read the installed extension's machine-wide policy.
+            $manifestPath = Join-Path $staging 'manifest.json'
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            $manifest.PSObject.Properties.Remove('key')
+            $manifest.name = 'PhishGuard Review'
+            [IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 20))
+        }
+        New-Item -ItemType Directory -Force -Path $ExtensionDir -ErrorAction Stop | Out-Null
+        $files = (Get-ChildItem -LiteralPath $staging -Force).FullName
+        Copy-Item -LiteralPath $files -Destination $ExtensionDir -Recurse -Force -ErrorAction Stop
+    } catch {
+        Stop-Setup "Could not prepare the extension from $Url. $($_.Exception.Message)"
+    } finally {
+        if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -ErrorAction SilentlyContinue }
+        $staged = Resolve-Path -LiteralPath $staging -ErrorAction SilentlyContinue
+        if ($staged -and (Split-Path -Parent $staged.Path) -eq $AppDir) {
+            Remove-Item -LiteralPath $staged.Path -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Assert-ReviewDockerContext {
+    $endpoint = & docker context inspect desktop-linux --format '{{.Endpoints.docker.Host}}' 2>$null
+    if ($LASTEXITCODE -ne 0 -or $endpoint -ne 'npipe:////./pipe/dockerDesktopLinuxEngine') {
+        Stop-Setup 'The review requires the local Docker Desktop Linux engine.'
+    }
+}
+
+function Test-ReviewPrerequisites {
+    if (-not (Find-Chrome)) { Stop-Setup 'Install Google Chrome before starting the review.' }
+    foreach ($hive in 'HKLM:', 'HKCU:') {
+        $policy = Get-ItemProperty -LiteralPath "$hive\SOFTWARE\Policies\Google\Chrome" -Name UserDataDir -ErrorAction SilentlyContinue
+        if ($policy.UserDataDir) {
+            Stop-Setup 'Chrome policy fixes its profile directory. The review needs to open its own profile.'
+        }
+    }
+    Start-DockerEngine
+    Assert-ReviewDockerContext
+    $version = & docker @DockerArgs version --format '{{.Server.Version}}' 2>$null
+    # Docker 28 fixed access to loopback-published ports from other LAN hosts.
+    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^(\d+)\.' -or [int]$Matches[1] -lt 28) {
+        Stop-Setup 'Update Docker Desktop to a release with Docker Engine 28 or later before running the review.'
+    }
 }
 
 function Set-MachineSettings([string]$Url, $Cert) {
     # A new single-use code for each run; an unused one from an earlier run stops working.
-    $out = & docker compose exec -T backend phishguard enrollment-code --replace --hours 24 2>$null
+    $out = & docker compose @ComposeArgs exec -T backend phishguard enrollment-code --replace --hours 24 2>$null
     $code = ($out | Where-Object { $_ -match '^[A-Z2-7]{4}(-[A-Z2-7]{4}){3}$' } | Select-Object -Last 1)
     if (-not $code) { Stop-Setup 'Could not create the browser connection code.' }
     $lines = @()
@@ -243,8 +327,36 @@ function Register-Startup {
 # ----------------------------------------------------------------- Actions --
 
 Push-Location $Root
+$reviewLock = $null
 try {
+    if ($IsReview) {
+        try { $reviewLock = [IO.File]::Open((Join-Path $AppDir 'launcher.lock'), 'OpenOrCreate', 'ReadWrite', 'None') }
+        catch { Stop-Setup 'Another PhishGuard reviewer launcher is using this folder.' }
+    }
     switch ($Action) {
+        'review' {
+            Step '1/3 Checking Chrome and Docker Desktop'
+            Test-ReviewPrerequisites
+            Step '2/3 Starting the separate review project'
+            Say "Docker project: $Project"
+            Invoke-Compose up -d --build
+            $url = Get-ServerUrl
+            Wait-Ready $url
+            Step '3/3 Opening the review console in its own Chrome profile'
+            Install-ExtensionFiles $url
+            Say "Review console: $url"
+            Say "Review extension folder: $ExtensionDir"
+            Open-Console $url
+            Say 'Use the README to load and connect the extension in the Chrome window just opened.'
+            Say 'To stop this review, run PhishGuard-Review.cmd stop from this folder.'
+        }
+        'review-stop' {
+            if (Test-DockerEngine) {
+                Assert-ReviewDockerContext
+                Invoke-Compose stop
+            }
+            Say 'Review stopped. Its Docker data and Chrome profile are kept.'
+        }
         'start' {
             Write-Log 'Starting at sign-in'
             Start-DockerEngine
@@ -256,7 +368,7 @@ try {
             Invoke-Compose up -d
             $url = Get-ServerUrl
             Wait-Ready $url
-            Open-InChrome "$url/"
+            Open-Console $url
         }
         'uninstall' {
             Step 'Removing PhishGuard from this computer (your data is kept)'
@@ -277,7 +389,7 @@ try {
             Remove-Item $CertFile -Force -ErrorAction SilentlyContinue
             Say 'Done. Now remove the PhishGuard extension in chrome://extensions. Until you do, Chrome warns before'
             Say 'opening each website, because PhishGuard is no longer running to check links.'
-            Say "Your data is still in Docker. To delete it as well, run 'docker compose down -v' in $Root."
+            Say "Your data is still in Docker. To delete it as well, run 'docker compose -p $Project -f docker-compose.yml -f docker-compose.desktop.yml down -v' in $Root."
         }
         default {
             Write-Host 'PhishGuard Setup' -ForegroundColor Cyan
@@ -286,6 +398,7 @@ try {
             if (-not (Find-Chrome)) { Say 'Google Chrome was not found. PhishGuard protects Chrome; install it to use the extension.' }
 
             Step '2/6 Building and starting PhishGuard (the first run takes several minutes)'
+            Say "Docker project: $Project"
             Invoke-Compose up -d --build
             $url = Get-ServerUrl
 
@@ -303,14 +416,7 @@ try {
             Say 'Added PhishGuard to your sign-in apps and the Start menu.'
 
             Step '6/6 Opening the console'
-            $setup = @(& docker compose exec -T backend phishguard setup-token 2>$null)
-            $token = "$($setup[0])".Trim()
-            if ($LASTEXITCODE -eq 0 -and $token -match '^[A-Za-z0-9_-]{20,}$') {
-                Open-InChrome "$url/setup#token=$token"
-                Say 'Create your administrator account in the Chrome tab that opened.'
-            } else {
-                Open-InChrome "$url/"
-            }
+            Open-Console $url
 
             Write-Host ''
             Write-Host 'PhishGuard is installed and running.' -ForegroundColor Green
@@ -330,5 +436,6 @@ try {
         }
     }
 } finally {
+    if ($reviewLock) { $reviewLock.Dispose() }
     Pop-Location
 }

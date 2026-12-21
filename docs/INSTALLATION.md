@@ -18,24 +18,34 @@ no published port.
 
 - Docker Engine 24 or later with the Compose plugin (`docker compose version`).
   On Windows and macOS, Docker Desktop.
+- Desktop Setup uses Compose 2.24.4 or later.
 - 2 CPU cores, 4 GB RAM available to Docker, and at least 5 GB free disk.
 - Ports 80 and 443 free on the host, or other ports set in `.env`.
 - Internet access during the build (Docker Hub, PyPI, npm).
 
+## Review on a Windows PC
+
+Follow [Try PhishGuard on Windows](../README.md#try-phishguard-on-windows) to
+open a review alongside an existing installation. The reviewer launcher uses
+the local Docker Desktop Linux engine, version 28 or later, and gives the
+review its own Chrome profile and Docker volumes. The review console listens
+on `localhost` only. Use the full desktop setup for integration with your
+regular Chrome profile.
+
 ## Install on macOS or Linux
 
+Extract the PhishGuard ZIP and open a terminal in the **PhishGuard** folder.
+You can also run these instructions from an existing source checkout.
+
 ```bash
-git clone -b develop https://github.com/AeroScissors/PhishGuard.git phishguard
-cd phishguard
-./phishguard-setup.sh
+bash ./phishguard-setup.sh
 ```
 
-The script runs `docker compose up -d --build` (the first build takes a few
-minutes), waits until PhishGuard is ready, makes this computer trust its
-certificate, copies the extension to `~/PhishGuard-extension` and opens
-`https://localhost/setup` with the one-time setup token. There you create the
-first administrator (password at least 12 characters). Running it again is
-safe; your data is kept.
+The script creates a Docker project for the extracted folder, waits for
+PhishGuard, trusts its certificate, and copies the extension to
+`~/PhishGuard-extension`. It opens a local console session without an account.
+To require a password, use **Settings → Create an administrator**. Running
+Setup again from the same folder keeps its data.
 
 - **macOS:** the certificate goes into the System keychain
   (`sudo security add-trusted-cert`), so the script asks for your password.
@@ -45,10 +55,13 @@ safe; your data is kept.
   database; add the certificate there by hand.
 
 Then load `~/PhishGuard-extension` unpacked in Chrome (`chrome://extensions`,
-Developer mode, **Load unpacked**), click the PhishGuard icon, press **Connect**
-and approve the browser in the console.
+Developer mode, **Load unpacked**). In the extension settings, enter the
+server address printed by Setup under **Connect to a different server** and
+choose **Connect with approval**. Approve the browser in the console.
 
 **By hand, or on a server without a desktop:**
+
+These commands manage the server project named `phishguard`.
 
 ```bash
 docker compose up -d --build
@@ -86,8 +99,9 @@ Install Docker Desktop (WSL 2 backend) and Google Chrome, then double-click
 `installer/phishguard.ps1` and does the following, logging each step to
 `%LOCALAPPDATA%\PhishGuard\phishguard.log`:
 
-1. Starts Docker Desktop if it is not running, then runs
-   `docker compose up -d --build`.
+1. Starts Docker Desktop if needed. It uses a project name derived from the
+   extracted folder and a free HTTPS port on `127.0.0.1`. Different folders
+   get different volumes and leave existing Compose projects intact.
 2. Asks Windows for administrator permission once (choose **Yes**) to:
    - trust the gateway's self-signed certificate in the computer's Trusted Root
      store (skipped when it is already trusted), and
@@ -105,8 +119,9 @@ Install Docker Desktop (WSL 2 backend) and Google Chrome, then double-click
 4. Adds `PhishGuard` to the sign-in apps (`HKCU\...\CurrentVersion\Run`) and a
    **PhishGuard** Start menu shortcut. At sign-in it starts Docker Desktop and
    PhishGuard in the background; the shortcut opens the console.
-5. Opens the console in Chrome: the first-run setup page with the setup token
-   filled in, or the sign-in page.
+5. Opens the console in Chrome. Before an administrator exists, Setup uses a
+   private link to open a local session. You can add the first administrator
+   in **Settings**, which closes other local setup sessions and enables sign-in.
 
 You then add the extension once: `chrome://extensions`, **Developer mode**,
 **Load unpacked**, and the folder above. Chrome does not let a program install
@@ -123,22 +138,19 @@ in the console stays revoked. A code the server refuses is not tried again.
 
 `PhishGuard-Setup.cmd uninstall` asks for permission first, then removes the
 policy and certificate, stops the containers, and removes the sign-in entry,
-shortcut and extension folder. The database is kept; delete it with
-`docker compose down -v`. Remove the extension in `chrome://extensions`: until
+shortcut and extension folder. Setup keeps the database and prints the command
+for deleting that project's volumes. Remove the extension in `chrome://extensions`: until
 then it warns before opening sites, because no server can check them.
 
 ### By hand
 
 1. Install Docker Desktop with the WSL 2 backend and start it.
-2. Install Git for Windows. The repository's `.gitattributes` keeps shell scripts
-   with Linux line endings, so the default `core.autocrlf` setting is fine.
-3. In PowerShell:
+2. Extract the PhishGuard ZIP. In PowerShell, open the **PhishGuard** folder
+   that contains `docker-compose.yml`. An existing source checkout also works.
+3. Run:
 
    ```powershell
-   git clone https://github.com/AeroScissors/PhishGuard.git phishguard
-   cd phishguard
-   git checkout develop
-   docker compose up -d --build
+   docker compose up -d --build --wait
    docker compose exec backend phishguard setup-token
    ```
 

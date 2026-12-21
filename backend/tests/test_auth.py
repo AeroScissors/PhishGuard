@@ -52,6 +52,35 @@ def test_setup_token_cli_prints_setup_link(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr().out.splitlines()[1] == "Open this link to finish setup: https://pg.example.test/setup#token=tok-123456789abc"
 
 
+def test_desktop_access_before_first_admin_and_revocation(client, db, monkeypatch):
+    from app.config import get_settings
+
+    settings = get_settings()
+    ensure_setup_token(db)
+    token = (settings.data_dir / "setup_token").read_text().strip()
+    endpoint = "https://localhost/api/v1/auth/local-access"
+    assert client.post(endpoint, json={"setup_token": token}).status_code == 403
+    monkeypatch.setattr(settings, "local_console_access", True)
+    assert client.post("/api/v1/auth/local-access", json={"setup_token": token}).status_code == 403
+    assert client.post(endpoint, json={"setup_token": "z" * 24}).status_code == 403
+    assert client.post(endpoint, json={"setup_token": token}).status_code == 200
+    info = client.get("https://localhost/api/v1/auth/me")
+    assert info.json()["local_access"] is True
+    assert db.scalar(select(User.id).limit(1)) is None
+    assert client.get("https://localhost/api/v1/analytics").status_code == 200
+    csrf = client.cookies.get("pg_csrf")
+    old_cookies = dict(client.cookies)
+    body = {"email": "local-admin", "password": PASSWORD}
+    assert client.post(f"{endpoint}/administrator", json=body).status_code == 403
+    created = client.post(f"{endpoint}/administrator", json=body, headers={"X-CSRF-Token": csrf})
+    assert created.status_code == 200, created.text
+    assert client.get("https://localhost/api/v1/auth/me").json()["local_access"] is False
+    client.cookies.clear()
+    client.cookies.update(old_cookies)
+    assert client.get("https://localhost/api/v1/auth/me").status_code == 401
+    assert client.post(endpoint, json={"setup_token": token}).status_code == 409
+
+
 def test_session_cookie_flags(client):
     make_user()
     r = client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": PASSWORD})

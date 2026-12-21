@@ -1,4 +1,5 @@
 import { DEFAULT_LOCAL_SERVER } from "../shared/pairing";
+import type { Verdict } from "../shared/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const send = (m: Record<string, unknown>) => chrome.runtime.sendMessage(m);
@@ -66,7 +67,8 @@ async function load(): Promise<void> {
     if (s?.managed) {
       const host = s.managedServerUrl ? new URL(s.managedServerUrl).host : "the PhishGuard server";
       if (s.autoConnectRefused) {
-        setStatus("bad", "Not connected", `${s.lastError} Run PhishGuard Setup again, or connect with an administrator's approval.`,
+        if (s.managedServerUrl === DEFAULT_LOCAL_SERVER) showLocalSignIn();
+        else setStatus("bad", "Not connected", `${s.lastError} Run PhishGuard Setup again, or connect with an administrator's approval.`,
           s.managedServerUrl ? { label: "Connect", run: () => void pair(s.managedServerUrl) } : undefined);
       } else {
         setStatus("warn", "Connecting…", s.lastError ? `${s.lastError} PhishGuard tries again every minute.` : `This browser connects to ${host} automatically.`,
@@ -76,7 +78,7 @@ async function load(): Promise<void> {
     }
     const probe = await send({ type: "probeServer" });
     if (probe?.reachable) {
-      setStatus("warn", "Not connected", "PhishGuard is running on this computer.", { label: "Connect", run: () => void pair(DEFAULT_LOCAL_SERVER) }, true);
+      showLocalSignIn();
     } else {
       setStatus("warn", "Not connected", "No PhishGuard server was found on this computer. It must be running, and Windows must trust its certificate.", { label: "Try again", run: () => void load() }, true);
     }
@@ -89,16 +91,22 @@ async function load(): Promise<void> {
       { label: "Reconnect", run: () => void pair(s.serverUrl) });
     showConnected("Disconnected", s);
   } else if (s.lastError) {
-    setStatus("bad", "Protection is not working", `Links cannot be checked right now. ${OFFLINE[s.offlineBehaviour] ?? ""}`.trim(), { label: "Try again", run: () => void load() });
+    const detail = s.enforceNavigation ? OFFLINE[s.offlineBehaviour] ?? "" : "Pages will still open.";
+    setStatus("bad", "Protection is not working", `Links cannot be checked right now. ${detail}`.trim(), { label: "Try again", run: () => void load() });
     showConnected("Unreachable", s);
   } else {
-    setStatus("ok", "Protection active", "Links are checked before they open.");
+    setStatus("ok", s.enforceNavigation ? "Protection active" : "Alert-only mode",
+      s.enforceNavigation ? "Links are checked before they open." : "Pages open normally. Flagged links show a toolbar alert.");
     showConnected("Connected", s);
   }
 }
 
-function renderResult(v: any): void {
-  const out = $("result");
+function showLocalSignIn(): void {
+  setStatus("warn", "Not connected", "Sign in to PhishGuard to turn on protection.",
+    { label: "Open console", run: () => void chrome.tabs.create({ url: DEFAULT_LOCAL_SERVER }) }, true);
+}
+
+function renderResult(v: Verdict, out = $("result"), alert = false): void {
   out.replaceChildren();
   const top = document.createElement("div");
   top.className = "top";
@@ -106,10 +114,13 @@ function renderResult(v: any): void {
   badge.className = `badge ${v.riskLevel}`;
   badge.textContent = RISK[v.riskLevel] ?? v.riskLevel;
   const action = document.createElement("strong");
-  action.textContent = ACTION[v.action] ?? v.action;
-  top.append(badge, action);
+  if (!alert) action.textContent = ACTION[v.action] ?? v.action;
+  top.append(badge);
+  if (!alert) top.append(action);
   const summary = document.createElement("p");
-  summary.textContent = v.summary;
+  summary.textContent = alert && v.origin === "offline" ? "PhishGuard could not check this page."
+    : alert && v.decisionSource === "admin_blocklist" ? "This address matches an administrator block rule. The page opened in alert-only mode."
+    : v.summary;
   out.append(top, summary);
   const reasons: string[] = (v.reasons ?? []).slice(0, 3);
   if (reasons.length) {
@@ -124,6 +135,42 @@ function renderResult(v: any): void {
     out.append(note);
   }
 }
+
+let displayedAlertId: string | null = null;
+let alertRequest = 0;
+
+async function loadAlert(): Promise<void> {
+  const request = ++alertRequest;
+  const verdict: Verdict | null = await send({ type: "activeAlert" });
+  if (request !== alertRequest) return;
+  displayedAlertId = verdict?.verdictId ?? null;
+  $("alert").hidden = !verdict;
+  if (!verdict) return;
+  $("alert-host").textContent = verdict.hostname;
+  renderResult(verdict, $("alert-verdict"), true);
+  $("report-alert").hidden = !verdict.verdictId;
+}
+
+$("report-alert").addEventListener("click", async () => {
+  const btn = $<HTMLButtonElement>("report-alert");
+  btn.disabled = true;
+  try {
+    const result = await send({ type: "reportAlert", verdictId: displayedAlertId });
+    $("alert-msg").textContent = result?.ok ? "Report sent." : (result?.error ?? "Could not send the report.");
+    if (result?.ok) btn.hidden = true;
+  } catch {
+    $("alert-msg").textContent = "Could not send the report.";
+  } finally {
+    btn.disabled = false;
+  }
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "session" && Object.keys(changes).some((k) => k.startsWith("alert:"))) void loadAlert();
+});
+chrome.tabs.onUpdated.addListener((_tabId, change, tab) => {
+  if (tab.active && change.status === "complete") void loadAlert();
+});
+void loadAlert();
 
 $("st-action").addEventListener("click", () => primary?.());
 $("other-server").addEventListener("click", () => void chrome.tabs.create({ url: chrome.runtime.getURL("options.html#advanced") }));

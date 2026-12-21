@@ -20,7 +20,16 @@
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 4 7v8c0 7.2 5 12.9 12 15 7-2.1 12-7.8 12-15V7z" fill="currentColor"/><path d="m10.5 16.2 3.8 3.8 7.4-7.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <h1>PhishGuard settings</h1>
   </header>
-  <p class="hint" style="margin:0 0 1.2rem">PhishGuard checks the links you open against a PhishGuard server before they load.</p>
+  <section class="card">
+    <h2>Browsing mode</h2>
+    <label for="mode">When PhishGuard flags a link</label>
+    <select id="mode">
+      <option value="alert">Show an alert in the extension</option>
+      <option value="enforce">Act on the server’s warn and block verdicts</option>
+    </select>
+    <p class="hint">In alert-only mode, the website opens and the toolbar badge shows when a verdict needs attention.</p>
+    <p class="msg" id="mode-msg" role="status"></p>
+  </section>
 
   <section class="card" id="not-connected" hidden>
     <h2>Connection</h2>
@@ -35,7 +44,7 @@
       <dt>Connected since</dt><dd id="e-since"></dd>
     </dl>
     <div class="actions">
-      <button id="sync">Refresh rules now</button>
+      <button id="sync">Refresh connection</button>
       <button id="unenroll" class="quiet">Disconnect this browser</button>
     </div>
     <p class="msg" id="e-msg" role="status"></p>
