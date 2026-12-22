@@ -378,7 +378,7 @@ every model. If the active model's file changes or fails to load, the server
 logs the reason, uses heuristic rules, and shows the reason in the console.
 
 Apart from the recommended shipped model, which a fresh install turns on in
-monitoring-only mode, a model is never activated automatically, including after
+warnings-only mode, a model is never activated automatically, including after
 retraining.
 
 ## 11. Retraining integration

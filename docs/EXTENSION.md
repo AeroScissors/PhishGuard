@@ -15,26 +15,26 @@ npm run package        # builds dist/ and writes phishguard-extension-<version>.
 
 ## Browsing mode
 
-Alert-only mode is the default. Pages open normally. After a flagged page
-opens, the PhishGuard toolbar badge shows an exclamation mark. Click the
-extension icon to read the reasons or report a mistake. The server still
-records its verdict in history, including any matching block rules.
+By default the extension acts on the server's verdicts. A link the server
+warns about or blocks shows the PhishGuard warning page, with the reasons,
+before the page opens. The interstitial and browser-rule behavior described
+below applies to this mode. If DNS cannot resolve a flagged address, the
+warning page still appears.
 
-If DNS cannot resolve the address, Chrome keeps its error page. PhishGuard
-still checks the address, records the verdict, and shows the badge and reasons
-when the server flags it.
-
-To have the browser enforce the server's verdicts, open the extension's
-settings and select **Act on the server’s warn and block verdicts**. The
-interstitial and browser-rule behavior described below applies to that mode.
-
-An administrator can require this for every browser: in the console open
-**Settings → What browsers do → When a link is flagged** and choose **Show the
-warning page**. Browsers pick the setting up at their next sync (every 10
+An administrator chooses this for every browser in the console: **Settings →
+What browsers do → When a link is flagged**. **Show the warning page** is the
+default. **Show an alert only** lets pages open: after a flagged page opens, the
+PhishGuard toolbar badge shows an exclamation mark, and the extension icon
+shows the reasons and a way to report a mistake. If DNS cannot resolve the
+address in that mode, Chrome keeps its error page, and the badge and reasons
+still appear. Browsers pick the setting up at their next sync (every 10
 minutes), or straight away when someone chooses **Refresh connection** in the
-extension's settings. A browser can turn the warning page on for itself, but
-cannot turn it off while the administrator requires it; its settings page then
-shows the choice greyed out with a note.
+extension's settings.
+
+While the administrator allows alert-only, a browser can still turn the
+warning page on for itself: in the extension's settings select **Act on the
+server’s warn and block verdicts**. While the administrator requires the
+warning page, that choice is greyed out with a note.
 
 Each verdict records what the browser did with it. In **Verdict history**, the
 dashboard and reports, a warning or block that came from a browser in
@@ -66,7 +66,7 @@ the popup says so and offers **Connect** with an administrator's approval.
    `phishguard-extension.zip` from the console's **Browser extension** page).
 2. For a server on this computer, open `https://localhost` and sign in as an
    administrator. The extension connects automatically, and its popup shows
-   **Alert-only mode** (see Browsing mode above). If you installed the
+   **Protection active** (see Browsing mode above). If you installed the
    extension while the console was open, reload the console once. An
    administrator can reconnect a revoked browser from the popup.
 3. For another server, or without an administrator at the computer: open the

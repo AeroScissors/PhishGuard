@@ -110,8 +110,9 @@ extensions omit it.
 - `decision_source`: `admin_blocklist`, `threat_intel`, `admin_allowlist`, a
   detection mode (`heuristic`, `trained_model`, `test_mock`) or `unavailable`.
   When an allow rule and a block rule both match, the block rule wins and both
-  are listed in `policy.conflicts`. An exact threat-feed match beats an allow rule
-  unless the Settings option "allow rules override threat feeds" is on.
+  are listed in `policy.conflicts`. An allow rule also beats an exact threat-feed
+  match while the Settings option "Allow-list rules override threat-feed matches"
+  is on, which is the default.
 - `allow_continue` is never true for an administrator block rule.
 - `risk_score` is never a percentage. `score_type` says what it is:
   `heuristic_score` (sum of rule weights, 0–100), `model_probability` (model
@@ -210,11 +211,16 @@ warn and block verdicts from alert-only browsers, whose pages opened. The
 | Method | Path | Needs |
 | --- | --- | --- |
 | GET | `/api/v1/devices` | viewer |
+| PATCH | `/api/v1/devices/{device_id}` | admin |
 | POST | `/api/v1/devices/{device_id}/revoke` | admin |
 | POST | `/api/v1/devices/{device_id}/rotate` | admin |
 | GET | `/api/v1/enrollment-codes` | admin |
 | POST | `/api/v1/enrollment-codes` | admin |
 | DELETE | `/api/v1/enrollment-codes/{code_id}` | admin |
+
+`PATCH /api/v1/devices/{device_id}` takes `{name}` (1 to 120 characters).
+Verdicts return it as `device_name`, for past checks too; the change is audited
+as `device.renamed`.
 
 ### False-positive reports
 
@@ -254,7 +260,7 @@ warn and block verdicts from alert-only browsers, whose pages opened. The
 | GET | `/api/v1/retraining/{job_id}/dataset` | analyst |
 
 Each model in `GET /api/v1/models` also has `artifact_format` (`skops`,
-`phishguard_tree_json` or `xgboost_json`), `explanation_method`
+`phishguard_tree_json`, `xgboost_json` or `xgboost_char_stack`), `explanation_method`
 (`linear_contribution`, `tree_path_contribution` or `tree_shap`, empty if the
 model did not load) and `recommended_thresholds` (`null`, or `suspicious`,
 `high` from 0 to 1, `selected_on`, `method`). These fields were added in round 4;
@@ -264,13 +270,17 @@ model thresholds in `/api/v1/settings` decide.
 **Enforcement modes (round 6).** A trained model runs in one of three modes,
 stored as `model_enforcement` and shown in `GET /api/v1/models/status`:
 
-- `monitor` (default): the model scores every check and the result is stored
+- `monitor` (the default for an activation by an administrator): the model scores every check and the result is stored
   on the verdict as `shadow` (model version, risk level, would-be action, score,
   explanations); the heuristic rules decide what the browser sees. The browser
   never receives the shadow result.
-- `warn_only`: the model decides, but a `block` from the model becomes `warn`;
-  such verdicts have `action_capped: true`.
+- `warn_only` (how a fresh install starts): the model decides, but a `block`
+  from the model or the rules becomes `warn`; such verdicts have
+  `action_capped: true`.
 - `enforce`: the model's verdicts follow the configured actions.
+
+In `warn_only` and `enforce`, a link the heuristic rules rate `high` and the
+model does not is decided by the rules (`decision_source: "heuristic"`).
 
 Block-list rules, allow-list rules and exact threat-feed matches apply in
 every mode. `POST /api/v1/models/{model_id}/activate` takes
@@ -303,7 +313,7 @@ higher than the rules. Verdicts gain `enforcement_mode`, `action_capped`,
 | GET | `/api/v1/system/info` | viewer |
 | GET | `/api/v1/audit-logs` | admin |
 
-`browser_mode` in the settings (`alert_only`, the default, or `enforce`) is
+`browser_mode` in the settings (`enforce`, the default, or `alert_only`) is
 what an administrator requires of every browser. It is returned to browsers as
 `browser_mode` in the enrolment `config` and in `GET /api/v1/extension/config`.
 A browser may enforce on its own, but never drops below this setting.

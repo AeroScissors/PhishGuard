@@ -89,7 +89,7 @@ export function Lists() {
                 <td className="max-w-[320px] break-all font-medium">{e.value}</td>
                 <td className="whitespace-nowrap">{MATCH_LABEL[e.match_type] ?? e.match_type}</td>
                 <td className="min-w-[180px]">{e.reason}</td>
-                <td className="whitespace-nowrap">{when(e.created_at)}<span className="block text-[13px] text-muted">{e.created_by ?? "Unknown"}</span></td>
+                <td className="whitespace-nowrap">{when(e.created_at)}<span className="block text-[13px] text-muted">{e.created_by ?? "Local access"}</span></td>
                 <td className="whitespace-nowrap">{e.deleted_at ? `Removed ${when(e.deleted_at)}` : e.expired ? "Expired" : e.expires_at ? when(e.expires_at) : "Never"}</td>
                 <td className="text-right">{can("analyst") && !e.deleted_at ? <Button tone="danger" onClick={() => { setRmErr(""); setRemoving(e); }}>Remove</Button> : null}</td>
               </tr>

@@ -9,9 +9,10 @@ in practice.
   `xgb-multisource-v1`, caught 67.1% of phishing links on independent data
   while warning on 1.50% of legitimate links (targets: over 90% and under 1%).
   It catches far fewer phishing home pages (45.7%) than phishing links with a
-  path (79.6%). A fresh install turns it on in monitoring-only mode,
-  where the heuristic rules still decide; letting it warn or block is an
-  administrator's choice.
+  path (79.6%). A fresh install turns it on in warnings-only mode with a
+  stricter threshold (98 instead of 88.10), which makes false warnings rarer
+  (about 0.2% of ordinary legitimate pages) and catches about half of phishing
+  links. See the [model card](MODEL_CARD.md#the-threshold-used-at-install).
   These figures come from the round-5 evaluation (written into the model's
   `metrics.json` by that run); PhishGuard shows them as reported and has no
   measurement on real company traffic. That run's full evaluation and dataset
@@ -25,7 +26,8 @@ in practice.
   Google Docs and Drive links, Zoom, Apple sign-in, a bank's online banking page
   and link shorteners, and on 12.4% of a set of developer links from GitHub
   lists (mostly small projects' API and documentation pages on new top-level
-  domains). Add such hosts to the allow list if you activate it.
+  domains). Those figures are at the suggested 88.10. Add such
+  hosts to the allow list if you lower the threshold.
 - **`lr-baseline-v1` is not fit for production.** It warned on 85.5% of the
   round-5 independent legitimate links, and on every one that had a path or
   query. It is kept for comparison only.
@@ -134,7 +136,7 @@ in practice.
   Majestic sample, v1 flagged 86.87% of the 716 retained .net home pages at its
   suggested warning threshold. V2 reduced warnings on that subset and
   increased them across the overall Majestic sample, so v2 was not shipped.
-  This is one reason the model starts in monitoring-only mode.
+  This is one reason a fresh install uses a stricter threshold.
   [Round 6 results](../training/round6/README.md#results-and-release-gate)
 - **Built-in retraining runs from the command line only.** `phishguard
   retrain` trains (five algorithms) and registers; the console shows the job but
@@ -164,9 +166,13 @@ in practice.
   on your traffic" panel counts verdicts stored with a model result; cached
   verdicts and checks made before activation are not scored retroactively.
   A link the model flags in monitoring mode is not proof of phishing.
-- **Warnings-only mode still warns on false positives.** At 88.10 the model
-  warned on 1.50% of independent legitimate links; employees see those
-  warnings and can continue.
+- **Warnings-only mode still warns on false positives.** At the install
+  threshold of 98 it warned on about 0.2% of independent legitimate pages and
+  2% of home pages in a December 2026 crawl; at 88.10, on 1.50% of independent
+  legitimate links. Employees see those warnings and can continue.
+- **Verdict history shows a browser's name, not a signed-in person.** Staff do
+  not sign in to the extension. An administrator can rename each browser to
+  its user; on a shared computer the name covers everyone who uses it.
 - **xgboost-cpu has no macOS wheel.** The server image is Linux; training on
   macOS needs the `xgboost` package of the same version.
 - **Model metrics are not verified for externally trained models.** They come

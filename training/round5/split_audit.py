@@ -2,7 +2,7 @@ import json, numpy as np, pandas as pd
 from common5 import *
 rows, X = load()
 tr, va, te = make_split(rows)
-np.savez("/home/claude/data/build/split.npz", train=tr, val=va, test=te)
+np.savez("/home/trainer/data/build/split.npz", train=tr, val=va, test=te)
 rows["split"] = rows.role
 for n, i in (("train", tr), ("val", va), ("test", te)): rows.loc[i, "split"] = n
 a = {}
@@ -23,7 +23,7 @@ g = df.groupby(["role", "source", "label"])[cols].mean().round(3)
 a["feature_means_by_source_label"] = g.reset_index().to_dict("records")
 www = rows.hostname.str.startswith("www.")
 a["www_share_by_source_label"] = www.groupby([rows.role, rows.source, rows.label]).mean().round(3).reset_index().rename(columns={"hostname": "www_share"}).to_dict("records")
-json.dump(a, open("/home/claude/data/build/split_audit.json", "w"), indent=1, default=str)
+json.dump(a, open("/home/trainer/data/build/split_audit.json", "w"), indent=1, default=str)
 print(json.dumps(a["domain_overlap"]), a["pool_domains_with_both_labels"], a["pool_domains"])
 print(g.to_string())
 print(pd.DataFrame(a["www_share_by_source_label"]).to_string())

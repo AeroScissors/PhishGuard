@@ -189,7 +189,7 @@ def main(argv: list[str] | None = None) -> int:
                 shapes[shape] += 1
                 h = heuristic.predict(features, HEURISTIC_THRESHOLDS)
                 records.append({"list": name, "label": label, "shape": shape,
-                                "p": model.probability(features.vector),
+                                "p": model.probability(model.vector_for(features)),
                                 "heuristic_warned": h.risk_level.value in ("suspicious", "high")})
             report["lists"][name] = {
                 "file": path.name, "label": "phishing" if label else "legitimate", "unique_urls": len(urls),

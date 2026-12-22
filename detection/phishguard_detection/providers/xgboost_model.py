@@ -20,7 +20,7 @@ import math
 import threading
 from pathlib import Path
 
-from ..schema import known_feature_sets
+from ..schema import FEATURE_NAMES, known_feature_sets
 
 MAX_FILE_BYTES = 256 * 1024 * 1024
 MAX_TREES = 20_000
@@ -30,7 +30,12 @@ class XGBoostFormatError(ValueError):
     pass
 
 
-def check_xgboost_json(data: bytes) -> dict:
+def _allowed_names(extra_feature: str | None) -> tuple[tuple[str, ...], ...]:
+    # Only the stacked format (see char_model.py) adds one trailing input, to the current schema's names.
+    return known_feature_sets() if extra_feature is None else (FEATURE_NAMES + (extra_feature,),)
+
+
+def check_xgboost_json(data: bytes, extra_feature: str | None = None) -> dict:
     """Checks the model's structure without XGBoost; returns a short summary."""
     if len(data) > MAX_FILE_BYTES:
         raise XGBoostFormatError("XGBoost model file is larger than the allowed maximum")
@@ -51,7 +56,7 @@ def check_xgboost_json(data: bytes) -> dict:
         raise XGBoostFormatError(f"booster must be gbtree, got {booster.get('name')!r}")
     params = learner.get("learner_model_param") or {}
     names = learner.get("feature_names")
-    if not isinstance(names, list) or tuple(names) not in known_feature_sets():
+    if not isinstance(names, list) or tuple(names) not in _allowed_names(extra_feature):
         raise XGBoostFormatError("model feature_names must be the feature names of a supported schema version, in schema order")
     if str(params.get("num_feature")) != str(len(names)):
         raise XGBoostFormatError(f"model expects {params.get('num_feature')} features, its feature_names list {len(names)}")
@@ -80,8 +85,8 @@ class XGBoostModel:
         return cls.from_bytes(path.read_bytes())
 
     @classmethod
-    def from_bytes(cls, data: bytes) -> "XGBoostModel":
-        check_xgboost_json(data)
+    def from_bytes(cls, data: bytes, extra_feature: str | None = None) -> "XGBoostModel":
+        check_xgboost_json(data, extra_feature)
         try:
             import xgboost as xgb
         except ImportError as exc:  # pragma: no cover - depends on optional extras
@@ -93,7 +98,7 @@ class XGBoostModel:
         except Exception as exc:  # noqa: BLE001 - XGBoost raises its own error type
             raise XGBoostFormatError(f"XGBoost could not load the model: {exc}") from exc
         booster.set_param({"nthread": 1})
-        if booster.feature_names is None or tuple(booster.feature_names) not in known_feature_sets():
+        if booster.feature_names is None or tuple(booster.feature_names) not in _allowed_names(extra_feature):
             raise XGBoostFormatError("loaded model's feature names do not match the schema")
         return cls(booster)
 

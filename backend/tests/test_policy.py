@@ -72,16 +72,19 @@ def test_threat_intel_fixture_blocks(client, device, admin, db):
     assert "attribution" in body["threat_intelligence"]["matches"][0]
 
 
-def test_allowlist_does_not_override_threat_intel_by_default(client, device, admin, db):
+def test_allowlist_overrides_threat_intel_by_default(client, device, admin, db):
     sync_feed(db, _enable_fixture_feed(db))
+    url = "https://login-portal.phishguard-fixture.test/account/verify"
     admin.post("/api/v1/allowlist", json={"match_type": "host_and_subdomains", "value": "phishguard-fixture.test", "reason": "mistake"})
-    body = check(client, device, "https://login-portal.phishguard-fixture.test/account/verify")
+    body = check(client, device, url)
+    assert body["action"] == "allow" and body["decision_source"] == "admin_allowlist"
+    s = admin.get("/api/v1/settings").json()
+    assert s["allowlist_overrides_threat_intel"] is True
+    s["allowlist_overrides_threat_intel"] = False
+    assert admin.put("/api/v1/settings", json=s).status_code == 200
+    body = check(client, device, url)
     assert body["action"] == "block" and body["decision_source"] == "threat_intel"
     assert body["policy"]["conflicts"] or body["policy"]["matched_rules"]
-    s = admin.get("/api/v1/settings").json()
-    s["allowlist_overrides_threat_intel"] = True
-    admin.put("/api/v1/settings", json=s)
-    assert check(client, device, "https://login-portal.phishguard-fixture.test/account/verify")["action"] == "allow"
 
 
 def test_blocking_rules_for_extension(client, device, admin, db):

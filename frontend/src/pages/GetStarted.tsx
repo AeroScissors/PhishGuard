@@ -132,7 +132,7 @@ function PolicyTest() {
 export function GetStarted() {
   const [sp] = useSearchParams();
   return (
-    <Page title="Get started" intro="A short guided tour: check a link, read the result, connect a browser and try a policy rule. PhishGuard uses heuristic rules unless an administrator turns on a trained model.">
+    <Page title="Get started" intro="A short guided tour: check a link, read the result, connect a browser and try a policy rule. A new install starts with the trained model on: it can warn, but it never blocks on its own.">
       {sp.get("welcome") === "1" ? <Notice tone="ok">PhishGuard is set up.</Notice> : null}
       <TrainedDetection />
       <Panel title="1. Check a link">

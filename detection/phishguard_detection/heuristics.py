@@ -94,7 +94,7 @@ def _signals(fs: FeatureSet) -> list[Signal]:
     if v["url_length"] > 200:
         add("url_length", 5, "The address is unusually long.")
     if v["hostname_entropy"] > 4.0 and v["hostname_length"] >= 20 and not v["has_ip_host"]:
-        add("hostname_entropy", 10, "The website name looks randomly generated.")
+        add("hostname_entropy", 10, "The website name is long and mixes many different characters, as generated addresses often do.")
     kw = v["suspicious_keyword_count"]
     if kw:
         weight = 5 if kw == 1 else 10 if kw == 2 else 15

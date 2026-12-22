@@ -60,7 +60,7 @@ function RuntimeSettings({ section }: { section: "detection" | "data" }) {
           <Panel title="What browsers do">
             <div className="mb-4 max-w-md">
               <Field label="When a link is flagged" hint="Browsers pick this up at their next sync, within 10 minutes, or straight away when someone clicks Refresh connection in the extension. A browser can also turn the warning page on for itself.">{(id) => <Select id={id} disabled={ro} value={s.browser_mode} onChange={(e) => set("browser_mode", e.target.value)}>
-                <option value="alert_only">Show an alert only (the page opens)</option><option value="enforce">Show the warning page (act on warn and block)</option></Select>}</Field>
+                <option value="enforce">Show the warning page (act on warn and block)</option><option value="alert_only">Show an alert only (the page opens)</option></Select>}</Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {(["low", "suspicious", "high", "unknown"] as const).map((r) => (
@@ -74,7 +74,7 @@ function RuntimeSettings({ section }: { section: "detection" | "data" }) {
             </div>
             <div className="mt-5 flex flex-col gap-3">
               <Check disabled={ro} label="Let users continue past a block" hint="Off by default. Block-list rules can never be bypassed." checked={s.allow_continue_on_block} onChange={(v) => set("allow_continue_on_block", v)} />
-              <Check disabled={ro} label="Allow-list rules override threat-feed matches" hint="Off by default, so a feed match still blocks an allowed site." checked={s.allowlist_overrides_threat_intel} onChange={(v) => set("allowlist_overrides_threat_intel", v)} />
+              <Check disabled={ro} label="Allow-list rules override threat-feed matches" hint="On by default, so an allowed site is never blocked by a feed match. A block-list rule still wins." checked={s.allowlist_overrides_threat_intel} onChange={(v) => set("allowlist_overrides_threat_intel", v)} />
             </div>
           </Panel>
           <Panel title="Performance">

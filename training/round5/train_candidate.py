@@ -79,12 +79,12 @@ if hasattr(model, "best_iteration") and getattr(model, "best_iteration", None) i
     res["best_iteration"] = int(model.best_iteration)
 if algo == "lightgbm": res["best_iteration"] = int(model.best_iteration_)
 if algo == "hist_gradient_boosting": res["n_iter"] = int(model.n_iter_)
-os.makedirs(f"/home/claude/work/runs/{name}", exist_ok=True)
+os.makedirs(f"/home/trainer/work/runs/{name}", exist_ok=True)
 # local scratch copy of a model this script just trained (never shipped, never loaded from elsewhere)
-pickle.dump({"model": model, "keep": keep}, open(f"/home/claude/work/runs/{name}/scratch_model.pkl", "wb"))
-np.save(f"/home/claude/work/runs/{name}/val_proba.npy", p)
+pickle.dump({"model": model, "keep": keep}, open(f"/home/trainer/work/runs/{name}/scratch_model.pkl", "wb"))
+np.save(f"/home/trainer/work/runs/{name}/val_proba.npy", p)
 res["peak_rss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024
-json.dump(res, open(f"/home/claude/work/runs/{name}/val.json", "w"), indent=1)
-with open("/home/claude/work/runs/results.jsonl", "a") as fh: fh.write(json.dumps(res) + "\n")
+json.dump(res, open(f"/home/trainer/work/runs/{name}/val.json", "w"), indent=1)
+with open("/home/trainer/work/runs/results.jsonl", "a") as fh: fh.write(json.dumps(res) + "\n")
 m1 = res["val_at_fpr_0.01"]
 print(f"{name:28s} prauc={res['val'].get('pr_auc',0):.4f} rec@1%={m1['recall']:.4f} deepFPR={m1['legit_deep_fpr']:.4f} homeFPR={m1['legit_home_fpr']:.4f} rec@0.5%={res['val_at_fpr_0.005']['recall']:.4f} fit={fit_s:.0f}s", flush=True)

@@ -39,7 +39,7 @@ export function Feedback() {
     try { await download("/api/v1/feedback/export", { fmt }, `phishguard-reviewed-feedback.${fmt}`); } catch (e: any) { setExportErr(e.message); }
   };
   return (
-    <Page title="False-positive reports" intro="Reports sent from the warning page. Only reports you confirm here are ever exported as labels; unreviewed reports are never used."
+    <Page title="False-positive reports" intro="Reports sent from the warning page or the extension's popup. Only reports you confirm here are ever exported as labels; unreviewed reports are never used."
       actions={can("analyst") ? <><Button onClick={() => exp("csv")}>Export confirmed as CSV</Button><Button onClick={() => exp("jsonl")}>Export as JSONL</Button></> : null}>
       {exportErr ? <Notice tone="error">{exportErr}</Notice> : null}
       <div className="flex items-center gap-3 text-sm">
@@ -51,7 +51,7 @@ export function Feedback() {
       <ErrorNote error={error} onRetry={reload} />
       <Panel pad={false}>
         {loading && !data ? <Loading /> : data && data.items.length === 0 ? (
-          <Empty title={status === "pending" ? "No reports waiting for review" : "No reports here"}>When someone uses "Report it" on a warning page, the report appears here.</Empty>
+          <Empty title={status === "pending" ? "No reports waiting for review" : "No reports here"}>When someone uses "Report it" on a warning page or "Report a mistake" in the extension's popup, the report appears here.</Empty>
         ) : data ? (
           <Table head={["Website", "Report", "Original verdict", "Sent", status === "pending" && can("analyst") ? "Review" : "Status"]}>
             {data.items.map((f) => (

@@ -5,7 +5,7 @@ Artifacts live in a server-controlled directory, one sub-directory per model:
     <models_dir>/<model_id>/manifest.json
     <models_dir>/<model_id>/model.skops | model.json
 
-Three artifact formats are accepted, named by the manifest's
+Four artifact formats are accepted, named by the manifest's
 ``artifact_format`` (``skops`` when it is absent and the file ends in .skops):
 
 * ``skops``: loaded with skops restricted to the types skops trusts by default.
@@ -16,9 +16,11 @@ Three artifact formats are accepted, named by the manifest's
   read without importing scikit-learn (see ``tree_ensemble.py``).
 * ``xgboost_json``: XGBoost's own JSON model format, structure-checked before
   XGBoost reads it (see ``xgboost_model.py``).
+* ``xgboost_char_stack``: one JSON file with an XGBoost model and a character
+  model whose score is its 64th input (see ``char_model.py``).
 
 Pickle, joblib and binary model files are refused for every format. The
-artifact's SHA-256 must match the manifest. Tree formats must carry
+artifact's SHA-256 must match the manifest. Tree and stacked formats must carry
 ``verification_samples`` (feature vectors with the probability the trained
 model gave), and the server refuses the model unless it reproduces each one.
 """
@@ -36,10 +38,13 @@ from pathlib import Path
 from ..schema import FEATURE_NAMES, is_compatible
 
 MANIFEST_FORMAT_VERSION = 1
+# Same values as char_model.FORMAT and CHAR_FEATURE; that module needs numpy, so it is imported only when a stacked model loads.
+CHAR_STACK = "xgboost_char_stack"
+CHAR_FEATURE = "char_model_score"
 MAX_ARTIFACT_BYTES = 256 * 1024 * 1024
-ARTIFACT_FORMATS = {"skops": ".skops", "phishguard_tree_json": ".json", "xgboost_json": ".json"}
+ARTIFACT_FORMATS = {"skops": ".skops", "phishguard_tree_json": ".json", "xgboost_json": ".json", CHAR_STACK: ".json"}
 ALLOWED_ARTIFACT_SUFFIXES = tuple(sorted(set(ARTIFACT_FORMATS.values())))
-SAMPLES_REQUIRED = ("phishguard_tree_json", "xgboost_json")
+SAMPLES_REQUIRED = ("phishguard_tree_json", "xgboost_json", CHAR_STACK)
 MAX_VERIFICATION_SAMPLES = 500
 VERIFICATION_TOLERANCE = 1e-6
 _MODEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -238,7 +243,10 @@ class ValidationReport:
 
 def validate_artifact(directory: Path, manifest: ModelManifest, *, load: bool = True) -> ValidationReport:
     messages: list[str] = []
-    compatible, msg = is_compatible(manifest.feature_schema_version, manifest.feature_names)
+    names = manifest.feature_names
+    if manifest.artifact_format == CHAR_STACK and names[-1:] == (CHAR_FEATURE,):
+        names = names[:-1]  # the schema covers the other 63; the loader checks the whole list
+    compatible, msg = is_compatible(manifest.feature_schema_version, names)
     messages.append(f"schema: {msg}")
     metrics_ok, mmsg = manifest.metrics_valid()
     messages.append(f"metrics: {mmsg}")
@@ -281,6 +289,7 @@ _LOAD_MESSAGES = {
     "skops": "load: model loaded with trusted types only",
     "phishguard_tree_json": "load: tree model read as data (no code loaded)",
     "xgboost_json": "load: XGBoost JSON model checked and loaded",
+    CHAR_STACK: "load: XGBoost model and character model checked and loaded",
 }
 
 
@@ -312,7 +321,7 @@ def load_model(directory: Path, manifest: ModelManifest):
 
 
 def _load_engine(directory: Path, manifest: ModelManifest):
-    from .model_engines import SkopsEngine, TreeJsonEngine, XGBoostEngine
+    from .model_engines import SkopsEngine, TreeJsonEngine, XGBoostCharEngine, XGBoostEngine
 
     if manifest.artifact_format == "skops":
         return SkopsEngine(load_skops_model(directory, manifest))
@@ -332,6 +341,16 @@ def _load_engine(directory: Path, manifest: ModelManifest):
             raise ArtifactError(str(exc)) from exc
     from .xgboost_model import XGBoostFormatError, XGBoostModel
 
+    if manifest.artifact_format == CHAR_STACK:
+        from .char_model import CharModelError, read_bundle
+
+        try:
+            xgboost_json, cnn = read_bundle(json.loads(data.decode("utf-8")))
+            return XGBoostCharEngine(XGBoostModel.from_bytes(xgboost_json, CHAR_FEATURE), cnn)
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+            raise ArtifactError(f"stacked model file is not valid JSON: {exc}") from exc
+        except (XGBoostFormatError, CharModelError) as exc:
+            raise ArtifactError(str(exc)) from exc
     try:
         return XGBoostEngine(XGBoostModel.from_bytes(data))
     except XGBoostFormatError as exc:

@@ -3,12 +3,12 @@ look at the test split or the independent sets. Writes selection.json."""
 import json, hashlib, datetime, numpy as np
 from common5 import *
 SERVABLE = {"xgboost", "random_forest", "extra_trees", "gradient_boosting", "logistic_regression"}
-res = [json.loads(l) for l in open("/home/claude/work/runs/results.jsonl")]
+res = [json.loads(l) for l in open("/home/trainer/work/runs/results.jsonl")]
 table = sorted(res, key=lambda r: -r["val_at_fpr_0.01"]["recall"])
 best_any = table[0]
 best = next(r for r in table if r["algo"] in SERVABLE)
 rows, X = load(); va = np.load(B + "split.npz")["val"]; y = rows.label.values[va]; lw = legit_weights(rows, va)
-p = np.load(f"/home/claude/work/runs/{best['name']}/val_proba.npy")
+p = np.load(f"/home/trainer/work/runs/{best['name']}/val_proba.npy")
 sus = thr_at_fpr(y, p, 0.01, lw); high = thr_at_fpr(y, p, 0.001, lw)
 sel = {"locked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
        "rule": "highest validation recall at a shape-balanced validation FPR of 1% among formats the server can load securely",
@@ -22,6 +22,6 @@ sel = {"locked_at": datetime.datetime.now(datetime.timezone.utc).isoformat(times
        "leaderboard": [{"run": r["name"], "algo": r["algo"], "val_recall_at_fpr_1pct": round(r["val_at_fpr_0.01"]["recall"], 4),
                         "val_recall_at_fpr_0.5pct": round(r["val_at_fpr_0.005"]["recall"], 4), "val_pr_auc": round(r["val"]["pr_auc"], 4),
                         "fit_seconds": r["fit_seconds"]} for r in table]}
-json.dump(sel, open("/home/claude/work/selection.json", "w"), indent=1)
+json.dump(sel, open("/home/trainer/work/selection.json", "w"), indent=1)
 print(json.dumps({k: sel[k] for k in ("selected_run", "best_overall_run", "thresholds")}, indent=1))
 for r in sel["leaderboard"]: print(r)

@@ -33,7 +33,7 @@ bundled model directory:
 4. otherwise copy the three files to a staging directory, validate the copy, and
    rename it into place;
 5. register it. Only on a fresh install is the recommended model then turned
-   on, in monitoring-only mode (below); any other activation stays an
+   on, in warnings-only mode (below); any other activation stays an
    administrator action with a confirmation.
 
 `phishguard install-bundled-models` runs the same step by hand.
@@ -50,9 +50,10 @@ independent results. On independent data it caught 67.1% of phishing links at
 a 1.50% legitimate warning rate, short of the 90% and 1% targets. It is the
 recommended model (`PHISHGUARD_RECOMMENDED_MODEL_ID`, default
 `xgb-multisource-v1`). When a start-up copies it in and no model was ever
-activated (a fresh install), the backend turns it on in monitoring-only mode
-with those thresholds (88.10 and 98.41 on the 0 to 100 scale) and writes a
-`model.activated` audit entry by "setup"; the rules still decide.
+activated (a fresh install), the backend turns it on in warnings-only mode,
+warning from 98 instead of the suggested 88.10 (`INSTALL_WARN_AT`; the
+[model card](MODEL_CARD.md#the-threshold-used-at-install) says why) and rating
+High risk from 98.41, and writes a `model.activated` audit entry by "setup".
 `PHISHGUARD_ACTIVATE_BUNDLED_MODEL=false` turns this off. If the model is off
 later, the console's **Set up trained detection** panel shows its evaluation
 report and activates it with those thresholds in monitoring-only or
@@ -62,9 +63,9 @@ warnings-only mode.
 
 | Mode | What the model does | Who decides what the browser sees |
 |---|---|---|
-| `monitor` (default after every activation) | Scores every check; the result is stored on the verdict as `shadow` with its explanations | The heuristic rules |
-| `warn_only` | Decides the verdict; a `block` becomes `warn` (`action_capped: true`) | The model, but it never blocks |
-| `enforce` | Decides the verdict with the actions in Settings | The model |
+| `monitor` (default when an administrator activates a model) | Scores every check; the result is stored on the verdict as `shadow` with its explanations | The heuristic rules |
+| `warn_only` (a fresh install) | Decides the verdict; a `block` becomes `warn` (`action_capped: true`) | The model, or the rules when only they rate the link High; neither blocks |
+| `enforce` | Decides the verdict with the actions in Settings | The model, or the rules when only they rate the link High |
 
 `enforce` cannot be chosen at activation; it needs a separate
 `POST /api/v1/models/enforcement` with `confirm: true` (console: **What the
@@ -170,6 +171,7 @@ format; each gives `predict_proba(vector)` and per-feature `contributions`.
 | `skops` | `SkopsEngine` | scikit-learn estimators skops trusts by default (linear models in practice) | `linear_contribution` |
 | `phishguard_tree_json` | `TreeJsonEngine` (`tree_ensemble.py`) | scikit-learn decision tree, random forest, extra trees, gradient boosting | `tree_path_contribution` |
 | `xgboost_json` | `XGBoostEngine` (`xgboost_model.py`) | XGBoost gbtree, binary:logistic | `tree_shap` |
+| `xgboost_char_stack` | `XGBoostCharEngine` (`char_model.py` and `xgboost_model.py`) | one JSON file: a character-level CNN (numpy forward pass) whose score is a 64th XGBoost input, `char_model_score`, after the 63 schema features | `tree_shap` over all 64 inputs |
 
 Why not skops for trees: skops 0.16 refuses `sklearn.tree._tree.Tree` under its
 default trusted types, and PhishGuard does not widen that list (a test checks

@@ -1,7 +1,7 @@
 """Trained model provider.
 
 Loads a registered, integrity-checked model artifact (skops, PhishGuard tree
-JSON or XGBoost JSON; see ``artifacts.py``) and returns predictions with
+JSON, XGBoost JSON or XGBoost plus character model; see ``artifacts.py``) and returns predictions with
 per-feature explanations for the link being checked. The explanation method
 depends on the format (see ``model_engines.py``). The class keeps its original
 name because the server, the kit and the tests import it by that name.
@@ -54,6 +54,11 @@ class SklearnDetectionProvider(DetectionProvider):
     def explanation_units(self) -> str:
         return self._engine.explanation_units
 
+    def vector_for(self, features: FeatureSet) -> list[float]:
+        """The inputs this model scores for a link: ``features.vector``, plus the character model's score when stacked."""
+        make = getattr(self._engine, "vector_for", None)
+        return make(features) if make else features.vector
+
     def probability(self, vector: list[float]) -> float:
         return self._engine.predict_proba(vector)
 
@@ -72,7 +77,7 @@ class SklearnDetectionProvider(DetectionProvider):
 
     def predict(self, features: FeatureSet, thresholds: Thresholds) -> ProviderResult:
         start = time.perf_counter()
-        vector = features.vector
+        vector = self.vector_for(features)
         proba = float(self._engine.predict_proba(vector))
         score = round(proba * 100, 2)
         level = classify_score(score, thresholds)

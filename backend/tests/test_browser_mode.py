@@ -14,13 +14,13 @@ def check(client, device, url, browser_mode=None):
     return client.post("/api/v1/check", json=body, headers=device["headers"])
 
 
-def test_default_is_alert_only_and_admin_can_require_the_warning_page(client, device, admin):
-    assert admin.get("/api/v1/settings").json()["browser_mode"] == "alert_only"
-    assert client.get("/api/v1/extension/config", headers=device["headers"]).json()["browser_mode"] == "alert_only"
-    s = admin.get("/api/v1/settings").json()
-    s["browser_mode"] = "enforce"
-    assert admin.put("/api/v1/settings", json=s).status_code == 200
+def test_default_is_the_warning_page_and_admin_can_choose_alert_only(client, device, admin):
+    assert admin.get("/api/v1/settings").json()["browser_mode"] == "enforce"
     assert client.get("/api/v1/extension/config", headers=device["headers"]).json()["browser_mode"] == "enforce"
+    s = admin.get("/api/v1/settings").json()
+    s["browser_mode"] = "alert_only"
+    assert admin.put("/api/v1/settings", json=s).status_code == 200
+    assert client.get("/api/v1/extension/config", headers=device["headers"]).json()["browser_mode"] == "alert_only"
     s["browser_mode"] = "sometimes"
     assert admin.put("/api/v1/settings", json=s).status_code == 422
 

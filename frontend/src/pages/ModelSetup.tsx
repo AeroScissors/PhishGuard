@@ -15,7 +15,7 @@ export const ENFORCEMENT_TEXT: Record<Enforcement, { title: string; body: string
   },
   warn_only: {
     title: "Warnings only",
-    body: "The model decides, but it never blocks on its own: a link it rates High risk gets a warning the employee can continue past.",
+    body: "The model decides, and a link the rules rate High risk is flagged too. Neither blocks on its own: the employee gets a warning they can continue past.",
   },
   enforce: {
     title: "Full enforcement",

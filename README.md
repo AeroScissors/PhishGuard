@@ -15,18 +15,15 @@ a local install.
 | **PhishGuard server** | Decides for each link: **Allow**, **Warn** or **Block**. It only reads the web address. It never opens the page. |
 | **Admin console** (a website) | Shows every check. An admin manages rules, browsers and reports here. |
 
-> **Honest note:** PhishGuard decides with simple rules that look at the web
-> address. They miss most phishing: in the round-5 independent test they
-> caught 11.4% of phishing links. A trained machine-learning model is included
-> and starts in **watch-only** mode: it scores every link so you can compare,
-> but the rules still decide. In the latest independent test (Round 6), the
-> shipped v1 model flagged 65.7% of phishing links and 2.1% of legitimate
-> links at its suggested warning threshold, and 4.6% of popular sites' home
-> pages. An administrator can choose whether to let the model warn or block.
-> A newer candidate missed the release criteria, so v1 remains the default.
-> Treat "Low risk" as a risk estimate, not a guarantee.
-> [Round 6 results](training/round6/README.md#results-and-release-gate),
-> [known limitations](docs/KNOWN_LIMITATIONS.md#detection)
+> **Honest note:** A trained machine-learning model reads the web address and
+> decides whether to warn. It never blocks on its own; only your block list and
+> threat feeds block. In our tests it caught about **half** of phishing links
+> and wrongly warned on 0.2% of ordinary pages (2% of home pages in a
+> recent web crawl). It misses the project's F1 target of 0.92, so treat "Low risk" as an
+> estimate, not a guarantee. If a site you trust is flagged, add it to the allow
+> list. An administrator can make the model stricter or gentler, let it block, or
+> go back to simple rules, which catch far less.
+> [Model card](docs/MODEL_CARD.md), [known limitations](docs/KNOWN_LIMITATIONS.md#detection)
 
 ## Try PhishGuard on Windows
 
@@ -44,7 +41,7 @@ already runs PhishGuard. You need Chrome and Docker Desktop with Docker Engine
 3. The extension opens its settings. Under **Connect to a different server**,
    paste the printed **Review console** address, then choose **Connect with
    approval** and **Approve and connect**. Pin **PhishGuard Review** from the
-   Chrome toolbar’s extensions menu. Its popup shows **Alert-only mode**.
+   Chrome toolbar’s extensions menu. Its popup shows **Protection active**.
 
 Each extraction has its own Docker volumes, Chrome profile, and copy of the
 extension. The review console uses HTTP on `localhost` and is for this PC only.
@@ -92,11 +89,11 @@ so this is the one step you do by hand:
    `%LOCALAPPDATA%\PhishGuard\Chrome extension`
 
 **Done.** The extension connects to PhishGuard by itself. Click the puzzle icon
-in Chrome's toolbar and pin PhishGuard. Its popup shows **Alert-only mode**:
-pages still open, and when PhishGuard flags one its icon shows **!**. Click the
-icon to see why, or to report a mistake. To stop flagged links with a warning
-page in every browser instead, open **Settings → What browsers do** in the
-console and set **When a link is flagged** to **Show the warning page**.
+in Chrome's toolbar and pin PhishGuard. Its popup shows **Protection active**:
+when PhishGuard flags a link, Chrome shows a warning page with the reasons
+before the page opens. To let pages open and only mark the toolbar icon with
+**!** instead, open **Settings → What browsers do** in the console and set
+**When a link is flagged** to **Show an alert only**.
 
 When you want to require sign-in, open **Settings → Create an administrator**.
 Use the **PhishGuard** Start menu shortcut to reopen the console if your local
@@ -108,16 +105,24 @@ These test links use made-up addresses, so nothing real is opened.
 
 - In the console, open **Get started** and check the example URLs. Each result
   explains the signals behind its risk level.
-- To try the warning page, choose **Add a demo block rule** in **Get started**.
-  In **Settings → What browsers do**, set **When a link is flagged** to **Show
-  the warning page** and save. In the extension settings, click **Refresh
-  connection** (browsers also pick the change up within 10 minutes). Then open
+- To see the warning page, open
+  `http://secure-login.paypal.com.verify-account.example/webscr?cmd=_login` in
+  Chrome. This made-up address cannot load. PhishGuard shows its warning page
+  instead, with the reasons it flagged the link.
+- To see whose click it was, open **Browser extension** in the console, choose
+  **Rename** next to a browser and enter the person's name. **Verdict history**
+  then shows that name beside every check from that browser.
+- To try an administrator's rule, choose **Add a demo block rule** in **Get
+  started**, then click **Refresh connection** in the extension settings
+  (browsers also pick rules up within 10 minutes). Open
   `https://policy-test.phishguard.example/` in Chrome. The warning page should
   say that an administrator's rule blocked the address. You can remove the demo
-  rule in **Allow and block lists**.
-- In the console, **Dashboard** and **Verdict history** show every check. A
-  verdict from a browser in alert-only mode is marked **alert only**: the
-  browser opened that page and showed the toolbar alert.
+  rule in **Allow and block lists**. An allow rule is never overridden by a
+  threat-feed match; only a block rule for the same address wins over it.
+- In the console, **Dashboard** and **Verdict history** show every check. If
+  you set browsers to **Show an alert only**, their warnings and blocks are
+  marked **alert only**: the browser opened that page and showed the toolbar
+  alert.
 
 ## Everyday use
 
@@ -177,11 +182,12 @@ different server**, choose **Connect with approval**, and approve in the console
 - [Developer guide](docs/DEVELOPER_GUIDE.md): all features, trained models, retraining, tests, folder layout
 - [Architecture](docs/ARCHITECTURE.md), [Security](docs/SECURITY.md), [Threat model](docs/THREAT_MODEL.md), [API](docs/API.md)
 - [Browser limitations](docs/BROWSER_LIMITATIONS.md), [Known limitations](docs/KNOWN_LIMITATIONS.md), [Test report](docs/TEST_REPORT.md)
-- [Model integration](docs/MODEL_INTEGRATION.md), [ML training handover](docs/ML_TRAINING_HANDOVER.md)
+- [Model card](docs/MODEL_CARD.md), [Model integration](docs/MODEL_INTEGRATION.md), [ML training handover](docs/ML_TRAINING_HANDOVER.md)
+- [Changelog](CHANGELOG.md)
 - [Day 1 baseline](training/day1/README.md) for feed provenance, training, and Docker API verification
 
 ## Status
 
-Pre-release. The
+Version 0.1.0. The
 [Test report](docs/TEST_REPORT.md) lists what was tested and what was not, and
 [Known limitations](docs/KNOWN_LIMITATIONS.md) what is missing.

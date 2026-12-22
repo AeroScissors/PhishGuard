@@ -116,7 +116,7 @@ export function Connect() {
     <Panel>
       <p className="max-w-[68ch] text-sm">The PhishGuard extension in this browser asked to connect. Approve only if you opened this page from the extension's Connect button on this computer.</p>
       <form onSubmit={approve} className="mt-4 flex max-w-[420px] flex-col gap-4">
-        <Field label="Device name" hint="Shown in the browser list. You can leave it as it is.">{(id) => <Input id={id} required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+        <Field label="User or device name" hint="Verdict history shows this name. Use the person's name if one person uses this browser.">{(id) => <Input id={id} required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <div><Button tone="primary" type="submit" busy={busy}>Approve and connect</Button></div>
       </form>

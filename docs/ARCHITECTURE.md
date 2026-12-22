@@ -26,7 +26,7 @@ never visits the link.
 
 | Folder | What it is |
 | --- | --- |
-| `detection/` | Python package `phishguard_detection`: URL parsing, the versioned feature schema (35 features), heuristic rules, providers (heuristic, scikit-learn, mock for tests), model artifact checks. No network access. |
+| `detection/` | Python package `phishguard_detection`: URL parsing, the versioned feature schema (63 features), heuristic rules, providers (heuristic, scikit-learn, mock for tests), model artifact checks. No network access. |
 | `threat_intelligence/` | Python package `phishguard_ti`: feed parsers for OpenPhish and PhishTank, a synthetic fixture feed for tests, address checks for feed downloads. |
 | `backend/` | FastAPI application `app`: extension API, admin API, auth and roles, policy, caching, audit log, reports, model registry, retention, Alembic migrations, operator CLI `phishguard`. |
 | `model_pipeline/` | Offline helper `phishguard-pipeline`: prints the schema, turns a labelled URL CSV into features, writes and checks model manifests. It does not train anything. |
@@ -71,14 +71,14 @@ never means "safe"; verdicts carry a notice saying so.
 | Mode | Score | Default thresholds | When |
 | --- | --- | --- | --- |
 | Heuristic rules | `heuristic_score`, 0–100 sum of rule weights. Not a probability. | suspicious ≥ 30, high ≥ 60 | Always available; the default. |
-| Trained model | `model_probability`, the model's output × 100 | suspicious ≥ 50, high ≥ 80 | Only when an administrator lets an active model decide (warnings-only or full enforcement). |
+| Trained model | `model_probability`, the model's output × 100 | suspicious ≥ 50, high ≥ 80 | When an active model decides (warnings-only, the default at install, or full enforcement). A fresh install starts at suspicious ≥ 98, high ≥ 98.41. |
 | Test mock | `mock_score` | n/a | Tests only. Refused when `PHISHGUARD_ENV=production`. |
 
 While no model is active, every status surface reads
 **"Trained model off — heuristic rules decide."** The install ships two models,
 `lr-baseline-v1` and `xgb-multisource-v1`, registered at start-up. A fresh
-install also turns `xgb-multisource-v1` on in monitoring-only mode: it scores
-every link while the heuristic rules still decide (see
+install also turns `xgb-multisource-v1` on in warnings-only mode: it decides,
+a link the heuristic rules rate High is flagged too, and neither blocks (see
 [Model integration](MODEL_INTEGRATION.md)).
 
 ## Data stores

@@ -1,5 +1,5 @@
-cd /home/claude/work/scripts
-P=/home/claude/mlenv/bin/python
+cd /home/trainer/work/scripts
+P=/home/trainer/mlenv/bin/python
 $P train_candidate.py lr_c1 logistic_regression '{"C":1.0}'
 $P train_candidate.py lr_c01 logistic_regression '{"C":0.1}'
 $P train_candidate.py xgb_d6 xgboost '{"max_depth":6,"learning_rate":0.05}'

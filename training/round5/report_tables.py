@@ -1,6 +1,6 @@
 """Markdown tables for the round-5 reports, read straight from the run records."""
 import json, sys
-W = "/home/claude/work"
+W = "/home/trainer/work"
 def pct(x, d=2): return "n/a" if x is None or x != x else f"{100*x:.{d}f}%"
 def lb(path):
     rows = [json.loads(l) for l in open(path)]

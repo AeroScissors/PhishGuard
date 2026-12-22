@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     bundled_models_dir: Path | None = None
     # The shipped model the console's set-up guide offers.
     recommended_model_id: str = "xgb-multisource-v1"
-    # On a fresh install, turn the recommended model on in monitoring-only mode
-    # (the heuristic rules still decide). Set to false to start on the rules alone.
+    # On a fresh install, turn the recommended model on in warnings-only mode
+    # (it can warn but never blocks). Set to false to start on the rules alone.
     activate_bundled_model: bool = True
     exports_dir: Path | None = None
     cookie_secure: bool = True

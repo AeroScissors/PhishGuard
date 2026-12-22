@@ -71,6 +71,12 @@ def evaluate(db: Session, raw_url: str) -> dict:
         shadow = _shadow(result, rs)
         mode = "heuristic"
         result = _HEURISTIC.predict(features, _thresholds(rs, mode))
+    elif enforcement:
+        # Turning a model on never hides a link the rules rate High. Their weaker signals are
+        # left to the model: they flag about 1% of legitimate pages and few extra phishing links.
+        by_rules = _HEURISTIC.predict(features, _thresholds(rs, "heuristic"))
+        if by_rules.risk_level.value == "high" and result.risk_level.value != "high":
+            mode, result = "heuristic", by_rules
 
     rules = list_cache.rules(db)
     # A cached decision must not outlive a temporary allow or block rule.
@@ -110,8 +116,8 @@ def evaluate(db: Session, raw_url: str) -> dict:
         source = mode
         action = getattr(rs.actions, risk_level)
     action_capped = False
-    if source == "trained_model" and enforcement == "warn_only" and action == "block":
-        # Warnings-only mode: a trained model never blocks on its own.
+    if source in ("trained_model", "heuristic") and enforcement == "warn_only" and action == "block":
+        # Warnings-only mode: only a block rule or a threat feed can block.
         action, action_capped = "warn", True
 
     decision = {

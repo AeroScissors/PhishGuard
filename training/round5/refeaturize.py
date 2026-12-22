@@ -3,7 +3,7 @@ that the first 35 columns are identical to the 1.0.0 matrix."""
 import time, numpy as np, pandas as pd
 from multiprocessing import Pool
 from phishguard_detection import extract_features, FEATURE_NAMES, FEATURE_SCHEMA_VERSION
-B = "/home/claude/data/build/"
+B = "/home/trainer/data/build/"
 def feat(urls): return [extract_features(u).vector for u in urls]
 if __name__ == "__main__":
     rows = pd.read_parquet(B + "rows.parquet"); old = np.load(B + "X.npy")

@@ -1,0 +1,42 @@
+{
+ "smoke": false,
+ "base": "xgb-multisource-v1",
+ "base_sha256": "c0194a292d2a64e0f953b43ed976be9b79b88f7ba08eb6991545f9496ee133d6",
+ "bands_days": [
+  30,
+  90,
+  365,
+  730
+ ],
+ "intercept": -2.883268634678818,
+ "weights": [
+  0.2696819205753113,
+  1.941576878657718,
+  1.641990246075364,
+  2.060505319658914,
+  0.9535091014353562
+ ],
+ "warning_threshold": 0.692945,
+ "trainval_sha256": "acb061c681c2c7839d9ddf3cdb4967f693936963d676dfcf1f37a3f47d125bbc",
+ "train_rows_with_age": 4613,
+ "validation": {
+  "with_age": {
+   "f1": 0.8993839835728953,
+   "recall": 0.876,
+   "false_warning_rate": 0.036,
+   "tp": 876,
+   "fp": 72,
+   "fn": 124
+  },
+  "v1": {
+   "f1": 0.6452410383189122,
+   "recall": 0.522,
+   "false_warning_rate": 0.048,
+   "tp": 522,
+   "fp": 96,
+   "fn": 478
+  },
+  "rows": 3000,
+  "phishing": 1000
+ }
+}

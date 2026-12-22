@@ -8,10 +8,10 @@ from common5 import *
 from phishguard_detection import FEATURE_NAMES, FEATURE_SCHEMA_VERSION
 from phishguard_detection.providers.artifacts import read_manifest, sha256_file, validate_artifact
 from phishguard_detection.providers.tree_export import export_sklearn_tree_model, export_xgboost_model
-sel = json.load(open("/home/claude/work/selection.json"))
+sel = json.load(open("/home/trainer/work/selection.json"))
 out = Path(sys.argv[1]); model_id = sys.argv[2]
 rows, X = load(); s = np.load(B + "split.npz"); va, te = s["val"], s["test"]
-d = pickle.load(open(f"/home/claude/work/runs/{sel['selected_run']}/scratch_model.pkl", "rb")); model = d["model"]
+d = pickle.load(open(f"/home/trainer/work/runs/{sel['selected_run']}/scratch_model.pkl", "rb")); model = d["model"]
 assert d["keep"] == list(range(len(FEATURE_NAMES)))
 if out.exists(): shutil.rmtree(out)
 out.mkdir(parents=True)

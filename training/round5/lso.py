@@ -23,4 +23,4 @@ for S in ["phiusiil", "ealvaradob", "phdb_inactive"]:
         if (yS == 1).any(): r["heldout_phish_recall"] = float((pS[yS == 1] >= t).mean())
         if (yS == 0).any(): r["heldout_legit_fpr"] = float((pS[yS == 0] >= t).mean())
         out[f"{S}|{k}"] = r; print(S, k, json.dumps({a: round(b, 4) for a, b in r.items()}), flush=True)
-json.dump(out, open("/home/claude/work/runs/lso.json", "w"), indent=1)
+json.dump(out, open("/home/trainer/work/runs/lso.json", "w"), indent=1)

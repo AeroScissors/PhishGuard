@@ -8,12 +8,12 @@ from multiprocessing import Pool
 from pathlib import Path
 import numpy as np, pandas as pd
 
-sys.path.insert(0, "/home/claude/phishguard/ml_training_kit/scripts")
+sys.path.insert(0, "/home/trainer/phishguard/ml_training_kit/scripts")
 from _common import serving_form  # the kit's copy of the extension's form
 from phishguard_detection.features import _EXTRACTOR
 from phishguard_detection import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, extract_features
 
-RAW = Path("/home/claude/data/raw"); OUT = Path("/home/claude/data/build"); OUT.mkdir(parents=True, exist_ok=True)
+RAW = Path("/home/trainer/data/raw"); OUT = Path("/home/trainer/data/build"); OUT.mkdir(parents=True, exist_ok=True)
 SCHEME = re.compile(r"^(https?)://", re.I)
 rng = random.Random(20261213)
 audit = {"schema": FEATURE_SCHEMA_VERSION, "sources": {}, "steps": []}
@@ -101,7 +101,7 @@ for f in (RAW / "gh").glob("*.md"):
 for u in sorted(gh):
     add(rows, u, 0, "github_curated", "independent")
 audit["sources"]["github_curated"] = {"rows": len(gh)}
-for line in open("/home/claude/work/data/curated_hard_legit.txt"):
+for line in open("/home/trainer/work/data/curated_hard_legit.txt"):
     u = line.strip()
     if u and not u.startswith("#"):
         add(rows, u, 0, "curated_hard", "diagnostic")

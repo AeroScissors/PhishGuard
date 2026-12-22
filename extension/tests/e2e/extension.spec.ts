@@ -60,6 +60,10 @@ test.beforeAll(async () => {
     const allow = await admin.post("/api/v1/allowlist", { data: { match_type: "host_and_subdomains", value, reason: "E2E local fixture page" }, headers: { "X-CSRF-Token": csrf } });
     expect([200, 409], await allow.text()).toContain(allow.status());
   }
+  // These tests switch the browser's own mode, so the server must not require the warning page (its default).
+  const settings = await (await admin.get("/api/v1/settings")).json();
+  const mode = await admin.put("/api/v1/settings", { data: { ...settings, browser_mode: "alert_only" }, headers: { "X-CSRF-Token": csrf } });
+  expect(mode.ok(), await mode.text()).toBeTruthy();
   const code = (await adminPost("/api/v1/enrollment-codes", { label: "e2e", max_uses: 1, expires_in_minutes: 60 })).code;
 
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pg-e2e-"));

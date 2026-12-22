@@ -19,6 +19,12 @@ DAY1 = Path(ROOT + "/data/day1")
 # sources are always round 6's; PG_ROUND=round7 writes the rebuilt dataset to data/round7/build
 RAW = Path(ROOT + "/data/round6/raw"); OUT = Path(ROOT + "/data/" + os.environ.get("PG_ROUND", "round6") + "/build"); OUT.mkdir(parents=True, exist_ok=True)
 SCHEME = re.compile(r"^(https?)://", re.I)
+# round 8 only (both off by default, so rounds 6 and 7 build exactly as before): PG_CHAR_TEXT=1 adds the character
+# model's text per row; PG_SMOKE_ROWS=N keeps N random rows per source, role and label for a quick test run
+CHAR_TEXT = os.environ.get("PG_CHAR_TEXT") == "1"
+SMOKE_ROWS = int(os.environ.get("PG_SMOKE_ROWS", "0"))
+if CHAR_TEXT:
+    from phishguard_detection.providers.char_model import text_for
 rng = random.Random(20261213)
 audit = {"schema": FEATURE_SCHEMA_VERSION, "sources": {}, "steps": []}
 
@@ -54,7 +60,8 @@ def feat(chunk):
             out.append(None); continue
         md = fs.metadata; pr = fs.parsed
         shape = "home" if (pr.path in ("", "/") and not pr.query) else "deep"
-        out.append((pr.normalized, url, md["registrable_domain"], md["hostname"], shape, bool(pr.query), pr.scheme, fs.vector))
+        out.append((pr.normalized, url, md["registrable_domain"], md["hostname"], shape, bool(pr.query), pr.scheme, fs.vector,
+                    text_for(fs) if CHAR_TEXT else None))
     return out
 
 
@@ -149,12 +156,17 @@ def main():
         u = line.strip()
         if u and not u.startswith("#"):
             add(rows, u, 0, "curated_hard", "diagnostic")
+    if SMOKE_ROWS:
+        groups = collections.defaultdict(list)
+        for r in rows:
+            groups[(r["source"], r["role"], r["label"])].append(r)
+        rows = [r for g in groups.values() for r in random.Random(3).sample(g, min(SMOKE_ROWS, len(g)))]
     print("loaded", len(rows), flush=True)
 
     t = time.time()
     chunks = [rows[i:i + 5000] for i in range(0, len(rows), 5000)]
     from multiprocessing import Pool
-    with Pool(min(12, os.cpu_count() or 1)) as pool:  # Windows spawns workers: everything that loads data stays inside main()
+    with Pool(min(int(os.environ.get("PG_WORKERS", "12")), os.cpu_count() or 1)) as pool:  # Windows spawns workers: everything that loads data stays inside main()
         res = [x for part in pool.imap(feat, chunks, chunksize=1) for x in part]
     print("featurised", time.time() - t, flush=True)
 
@@ -163,9 +175,9 @@ def main():
         if f is None:
             dropped[(r["source"], "no_scheme" if not SCHEME.match(r["raw"].strip()) else "parse_error", r["label"])] += 1
             continue
-        norm, served, reg, host, shape, hq, scheme, vec = f
+        norm, served, reg, host, shape, hq, scheme, vec, ctext = f
         recs.append({**{k: v for k, v in r.items() if k != "raw"}, "url": norm, "served_url": served, "registrable_domain": reg, "hostname": host,
-                     "shape": shape, "has_query": hq, "scheme": scheme, "vec": vec})
+                     "shape": shape, "has_query": hq, "scheme": scheme, "vec": vec, **({"char_text": ctext} if CHAR_TEXT else {})})
     df = pd.DataFrame(recs)
     audit["steps"].append({"step": "scheme/parse filter", "dropped": {f"{a}|{b}|{c}": v for (a, b, c), v in dropped.items()}})
 

@@ -188,7 +188,7 @@ Copy `.env.example` to `.env`. Every value is optional.
 | `PHISHGUARD_HTTP_PORT` / `PHISHGUARD_HTTPS_PORT` | 80 / 443 | Host ports. |
 | `PHISHGUARD_PHISHTANK_APP_KEY` | empty | Needed only if you turn on the PhishTank feed. |
 | `PHISHGUARD_FEED_SCHEDULER_ENABLED` | `true` | `false` stops all feed downloads and the scheduled purge, for a fully offline install. |
-| `PHISHGUARD_ACTIVATE_BUNDLED_MODEL` | `true` | On the first start, turn the trained model on in monitoring-only mode (the rules still decide). `false` starts on the rules alone. |
+| `PHISHGUARD_ACTIVATE_BUNDLED_MODEL` | `true` | On the first start, turn the trained model on in warnings-only mode (it can warn but never blocks). `false` starts on the rules alone. |
 
 Everything else (thresholds, actions, timeouts, retention, feeds) is changed in
 the console under Settings.

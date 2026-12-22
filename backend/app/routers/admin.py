@@ -30,7 +30,7 @@ from ..models import (
     utcnow,
 )
 from ..redis_client import get_redis
-from ..schemas import ConsoleCheckRequest, EnrollmentCodeCreate, FeedbackReview, FeedCreate, FeedUpdate, ListEntryCreate
+from ..schemas import ConsoleCheckRequest, DeviceRename, EnrollmentCodeCreate, FeedbackReview, FeedCreate, FeedUpdate, ListEntryCreate
 from ..security import keyed_hash, new_enrollment_code, normalise_enrollment_code
 from ..services.checker import check_and_record
 from ..services.model_registry import provider_manager
@@ -249,6 +249,19 @@ def list_devices(ctx: AdminContext = Depends(require_viewer), db: Session = Depe
         query = query.where(func.lower(Device.name).contains(q.lower(), autoescape=True))
     rows, meta = paginate(query, db, page, page_size)
     return {"items": [device_dict(d) for d in rows], **meta}
+
+
+@router.patch("/devices/{device_id}", tags=["devices"])
+def rename_device(device_id: str, body: DeviceRename, ctx: AdminContext = Depends(require_admin), db: Session = Depends(get_db)) -> dict:
+    """The name is what verdict history shows as the user, so it can be the person's name."""
+    d = db.get(Device, device_id)
+    if d is None:
+        raise APIError(404, "not_found", "Device not found.")
+    if d.name != body.name:
+        audit(db, action="device.renamed", target_type="device", target_id=d.id, details={"from": d.name, "to": body.name}, **_actor(ctx))
+        d.name = body.name
+        db.commit()
+    return device_dict(d)
 
 
 @router.post("/devices/{device_id}/revoke", tags=["devices"])

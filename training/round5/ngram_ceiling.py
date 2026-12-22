@@ -14,5 +14,5 @@ p = m.predict_proba(Xva)[:, 1]; lw = legit_weights(rows, va)
 out = {"val": ranking(y[va], p, lw)}
 for t_ in (0.01, 0.005):
     t = thr_at_fpr(y[va], p, t_, lw); out[str(t_)] = metrics(y[va], p, t, lw)
-np.save("/home/claude/work/runs/ngram_val_proba.npy", p)
+np.save("/home/trainer/work/runs/ngram_val_proba.npy", p)
 print(json.dumps(out, indent=1))

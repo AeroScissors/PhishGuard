@@ -7,10 +7,10 @@ PhishGuard application.
 While no model is active, every PhishGuard verdict comes from heuristic rules
 and the console says **"Trained model off — heuristic rules decide."**
 PhishGuard ships two models, `lr-baseline-v1` and `xgb-multisource-v1`; a fresh
-install turns on `xgb-multisource-v1` in monitoring-only mode only, where the
-rules still decide. Read "Training data" and "Evaluation" in
+install turns on `xgb-multisource-v1` in warnings-only mode, where it can warn
+but never blocks. Read "Training data" and "Evaluation" in
 `ML_TRAINING_HANDOVER.md` and the model's own `metrics.json` for why neither
-decides by default. The kit itself contains no trained model and no
+blocks by default. The kit itself contains no trained model and no
 metrics.
 
 Version 2.1.0 uses feature schema 1.1.0: 63 features, the original 35 followed

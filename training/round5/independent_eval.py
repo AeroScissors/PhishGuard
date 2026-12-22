@@ -4,14 +4,14 @@ Server load path: artifacts.validate_artifact + load_model. Batch scoring throug
 loaded engine's own estimator is checked against the per-URL engine call."""
 import sys, json, time, resource, numpy as np, pandas as pd
 from pathlib import Path
-sys.path.insert(0, "/home/claude/phishguard/ml_training_kit/scripts")
+sys.path.insert(0, "/home/trainer/phishguard/ml_training_kit/scripts")
 from common5 import *
 from phishguard_detection import extract_features
 from phishguard_detection.heuristics import evaluate_heuristics
 from phishguard_detection.providers.artifacts import read_manifest, load_model, validate_artifact
 import xgboost as xgb
 rows, X = load()
-sel = json.load(open("/home/claude/work/selection.json"))
+sel = json.load(open("/home/trainer/work/selection.json"))
 ind = np.where(rows.role.values == "independent")[0]; diag = np.where(rows.role.values == "diagnostic")[0]
 te = np.load(B + "split.npz")["test"]
 rng = np.random.default_rng(11)
@@ -21,11 +21,11 @@ def server_engine(d):
     return m, load_model(d, m)
 
 models = {}
-m, e = server_engine("/home/claude/work/export/xgb-multisource-v1")
-bst = xgb.Booster(); bst.load_model("/home/claude/work/export/xgb-multisource-v1/model.json")
+m, e = server_engine("/home/trainer/work/export/xgb-multisource-v1")
+bst = xgb.Booster(); bst.load_model("/home/trainer/work/export/xgb-multisource-v1/model.json")
 def xgb_batch(Xs): return bst.predict(xgb.DMatrix(Xs, feature_names=m.feature_names))
 models["xgb-multisource-v1 (selected)"] = (e, xgb_batch, m.recommended_thresholds["suspicious"], m.recommended_thresholds["high"])
-for name, d in [("lr-baseline-v1", "/home/claude/phishguard/models/lr-baseline-v1"), ("lr-multisource-v2", "/tmp/v2zip/lr-multisource-v2")]:
+for name, d in [("lr-baseline-v1", "/home/trainer/phishguard/models/lr-baseline-v1"), ("lr-multisource-v2", "/tmp/v2zip/lr-multisource-v2")]:
     mm, ee = server_engine(d)
     est = ee.model; n = len(ee.feature_names); pi = ee._phish_index
     models[name] = (ee, (lambda est, n, pi: lambda Xs: est.predict_proba(Xs[:, :n])[:, pi])(est, n, pi), 0.5, 0.8)
@@ -89,7 +89,7 @@ for i in rng.choice(ind, 500, replace=False):
     t = time.perf_counter(); e.contributions(fs.vector); expl.append((time.perf_counter() - t) * 1000)
 report["selected_cost"] = {"features_plus_score_ms_p50": float(np.percentile(lat, 50)), "features_plus_score_ms_p95": float(np.percentile(lat, 95)),
     "explanation_ms_p50": float(np.percentile(expl, 50)), "explanation_ms_p95": float(np.percentile(expl, 95)),
-    "artifact_bytes": Path("/home/claude/work/export/xgb-multisource-v1/model.json").stat().st_size,
+    "artifact_bytes": Path("/home/trainer/work/export/xgb-multisource-v1/model.json").stat().st_size,
     "process_max_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024}
 json.dump(report, open(sys.argv[1], "w"), indent=1)
 # compact table

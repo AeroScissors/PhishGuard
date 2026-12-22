@@ -4,7 +4,7 @@ This is for whoever trains PhishGuard models. While no model is active, every
 verdict comes from heuristic rules and the console says
 **"Trained model off — heuristic rules decide."** The install ships
 `lr-baseline-v1` and `xgb-multisource-v1`; a fresh install turns on
-`xgb-multisource-v1` in monitoring-only mode, where the rules still decide (see
+`xgb-multisource-v1` in warnings-only mode, where it can warn but never blocks (see
 [Model integration](MODEL_INTEGRATION.md)). This page gives the exact contract a
 model must meet to be loaded by the server.
 

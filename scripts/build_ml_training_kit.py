@@ -45,6 +45,7 @@ VENDORED = [
     "data/tld_risk.json",
     "data/hosting_platforms.json",
     "providers/base.py",
+    "providers/char_model.py",
     "providers/artifacts.py",
     "providers/sklearn_provider.py",
     "providers/model_engines.py",

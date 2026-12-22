@@ -78,16 +78,26 @@ def test_bundled_install_registers_both_models_and_activates_neither(admin, _mod
     assert admin.get("/api/v1/models/status").json()["status_text"] == NOT_TRAINED_STATUS
 
 
-def test_fresh_install_turns_the_model_on_in_monitoring_mode_once(admin, _models, monkeypatch):
+def test_fresh_install_lets_the_model_warn_once(client, device, admin, _models, monkeypatch):
     monkeypatch.setattr(get_settings(), "bundled_models_dir", REPO_MODELS)
     with SessionLocal() as db:
         assert activate_on_first_install(db, install_bundled_models(db)) == XGB
         db.commit()
     status = admin.get("/api/v1/models/enforcement").json()
-    assert status["mode"] == "monitor", status
+    assert status["mode"] == "warn_only", status
+    # The README's test link: the model decides, warns instead of blocking, and gives at least two reasons.
+    def check(url):
+        return client.post("/api/v1/check", headers=device["headers"], json={"url": url}).json()
+    for url in ("http://secure-login.paypal.com.verify-account.example/webscr?cmd=_login",
+                "http://192.0.2.44/office365/login.php?email=user", "https://xn--pple-43d.example/account/verify"):
+        body = check(url)
+        assert body["detection"]["mode"] == "trained_model" and body["action"] == "warn" and len(body["reasons"]) >= 2, body
+    # Genuine pages the manifest's lower threshold would warn on.
+    for url in ("https://netbanking.hdfcbank.com/netbanking/", "https://retail.onlinesbi.sbi/retail/login.htm"):
+        assert check(url)["action"] == "allow", url
     rec = _manifest()["recommended_thresholds"]
     thresholds = admin.get("/api/v1/settings").json()["model_thresholds"]
-    assert thresholds == {"suspicious": round(rec["suspicious"] * 100, 2), "high": round(rec["high"] * 100, 2)}
+    assert thresholds == {"suspicious": 98.0, "high": round(rec["high"] * 100, 2)}
     with SessionLocal() as db:
         entry = db.query(AuditLog).filter(AuditLog.action == "model.activated").one()
         assert entry.actor_label == "setup" and entry.target_id == XGB

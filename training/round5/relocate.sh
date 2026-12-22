@@ -12,12 +12,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 for f in "$here"/*.py "$here"/*.sh; do
   [ "$(basename "$f")" = relocate.sh ] && continue
   sed -i.bak \
-    -e "s#/home/claude/mlenv/bin/python#$py#g" \
-    -e "s#/home/claude/testenv/bin/python#$py#g" \
-    -e "s#/home/claude/phishguard#$repo#g" \
-    -e "s#/home/claude/data#$data#g" \
-    -e "s#/home/claude/work/scripts#$here#g" \
-    -e "s#/home/claude/work#$work#g" "$f"
+    -e "s#/home/trainer/mlenv/bin/python#$py#g" \
+    -e "s#/home/trainer/testenv/bin/python#$py#g" \
+    -e "s#/home/trainer/phishguard#$repo#g" \
+    -e "s#/home/trainer/data#$data#g" \
+    -e "s#/home/trainer/work/scripts#$here#g" \
+    -e "s#/home/trainer/work#$work#g" "$f"
   rm -f "$f.bak"
 done
 mkdir -p "$work/runs" "$work/logs" "$work/export" "$data/build"

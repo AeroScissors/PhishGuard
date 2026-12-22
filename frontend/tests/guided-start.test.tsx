@@ -58,7 +58,7 @@ describe("connect page", () => {
     const calls = mockApi(routes());
     const post = vi.spyOn(window, "postMessage").mockImplementation(() => { setTimeout(() => answer({ ok: true }), 0); });
     renderAt(<Connect />, path);
-    expect(await screen.findByLabelText("Device name")).toHaveValue("Front desk");
+    expect(await screen.findByLabelText("User or device name")).toHaveValue("Front desk");
     await userEvent.click(screen.getByRole("button", { name: "Approve and connect" }));
     expect(await screen.findByText(/This browser is connected. Protection is active./)).toBeInTheDocument();
     expect(post).toHaveBeenCalledWith({ source: "phishguard-console", type: "pair", state: STATE, code: "ABCD-1234", deviceName: "Front desk" }, window.location.origin);

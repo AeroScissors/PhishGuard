@@ -12,7 +12,7 @@ was built in. The setting exists so the console can show the state:
 - `sandbox_enabled` is `false` by default.
 - Turning it on through the console or `PUT /api/v1/settings` is refused with
   `409 sandbox_unavailable`.
-- `GET /api/v1/settings` reports `"sandbox": {"available": false, ...}`.
+- `GET /api/v1/system/info` reports `"sandbox": {"available": false, ...}`.
 
 ## What a sandbox must meet before it can be enabled
 

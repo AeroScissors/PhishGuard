@@ -1,7 +1,7 @@
 import json, math, numpy as np, pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
 from phishguard_detection import FEATURE_NAMES
-B = "/home/claude/data/build/"
+B = "/home/trainer/data/build/"
 
 def load():
     rows = pd.read_parquet(B + "rows.parquet"); X = np.load(B + "X.npy")

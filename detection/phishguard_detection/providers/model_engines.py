@@ -9,6 +9,7 @@ only by ``artifacts.load_model`` after the integrity and format checks.
 | ``skops`` | scikit-learn estimators that skops trusts by default (in practice linear models such as LogisticRegression) | ``linear_contribution``: coefficient x feature value, in log-odds |
 | ``phishguard_tree_json`` | DecisionTree, RandomForest, ExtraTrees, GradientBoosting (scikit-learn) | ``tree_path_contribution``: per-link Saabas path contributions, in probability (forests) or log-odds (boosting) |
 | ``xgboost_json`` | XGBoost gbtree, binary:logistic | ``tree_shap``: XGBoost's exact TreeSHAP values, in log-odds |
+| ``xgboost_char_stack`` | the same XGBoost model with a character model's score as a 64th input | ``tree_shap`` over all 64 inputs, in log-odds |
 """
 
 from __future__ import annotations
@@ -117,3 +118,19 @@ class XGBoostEngine:
         _, contrib = self.model.contributions(vector)
         names = self.model.feature_names
         return [(n, c, v) for n, c, v in zip(names, contrib, vector[: len(names)], strict=True)]
+
+
+class XGBoostCharEngine(XGBoostEngine):
+    """XGBoost on the 63 schema features plus the character model's score (``char_model.py``)."""
+
+    format = "xgboost_char_stack"
+
+    def __init__(self, model, cnn) -> None:
+        super().__init__(model)
+        self.cnn = cnn
+
+    def vector_for(self, features) -> list[float]:
+        """The 64 inputs for a FeatureSet: its vector and the character model's score for its text."""
+        from .char_model import text_for
+
+        return list(features.vector) + [self.cnn.score(text_for(features))]

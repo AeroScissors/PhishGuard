@@ -4,7 +4,7 @@ Precedence (documented in docs/ARCHITECTURE.md and returned by the API):
 
 1. Administrator block rule        -> block   (always wins, also over allow rules)
 2. Threat-intelligence exact match -> threat_intel_action (default block),
-   unless `allowlist_overrides_threat_intel` is enabled AND an allow rule matches
+   unless an allow rule matches and `allowlist_overrides_threat_intel` is on (the default)
 3. Administrator allow rule        -> allow
 4. Detection verdict (heuristic or trained model) -> action mapped by risk level
 

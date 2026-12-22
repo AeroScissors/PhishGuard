@@ -20,7 +20,7 @@ Action = Literal["allow", "warn", "block"]
 ModelEnforcement = Literal["monitor", "warn_only", "enforce"]
 ENFORCEMENT_LABELS = {
     "monitor": "Monitoring only: the model is scored and recorded, the heuristic rules decide",
-    "warn_only": "Warnings only: the model can warn but never blocks",
+    "warn_only": "Warnings only: the model and the rules can warn, neither blocks",
     "enforce": "Full enforcement: the model can block",
 }
 
@@ -48,11 +48,11 @@ class RuntimeSettings(BaseModel):
     model_thresholds: ThresholdSettings = ThresholdSettings(suspicious=50, high=80)
     actions: ActionMap = ActionMap()
     allow_continue_on_block: bool = False
-    allowlist_overrides_threat_intel: bool = False
+    allowlist_overrides_threat_intel: bool = True  # an allowed site is never blocked by a feed match
     threat_intel_action: Action = "block"
     offline_behaviour: Literal["allow", "warn", "block"] = "warn"
-    # What browsers do with a flagged link: alert only (the page opens) or show the warning page.
-    browser_mode: Literal["alert_only", "enforce"] = "alert_only"
+    # What browsers do with a flagged link: show the warning page, or alert only (the page opens).
+    browser_mode: Literal["alert_only", "enforce"] = "enforce"
     extension_timeout_ms: int = Field(default=2500, ge=300, le=15000)
     cache_ttl_seconds: int = Field(default=300, ge=0, le=86400)
     extension_cache_ttl_seconds: int = Field(default=600, ge=0, le=86400)

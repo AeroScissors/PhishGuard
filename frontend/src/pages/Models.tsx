@@ -6,7 +6,7 @@ import { MODE_LABEL, count, when } from "../lib/format";
 import { Button, Check, Confirm, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Panel, Select, Table, TextArea, cx } from "../components/ui";
 import { ENFORCEMENT_TEXT, EnforcementPanel, ModelOnboarding, MonitoringPanel, pct as share, type Enforcement } from "./ModelSetup";
 
-const FORMAT: Record<string, string> = { skops: "skops (linear model)", phishguard_tree_json: "PhishGuard tree JSON", xgboost_json: "XGBoost JSON" };
+const FORMAT: Record<string, string> = { skops: "skops (linear model)", phishguard_tree_json: "PhishGuard tree JSON", xgboost_json: "XGBoost JSON", xgboost_char_stack: "XGBoost + character model" };
 const EXPLAIN: Record<string, string> = {
   linear_contribution: "Per-link reasons: weight × value",
   tree_path_contribution: "Per-link reasons: tree path contributions",

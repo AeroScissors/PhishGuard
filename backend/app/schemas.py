@@ -36,6 +36,10 @@ class EnrollRequest(StrictModel):
         return v
 
 
+class DeviceRename(StrictModel):
+    name: str = Field(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f]+$")
+
+
 class FeedbackRequest(StrictModel):
     verdict_id: str = Field(min_length=36, max_length=36)
     kind: Literal["false_positive", "false_negative"] = "false_positive"

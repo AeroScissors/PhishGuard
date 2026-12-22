@@ -11,14 +11,14 @@ import json, math, random, sys
 from collections import Counter
 from pathlib import Path
 import numpy as np, pandas as pd
-sys.path.insert(0, "/home/claude/phishguard/detection")
+sys.path.insert(0, "/home/trainer/phishguard/detection")
 from phishguard_detection import FEATURE_NAMES, extract_features
 from phishguard_detection.providers.sklearn_provider import SklearnDetectionProvider
-prov = SklearnDetectionProvider.from_directory(Path("/home/claude/phishguard/models/xgb-multisource-v1"))
+prov = SklearnDetectionProvider.from_directory(Path("/home/trainer/phishguard/models/xgb-multisource-v1"))
 eng = prov._engine
-rows = pd.read_parquet("/home/claude/data/build/rows.parquet")
-X = np.load("/home/claude/data/build/X.npy", mmap_mode="r")
-split = np.load("/home/claude/data/build/split.npz")
+rows = pd.read_parquet("/home/trainer/data/build/rows.parquet")
+X = np.load("/home/trainer/data/build/X.npy", mmap_mode="r")
+split = np.load("/home/trainer/data/build/split.npz")
 train = split["train"]
 legit_train = train[rows["label"].to_numpy()[train] == 0]
 median = np.median(np.asarray(X[np.sort(np.random.default_rng(0).choice(legit_train, 50000, replace=False))]), axis=0)

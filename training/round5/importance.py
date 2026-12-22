@@ -7,7 +7,7 @@ if extra:
     from extra_features import NAMES as XN
     X = np.hstack([X, np.load(B + "X_extra.npy")]); names += list(XN)
 s = np.load(B + "split.npz"); va = s["val"]
-d = pickle.load(open(f"/home/claude/work/runs/{name}/scratch_model.pkl", "rb")); m, keep = d["model"], d["keep"]
+d = pickle.load(open(f"/home/trainer/work/runs/{name}/scratch_model.pkl", "rb")); m, keep = d["model"], d["keep"]
 Xv = X[va][:, keep]; y = rows.label.values[va]; lw = legit_weights(rows, va)
 p = m.predict_proba(Xv)[:, 1]; t = thr_at_fpr(y, p, 0.01, lw); base = metrics(y, p, t, lw)["recall"]
 rng = np.random.default_rng(0); out = []
@@ -19,5 +19,5 @@ for j, k in enumerate(keep):
 gain = getattr(m, "feature_importances_", None)
 res = {"base_recall": base, "threshold": t, "permutation": sorted(out, key=lambda r: -r[1]),
        "gain": sorted([(names[k], float(g)) for k, g in zip(keep, gain)], key=lambda r: -r[1]) if gain is not None else None}
-json.dump(res, open(f"/home/claude/work/runs/{name}/importance.json", "w"), indent=1)
+json.dump(res, open(f"/home/trainer/work/runs/{name}/importance.json", "w"), indent=1)
 for r in res["permutation"][:30]: print(r)

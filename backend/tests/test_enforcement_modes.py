@@ -247,3 +247,27 @@ def test_rollback_restores_the_previous_models_thresholds(_models, client, devic
         last = db.query(AuditLog).filter(AuditLog.action == "model.rolled_back").order_by(AuditLog.id.desc()).first()
         assert last.details["model_thresholds"]["to"] == {"suspicious": 88.1, "high": 98.41}
     assert _check(client, device, PHISH)["detection"]["mode"] == "heuristic"  # back in monitoring mode
+
+
+def test_a_high_rating_from_the_rules_still_warns_when_the_model_disagrees(client, device, admin):
+    _activate(admin, enforcement="warn_only")
+    s = admin.get("/api/v1/settings").json()
+    s["model_thresholds"] = {"suspicious": 99.999, "high": 100}  # the model lets everything pass
+    assert admin.put("/api/v1/settings", json=s).status_code == 200
+    body = _check(client, device, "http://secure-login.paypal.com.verify-account.example/webscr?cmd=_login")
+    assert body["decision_source"] == "heuristic" and body["risk_level"] == "high" and body["action"] == "warn", body
+    assert body["enforcement"]["action_capped"] is True and len(body["reasons"]) >= 2
+    assert _check(client, device, PLAIN)["detection"]["mode"] == "trained_model"
+
+
+def test_rename_puts_the_persons_name_in_verdict_history(client, device, admin):
+    _check(client, device, PLAIN)
+    device_id = admin.get("/api/v1/devices").json()["items"][0]["id"]
+    assert admin.patch(f"/api/v1/devices/{device_id}", json={"name": " Priya Sharma "}).json()["name"] == "Priya Sharma"
+    assert admin.get("/api/v1/verdicts").json()["items"][0]["device_name"] == "Priya Sharma"
+    for bad in ("", "  ", "a\nb", "x" * 121):
+        assert admin.patch(f"/api/v1/devices/{device_id}", json={"name": bad}).status_code == 422
+    assert admin.patch("/api/v1/devices/missing", json={"name": "A"}).status_code == 404
+    make_user("rename-viewer@example.com", "viewer")
+    viewer = login(client, "rename-viewer@example.com")
+    assert viewer.patch(f"/api/v1/devices/{device_id}", json={"name": "A"}).status_code == 403

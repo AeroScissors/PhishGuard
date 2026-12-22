@@ -115,7 +115,8 @@ def main() -> int:
 
     s, models = call("GET", "/api/v1/models")
     s_settings, settings_before = call("GET", "/api/v1/settings")
-    # A fresh install has the recommended model on in monitoring mode: turn it off for the cycle, back on after.
+    # A fresh install has the recommended model on in warnings-only mode: turn it off for the cycle, back on after.
+    mode_before = settings_before.get("model_enforcement", "monitor")
     active_before = next((m.get("id") for m in models.get("items", []) if m.get("status") == "active"), None)
     if cycle_models and active_before:
         st, resp = call("POST", "/api/v1/models/deactivate", {})
@@ -158,7 +159,10 @@ def main() -> int:
         expect(f"{model_id} rolled back to rule-based detection",
                st == 200 and resp.get("status", {}).get("detection_mode") == "heuristic", resp)
     if cycle_models and active_before:
-        st, resp = call("POST", f"/api/v1/models/{active_before}/activate", {"confirm": True, "reason": "smoke test: restore"})
+        st, resp = call("POST", f"/api/v1/models/{active_before}/activate", {
+            "confirm": True, "reason": "smoke test: restore", "enforcement": "warn_only" if mode_before == "enforce" else mode_before})
+        if mode_before == "enforce":
+            call("POST", "/api/v1/models/enforcement", {"mode": "enforce", "confirm": True, "reason": "smoke test: restore"})
         expect(f"{active_before} turned back on", st == 200, resp)
     if cycle_models and s_settings == 200:
         st, _ = call("PUT", "/api/v1/settings", settings_before)

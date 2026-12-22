@@ -44,7 +44,7 @@ async def lifespan(app: FastAPI):
     try:
         with SessionLocal() as db:
             if model_id := activate_on_first_install(db, installed):
-                log.info("bundled model %s: turned on in monitoring-only mode (the heuristic rules still decide)", model_id)
+                log.info("bundled model %s: turned on in warnings-only mode (it can warn but never blocks)", model_id)
             db.commit()
     except Exception:  # noqa: BLE001 - activation is optional; the installed models stay registered
         log.exception("the recommended model could not be turned on; heuristic protection stays active")

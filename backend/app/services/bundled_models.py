@@ -6,10 +6,10 @@ one is checked with the same validation as any other artifact (manifest,
 SHA-256, feature schema, skops trusted types), copied into the writable models
 directory if it is not already there, and registered.
 
-On a fresh install the recommended model is turned on in monitoring-only mode
-(see activate_on_first_install): it scores and explains every link, but the
-heuristic rules still decide what staff see. Letting the model warn or block
-stays an explicit, audited administrator action. A model directory that already
+On a fresh install the recommended model is turned on in warnings-only mode
+(see activate_on_first_install): it decides and explains every link, but it
+never blocks on its own. Letting the model block, or going back to the rules,
+is an explicit, audited administrator action. A model directory that already
 exists with a different artifact is left untouched, so an operator's own files
 are never overwritten.
 """
@@ -34,6 +34,10 @@ from .settings_service import ThresholdSettings, get_runtime_settings, save_runt
 
 log = logging.getLogger("phishguard.models")
 
+# Where a fresh install starts warning (0 to 100). The manifest's 88.10 also warns on some bank
+# sign-in, shared-document and .net home pages; see docs/MODEL_CARD.md for both sets of results.
+INSTALL_WARN_AT = {"xgb-multisource-v1": 98.0}
+
 
 def install_bundled_models(db: Session) -> list[dict]:
     settings = get_settings()
@@ -49,7 +53,7 @@ def install_bundled_models(db: Session) -> list[dict]:
 
 
 def activate_on_first_install(db: Session, results: list[dict]) -> str | None:
-    """Turn the recommended model on in monitoring-only mode, on a fresh install only.
+    """Turn the recommended model on in warnings-only mode, on a fresh install only.
 
     Fresh means this start-up copied the model in and no model was ever activated,
     so an administrator's own choice, including going back to the rules, is never undone.
@@ -67,12 +71,13 @@ def activate_on_first_install(db: Session, results: list[dict]) -> str | None:
     activate(db, model_id, None, confirm=True)
     rs = get_runtime_settings(db)
     row.previous_model_thresholds = rs.model_thresholds.model_dump()
-    update: dict = {"model_enforcement": "monitor"}
-    details: dict = {"reason": "Turned on at installation in monitoring-only mode; the heuristic rules still decide.",
-                     "model_enforcement": {"from": rs.model_enforcement, "to": "monitor"}}
+    update: dict = {"model_enforcement": "warn_only"}
+    details: dict = {"reason": "Turned on at installation in warnings-only mode; the model can warn but never blocks.",
+                     "model_enforcement": {"from": rs.model_enforcement, "to": "warn_only"}}
     rec = row.recommended_thresholds or {}
-    if "suspicious" in rec and "high" in rec:  # the same conversion the console's activation applies
-        new = ThresholdSettings(suspicious=round(float(rec["suspicious"]) * 100, 2), high=round(float(rec["high"]) * 100, 2))
+    if "suspicious" in rec and "high" in rec:
+        new = ThresholdSettings(suspicious=INSTALL_WARN_AT.get(model_id, round(float(rec["suspicious"]) * 100, 2)),
+                                high=round(float(rec["high"]) * 100, 2))
         details["model_thresholds"] = {"from": rs.model_thresholds.model_dump(), "to": new.model_dump()}
         update["model_thresholds"] = new
     save_runtime_settings(db, rs.model_copy(update=update), None)

@@ -5,6 +5,7 @@ import { App } from "../src/App";
 import { Models, Retraining } from "../src/pages/Models";
 import { Lists } from "../src/pages/Lists";
 import { Dashboard } from "../src/pages/Dashboard";
+import { Devices } from "../src/pages/Devices";
 import { render } from "@testing-library/react";
 import { ADMIN, VIEWER, mockApi, renderAt } from "./helpers";
 
@@ -174,5 +175,23 @@ describe("dashboard", () => {
     expect(screen.getByRole("img", { name: "High risk 3, Suspicious 2, Unknown 1, Low risk 4" })).toBeInTheDocument();
     expect(screen.getByText("Not reachable, running without cache")).toBeInTheDocument();
     expect(screen.getByText("4 waiting for review")).toBeInTheDocument();
+  });
+});
+
+describe("browsers page", () => {
+  it("lets an administrator put the person's name on a browser", async () => {
+    const d = { id: "d1", name: "Chrome on Windows", status: "active", connection: "online", platform: "win", extension_version: "0.1.0", key_id_hint: "abcd", created_at: "2026-12-22T00:00:00Z", last_seen_at: "2026-12-22T00:00:00Z", key_rotated_at: "2026-12-22T00:00:00Z" };
+    const calls = mockApi([me(), { path: "/api/v1/devices", body: { items: [d] } }, { path: "/api/v1/enrollment-codes", body: { items: [] } },
+      { method: "PATCH", path: "/api/v1/devices/d1", body: { ...d, name: "Priya Sharma" } }]);
+    renderAt(<Devices />);
+    await userEvent.click(await screen.findByRole("button", { name: "Rename" }));
+    const field = screen.getByLabelText("User or device name");
+    expect(field).toHaveValue("Chrome on Windows");
+    await userEvent.clear(field);
+    expect(screen.getByRole("button", { name: "Save name", hidden: true })).toBeDisabled();
+    await userEvent.type(field, "Priya Sharma");
+    await userEvent.click(screen.getByRole("button", { name: "Save name", hidden: true }));
+    expect(await screen.findByText("Chrome on Windows is now shown as Priya Sharma.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ name: "Priya Sharma" });
   });
 });

@@ -51,6 +51,6 @@
     "f1": 0.991292,
     "false_positive_rate": 0.003302
   },
-  "evaluation_methodology": "Baseline Logistic Regression with balanced class weights. Duplicate URLs removed and conflicting normalized URLs excluded. GroupShuffleSplit by registrable domain, seed 0, 20% of groups held out. Threshold 0.5. No independent recent dataset or calibration yet. Held-out test set split size: 20% by registrable domain using seed 0.",
+  "evaluation_methodology": "Baseline Logistic Regression with balanced class weights. Duplicate URLs removed and conflicting normalized URLs excluded. GroupShuffleSplit by registrable domain, seed 0, 20% of groups held out. Threshold 0.5. Independent round-5 evaluation: it warned on 85.5% of legitimate links (see docs/MODEL_CARD.md), so it ships for comparison only. Held-out test set split size: 20% by registrable domain using seed 0.",
   "decision_threshold": 0.5
 }

@@ -10,15 +10,15 @@ reviews.
 
 ## Detection status
 
-> **Detection status:** verdicts come from explainable heuristic rules on the
-> URL text. Two trained models ship with the install and are registered at
-> start-up. On a fresh install the better one, the XGBoost model
-> `xgb-multisource-v1`, is turned on in **monitoring-only** mode: it scores and
-> explains every link and the console shows where it disagrees with the rules,
-> but the rules still decide. On independent data it caught 67% of phishing
-> links while warning on 1.5% of legitimate ones. That misses the project's
-> targets (over 90% caught, under 1% legitimate warned), so letting it warn or
-> block stays an administrator's choice (see [Trained models](#trained-models)).
+> **Detection status:** verdicts come from the URL text alone. Two trained
+> models ship with the install and are registered at start-up. On a fresh
+> install the better one, the XGBoost model `xgb-multisource-v1`, is turned on
+> in **warnings-only** mode: it decides and explains every link, a link the
+> heuristic rules rate High is flagged too, and neither blocks. It warns from a
+> score of 98, where it catches about half of phishing links and warns on about
+> 0.2% of ordinary legitimate pages. That misses the project's target of over
+> 90% caught, so letting it block stays an administrator's choice (see
+> [Trained models](#trained-models)).
 > A low risk rating is never a guarantee that a link is safe.
 
 ## What is in this release
@@ -30,11 +30,11 @@ reviews.
   shown), optional threat feeds, configurable thresholds and actions, and risk
   levels (Low, Suspicious, High, Unknown) kept separate from actions (Allow,
   Warn, Block).
-- **Browser extension (Manifest V3, Chromium 116+):** by default (alert-only)
-  it checks each page after it opens and marks the toolbar icon when the
-  server flags it. Set to act on verdicts, it checks clicked, opened, typed
-  and redirected links before they open, shows a warning page and enforces
-  admin block rules in the browser itself. In both modes it takes
+- **Browser extension (Manifest V3, Chromium 116+):** by default it checks
+  clicked, opened, typed and redirected links before they open, shows a
+  warning page and enforces admin block rules in the browser itself. When an
+  administrator chooses alert-only, it checks each page after it opens and
+  marks the toolbar icon when the server flags it. In both modes it takes
   false-positive reports and never treats a server failure as a passed check.
 - **Admin console:** dashboard, verdict history, lists, devices and enrolment,
   false-positive review and export, models, retraining datasets, reports (CSV
@@ -45,9 +45,9 @@ reviews.
   data-only tree JSON, XGBoost JSON), each with per-link explanations in plain
   words. The `lr-baseline-v1` and `xgb-multisource-v1` models in `models/` are
   installed and registered at start-up. On a fresh install the recommended
-  `xgb-multisource-v1` is turned on with its validated thresholds in
-  monitoring-only mode; letting it warn needs an administrator, and automatic
-  blocking by the model needs a separate, confirmed step. See [Model integration](MODEL_INTEGRATION.md).
+  `xgb-multisource-v1` is turned on in warnings-only mode, warning from a
+  stricter score (98) than the model file suggests; automatic blocking by the
+  model needs a separate, confirmed step. See [Model integration](MODEL_INTEGRATION.md).
 - **Retraining:** `phishguard retrain` trains a new model (logistic regression,
   random forest, extra trees, gradient boosting or XGBoost) from
   administrator-approved console feedback, enabled public threat feeds and an
@@ -110,15 +110,16 @@ and is kept only for comparison.
 
 Both are installed after checking their SHA-256 hash, feature schema and
 format. On a fresh install `xgb-multisource-v1` is then turned on in
-monitoring-only mode with its validated thresholds, recorded in the audit log
-as done by "setup"; the heuristic rules still decide what employees see. This
-happens once: if an administrator later changes or turns off the model,
+warnings-only mode, warning from 98 (`INSTALL_WARN_AT` in
+`backend/app/services/bundled_models.py`; the
+[model card](MODEL_CARD.md#the-threshold-used-at-install) says why), recorded in
+the audit log as done by "setup". This happens once: if an administrator later changes or turns off the model,
 restarts and upgrades leave that choice alone. To start on the rules alone, set
 `PHISHGUARD_ACTIVATE_BUNDLED_MODEL=false` in `.env` before the first start.
 
 ### Turning on the trained model
 
-A fresh install has already done this in monitoring-only mode. If the model is
+A fresh install has already done this in warnings-only mode. If the model is
 off (an administrator turned it off, or the install is older than this
 feature), the **Models** page shows a **Set up trained detection** panel for the
 recommended model, `xgb-multisource-v1`, with four steps:
@@ -135,8 +136,9 @@ recommended model, `xgb-multisource-v1`, with four steps:
      employees see. Each verdict shows a "Trained model, monitoring only"
      panel, and the Models page lists the links where the model was stricter
      than the rules.
-   - *Warnings only*: the model decides, but a High-risk link gets a warning
-     the employee can continue past, never a block.
+   - *Warnings only*: the model decides, and a link the rules rate High risk
+     is flagged too. Both give a warning the employee can continue past, never
+     a block.
 4. **Activate**, with a reason (kept in the audit log) and the confirmation
    that you reviewed the results.
 

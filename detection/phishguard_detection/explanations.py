@@ -74,7 +74,7 @@ def _lookalike(v: float) -> str:
 
 def _entropy(subject: str) -> Describer:
     def describe(v: float) -> str:
-        level = "a mix of characters that looks random" if v >= 4.0 else \
+        level = "a very varied mix of characters, as generated names often have" if v >= 4.0 else \
             "a fairly varied mix of characters" if v >= 3.3 else "a fairly regular mix of characters"
         return f"{subject} has {level} ({v:.1f} bits per character)"
     return describe
@@ -183,10 +183,21 @@ if set(_DESCRIBE) != set(FEATURE_NAMES):  # every feature of the current schema 
     raise RuntimeError(f"explanation sentences missing for {sorted(set(FEATURE_NAMES) - set(_DESCRIBE))}")
 
 
+# Inputs of a stacked model that are not schema features (see providers/char_model.py). A score
+# has no plain-English level, so the sentence follows which way it moved the estimate.
+_DESCRIBE_EXTRA: dict[str, tuple[str, str]] = {
+    "char_model_score": ("The letters and words in this address look like phishing addresses the model learned from",
+                         "The letters and words in this address look like ordinary addresses"),
+}
+
+
 def explain(feature: str, value: float, contribution: float) -> str:
     """One sentence: what this link's value is, and which way it moved the score."""
     describe = _DESCRIBE.get(feature)
-    fact = describe(float(value)) if describe else f"{feature} is {value:g}"
+    if feature in _DESCRIBE_EXTRA:
+        fact = _DESCRIBE_EXTRA[feature][contribution <= 0]
+    else:
+        fact = describe(float(value)) if describe else f"{feature} is {value:g}"
     effect = "raised" if contribution > 0 else "lowered"
     return f"{fact}, which {effect} the risk estimate."
 

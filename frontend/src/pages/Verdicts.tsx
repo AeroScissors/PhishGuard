@@ -58,7 +58,7 @@ export function Verdicts() {
       <Panel pad={false} title={data ? `${data.total.toLocaleString()} verdicts` : "Verdicts"}>
         {loading && !data ? <Loading /> : data && data.items.length === 0 ? <Empty title="No verdicts match these filters" /> : data ? (
           <>
-            <Table caption="Verdicts" head={["Website", "Risk", "Action", "Score", "Decided by", "Device or source", "When"]}>
+            <Table caption="Verdicts" head={["Website", "Risk", "Action", "Score", "Decided by", "User or device", "When"]}>
               {data.items.map((v) => (
                 <tr key={v.id} className="hover:bg-ground/60">
                   <td className="max-w-[300px]">
@@ -135,7 +135,7 @@ export function VerdictDetail() {
             <dt className="text-muted">Score</dt><dd className="num">{score(v.risk_score, v.score_type)}{v.score_type === "heuristic_score" ? <span className="block text-muted">A rule-based risk score, not a probability.</span> : null}</dd>
             <dt className="text-muted">URL</dt><dd className="break-all">{v.url}</dd>
             <dt className="text-muted">Domain</dt><dd>{v.domain ?? "None"}</dd>
-            <dt className="text-muted">Device or source</dt><dd>{sourceOf(v)}</dd>
+            <dt className="text-muted">User or device</dt><dd>{sourceOf(v)}</dd>
             <dt className="text-muted">Trigger</dt><dd>{TRIGGER_LABEL[v.trigger] ?? v.trigger}{v.cached ? ", answered from cache" : ""}</dd>
             <dt className="text-muted">When</dt><dd>{when(v.created_at)}</dd>
             <dt className="text-muted">Schema</dt><dd>Feature schema {v.feature_schema_version}</dd>

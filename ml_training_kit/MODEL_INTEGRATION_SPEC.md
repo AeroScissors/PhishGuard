@@ -114,6 +114,7 @@ from the file. skops's trusted-type list is not widened for any of them.
 | `skops` | `model.skops` | scikit-learn estimators that skops trusts by default; in practice `LogisticRegression` and other linear models | `skops.io.load(path, trusted=[])`; `skops.io.get_untrusted_types` must return an empty list |
 | `phishguard_tree_json` | `model.json` | scikit-learn `DecisionTreeClassifier`, `RandomForestClassifier`, `ExtraTreesClassifier`, `GradientBoostingClassifier` (binary) | plain JSON numbers read by PhishGuard's own code; scikit-learn is not imported |
 | `xgboost_json` | `model.json` | XGBoost `XGBClassifier` or `Booster`, `booster="gbtree"`, `objective="binary:logistic"` | structure checked first (below), then loaded from bytes with XGBoost's own JSON reader |
+| `xgboost_char_stack` | `model.json` | XGBoost on the 63 features plus `char_model_score`, the score of a character CNN stored in the same file (see `providers/char_model.py`). 64 `feature_names`; verification samples carry 64 values | the XGBoost part is checked as above, the CNN must reproduce its own samples |
 
 Not supported: pickle and joblib in any form, XGBoost binary or UBJSON files,
 `HistGradientBoostingClassifier` (use XGBoost instead), LightGBM, CatBoost,
@@ -175,7 +176,7 @@ macOS, where `xgboost-cpu` has no wheel, install `xgboost==3.4.1`.
 | `model_id` | string | as above; equals the directory name |
 | `model_version` | string | your version, for example `1.0.0` |
 | `algorithm` | string | fully qualified class name, for example `xgboost.XGBClassifier` |
-| `artifact_format` | string | `skops`, `phishguard_tree_json` or `xgboost_json`. Optional only for `.skops` files (then `skops`) |
+| `artifact_format` | string | `skops`, `phishguard_tree_json`, `xgboost_json` or `xgboost_char_stack`. Optional only for `.skops` files (then `skops`) |
 | `artifact_file` | string | `model.skops` or `model.json` |
 | `artifact_sha256` | string | lower-case hex SHA-256 of the artifact; checked on every load, on the same bytes that are parsed |
 | `feature_schema_version` | string | same major version as the server (`1.x.x`) |
@@ -226,7 +227,7 @@ with non-zero contribution are shown per verdict.
 | `skops` linear model | `linear_contribution` | `coef_[0][i] × vector[i]` | log-odds |
 | `phishguard_tree_json`, forests | `tree_path_contribution` | Saabas path contribution: the change in the node's phishing probability at each split this link passes, credited to the split's feature, averaged over trees | probability |
 | `phishguard_tree_json`, gradient boosting | `tree_path_contribution` | the same, on the trees' log-odds values, times the learning rate | log-odds |
-| `xgboost_json` | `tree_shap` | XGBoost's exact TreeSHAP values (`pred_contribs`) | log-odds |
+| `xgboost_json`, `xgboost_char_stack` | `tree_shap` | XGBoost's exact TreeSHAP values (`pred_contribs`); the stacked model has 64 inputs | log-odds |
 
 In each case the contributions plus a bias add up to the model's output for that
 link, and the test suite checks this. Path contributions are not SHAP values:
@@ -253,7 +254,7 @@ renamed. Activation errors: `400 confirmation_required`, `422 model_invalid`,
 deactivation clear cached verdicts on the server and, at their next check or
 rule sync, in every browser extension. All are recorded in the audit log.
 Apart from the recommended shipped model, which a fresh install turns on in
-monitoring-only mode, a model is never activated automatically.
+warnings-only mode, a model is never activated automatically.
 
 ## 9. Retraining
 

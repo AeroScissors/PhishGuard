@@ -390,6 +390,11 @@ def compare_with_active(db: Session, X_test, y_test, p_test, new_threshold: floa
     try:
         directory = model_dir(get_settings().models_dir, current.id)
         engine = load_model(directory, read_manifest(directory))
+        if hasattr(engine, "vector_for"):  # a stacked model also reads the address text, which retraining rows do not keep
+            return {"active_model": current.id,
+                    "note": "The active model also reads the address text, and the retraining data holds feature "
+                            "vectors only, so it is not scored here. Compare the two with a labelled list of addresses "
+                            "(scripts/evaluate_model.py)."}
         n = min(len(y_test), COMPARISON_MAX_ROWS)
         old = [float(engine.predict_proba([float(v) for v in X_test[i]])) for i in range(n)]
         t_console = get_runtime_settings(db).model_thresholds.suspicious / 100

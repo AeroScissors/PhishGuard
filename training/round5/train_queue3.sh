@@ -1,5 +1,5 @@
-cd /home/claude/work/scripts
-P=/home/claude/mlenv/bin/python
+cd /home/trainer/work/scripts
+P=/home/trainer/mlenv/bin/python
 while pgrep -f queue2.sh >/dev/null; do sleep 10; done
 $P train_candidate.py v11_xgb_d8_lr03 xgboost '{"max_depth":8,"learning_rate":0.03,"n_estimators":4000,"min_child_weight":2}'
 $P train_candidate.py v11_xgb_d12_lr05 xgboost '{"max_depth":12,"learning_rate":0.05,"n_estimators":3000,"min_child_weight":4,"reg_lambda":3.0}'
