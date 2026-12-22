@@ -214,7 +214,11 @@ covered.
 | `frontend/` | React admin console |
 | `deploy/` | Dockerfiles, gateway and Redis configuration |
 | `ml_training_kit/` | Sources of the ML training kit (docs, scripts, Kaggle notebook, examples) |
-| `scripts/` | Install smoke test, ML training kit builder |
+| `models/` | The two trained models that ship |
+| `training/` | How each model was trained and tested, round by round |
+| `installer/` | Windows Setup, started by the `.cmd` files |
+| `scripts/` | Install smoke test, model evaluation, ML training kit builder |
+| `sample-links.txt` | Links for `PhishGuard-Setup.cmd check` |
 | `sandbox/` | Design note for the optional URL sandbox (not shipped) |
 | `docs/` | Documentation |
 

@@ -190,7 +190,7 @@ last. Another attempt at 0.92 needs a new test set.
 | --- | ---: | ---: |
 | `xgb-multisource-v1`, suspicious threshold | 67.1% | 1.50% |
 | `lr-baseline-v1`, threshold 0.5 | 95.8% | 85.5% |
-| Heuristic rules (the default decision) | 11.4% | 0.55% |
+| Heuristic rules alone | 11.4% | 0.55% |
 
 `lr-baseline-v1` is a logistic regression trained on PhiUSIIL alone. On its own
 held-out sites it reached precision 99.6%, recall 98.7% and F1 0.991, but those

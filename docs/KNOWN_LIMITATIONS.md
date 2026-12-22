@@ -105,11 +105,10 @@ in practice.
   address instead.
 - **Self-signed certificate by default.** Browsers and the extension will
   reject it until it is trusted or replaced (INSTALLATION.md shows both).
-- **Windows Docker Desktop installation was locally verified** on 14 December
-  2026, including migrations, secure setup, both models and a fresh-volume smoke
-  run. Actual Chrome extension and real-site acceptance are still pending.
-  See the [test report](TEST_REPORT.md). Native Windows
-  POSIX-permission/symlink tests need the Linux runtime; macOS was not tested.
+- **Installation was tested on one Windows 11 computer only**, with Docker
+  Desktop and Chrome. That included the extension and a few well-known websites;
+  see the [test report](TEST_REPORT.md). macOS and Linux desktops were not
+  tested. One file-link test is skipped on Windows because it needs Linux.
 - **A build on a network without HTTPS inspection was not observed.** Here the
   build needed only the network's CA certificate in `deploy/certs/`, which is
   supported and documented.

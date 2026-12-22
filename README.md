@@ -90,6 +90,9 @@ so this is the one step you do by hand:
    path, so you can paste it with Ctrl+V:
    `%LOCALAPPDATA%\PhishGuard\Chrome extension`
 
+If PhishGuard is already listed there, click its reload arrow instead of adding
+it again.
+
 **Done.** The extension connects to PhishGuard by itself. Click the puzzle icon
 in Chrome's toolbar and pin PhishGuard. Its popup shows **Protection active**:
 when PhishGuard flags a link, Chrome shows a warning page with the reasons
@@ -97,9 +100,10 @@ before the page opens. To let pages open and only mark the toolbar icon with
 **!** instead, open **Settings → What browsers do** in the console and set
 **When a link is flagged** to **Show an alert only**.
 
-When you want to require sign-in, open **Settings → Create an administrator**.
-Use the **PhishGuard** Start menu shortcut to reopen the console if your local
-session expires. The manual server install uses the first-admin setup token.
+You do not need an account. Always open the console from the **PhishGuard**
+Start menu shortcut: the web address alone does not open it. To use a username
+and password instead, open **Settings → Create an administrator**. Only the
+manual server install asks for a setup token.
 
 ## Try it
 
@@ -123,6 +127,20 @@ The suspicious test links use made-up addresses, so nothing real is opened. The
   rule in **Allow and block lists**. An allow rule wins over
   a threat-feed match unless you change that in **Settings**. A block rule for
   the same address always wins.
+- To check many links at once, open PowerShell in the PhishGuard folder and run:
+
+  ```powershell
+  .\PhishGuard-Setup.cmd check
+  ```
+
+  It checks the 16 links in `sample-links.txt` and prints the verdict, score and
+  reasons for each. A new install allows 9 and warns on 7. One of the 9 is a
+  made-up phishing link that PhishGuard misses. To check your own links, put one
+  address on each line of a text file and add its name:
+  `.\PhishGuard-Setup.cmd check my-links.txt`. No link is opened, and these
+  checks are not added to Verdict history. This works with an install made by
+  `PhishGuard-Setup.cmd`; for a server, see
+  [Operations](docs/INSTALLATION.md#operations).
 - In the console, **Dashboard** and **Verdict history** show every check. If
   you set browsers to **Show an alert only**, their warnings and blocks are
   marked **alert only**: the browser opened that page and showed the toolbar
@@ -177,6 +195,7 @@ different server**, choose **Connect with approval**, and approve in the console
 | No *"Yes/No"* window from Windows | Look for a flashing shield icon on the taskbar and click it. |
 | Setup says Docker Desktop did not start | Open Docker Desktop, wait for "Engine running", then run Setup again. |
 | The popup says "Protection is not working" | PhishGuard is not running. Run `PhishGuard-Setup.cmd` again. |
+| The popup says "Not connected", or the icon shows **SET** | Open **PhishGuard** from the Start menu. The console connects the browser. |
 | Anything else | Setup writes a log to `%LOCALAPPDATA%\PhishGuard\phishguard.log`. |
 
 ## More information

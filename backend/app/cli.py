@@ -173,6 +173,32 @@ def cmd_enrollment_code(args) -> int:
     return 0
 
 
+def cmd_check_links(args) -> int:
+    """Check links read from standard input with the live rules and model. Nothing is opened or added to history."""
+    from collections import Counter
+
+    from .services.checker import evaluate
+
+    counts: Counter[str] = Counter()
+    with _db() as db:
+        for line in sys.stdin:
+            url = line.strip().lstrip("\ufeff")
+            if not url or url.startswith("#"):
+                continue
+            d = evaluate(db, url)
+            counts[d["action"]] += 1
+            score = d["detection"]["risk_score"]
+            print(f"{d['action'].upper():<6}{'-' if score is None else format(score, '.1f'):>6}  {url}")
+            if d["action"] != "allow":
+                for reason in d["reasons"]:
+                    print(f"              - {reason}")
+    if not counts:
+        print("error: no links to check. Give one web address per line.", file=sys.stderr)
+        return 2
+    print(f"\nChecked {counts.total()}: {counts['allow']} allowed, {counts['warn']} warned, {counts['block']} blocked.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="phishguard")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -211,6 +237,7 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--feed")
     s.set_defaults(func=cmd_sync_feeds)
     sub.add_parser("setup-token", help="print the one-time initial setup token").set_defaults(func=cmd_setup_token)
+    sub.add_parser("check-links", help="check links from standard input, one per line, without opening them").set_defaults(func=cmd_check_links)
     c = sub.add_parser("enrollment-code", help="print a new browser enrolment code (single-use by default)")
     c.add_argument("--label", default="PhishGuard Setup")
     c.add_argument("--max-uses", type=int, default=1)

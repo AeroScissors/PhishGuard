@@ -264,6 +264,7 @@ it and rolls back to rules. It uses only reserved test domains.
 | Upgrade | `git pull && docker compose up -d --build` (migrations run on start) |
 | Back up the database | `docker compose exec db pg_dump -U phishguard -Fc phishguard > phishguard.dump` |
 | Restore | `docker compose exec -T db pg_restore -U phishguard -d phishguard --clean < phishguard.dump` |
+| Check a file of links, one per line | `docker compose exec -T backend phishguard check-links < sample-links.txt` |
 | Refresh feeds now | `docker compose exec backend phishguard sync-feeds` |
 | Purge data past retention now | `docker compose exec backend phishguard purge` |
 | Register models copied into `/data/models` | `docker compose exec backend phishguard register-models` |

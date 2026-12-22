@@ -1,0 +1,24 @@
+# Sample links for PhishGuard, one per line. Lines that start with # are skipped.
+# Check them from this folder in PowerShell: .\PhishGuard-Setup.cmd check
+# PhishGuard only reads these addresses. It never opens them.
+
+# Real, ordinary websites. A new install allows all 8.
+https://www.wikipedia.org/
+https://www.bbc.co.uk/news
+https://github.com/python/cpython/issues
+https://docs.python.org/3/library/json.html
+https://www.amazon.in/gp/help/customer/display.html
+https://www.hdfcbank.com/personal/ways-to-bank/online-banking
+https://support.google.com/accounts/answer/185833?hl=en
+https://www.irctc.co.in/nget/train-search
+
+# Made-up phishing links on reserved names that cannot exist. A new install warns on the first 7.
+http://secure-login.paypal.com.verify-account.example/webscr?cmd=_login
+http://192.0.2.44/office365/login.php?email=user
+https://xn--pple-43d.example/account/verify
+http://paypa1-secure-login.test/verify/account?user=a@example.com
+https://microsoft-support.example/password-reset/confirm.php?id=83921
+http://netflix.com.billing-update.example/signin
+https://account-verify.example/hdfcbank/netbanking/login.html
+# PhishGuard misses this one: nothing in the address itself looks wrong enough to warn.
+https://parcel-delivery.example/track

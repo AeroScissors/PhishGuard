@@ -17,11 +17,19 @@ How to run every suite: [Developer guide](DEVELOPER_GUIDE.md#development-and-tes
 The release ZIP was unpacked into an empty folder and installed as its own
 Docker project with empty data, next to an existing install.
 
-- It was ready 97 seconds after `docker compose up -d --build`. Some Docker
-  layers were already on this computer, so a new computer takes longer.
+- It was ready 2 minutes 14 seconds after the build started, with no build cache.
+  The base images were already on this computer, so a new computer takes longer.
+- This check starts the same Docker project as Setup but skips Setup's
+  administrator step. The fresh-user test below covers that step.
+- `PhishGuard-Setup.cmd check` gave the result the README describes for
+  `sample-links.txt`: 9 allowed, 7 warned. It also read a file of other links
+  with a space in its name, a non-English address and a line that is not a link.
 - The trained model was active in warnings-only mode, warning from 98.
 - `scripts/smoke_test.py --model-cycle` passed all its checks and left the
   model as it found it.
+
+An earlier build of the same day was also checked by hand:
+
 - The README's test link gave a warning with 5 reasons, decided by the trained
   model. After an allow rule for its domain, the same link was allowed.
 - A false-positive report reached the console's queue as pending, and verdict
@@ -51,8 +59,10 @@ problems, which are now fixed:
 - Wording in the README and console about restarts, allow rules, the console's
   address, the example links and high scores on low-risk links.
 
-Not repeated since the fixes: restarting Docker Desktop itself with Chrome
-connected, and the full Setup run with its administrator prompt.
+After the fixes, Setup ran again on this install with its administrator prompt,
+and the extension, added to a new Chrome profile, connected when the console was
+opened. Not repeated since the fixes: a first-time Setup run, and restarting
+Docker Desktop itself with Chrome connected.
 
 ## Reviewer QA retest
 
@@ -108,10 +118,10 @@ launcher was invoked from the command line for the test.
 
 | Suite | Result |
 |---|---|
-| Python: detection engine, threat intelligence, model pipeline and backend API (real PostgreSQL 16 and Redis 7) | **302 passed**, 1 skipped |
+| Python: detection engine, threat intelligence, model pipeline and backend API (real PostgreSQL 16 and Redis 7) | **304 passed**, 1 skipped (needs Linux) |
 | Ruff (repository `ruff.toml`) | clean, except 4 style notes in an old training notebook |
-| Admin console: Vitest and TypeScript check | **34 passed**; clean |
-| Extension: Vitest and TypeScript check | **55 passed**; clean |
+| Admin console: Vitest and TypeScript check | **36 passed**; clean |
+| Extension: Vitest and TypeScript check | **57 passed**; clean |
 | Extension end to end: the built extension in real Chromium, clicking links on local test pages, against a real backend | **30 passed** |
 | `scripts/smoke_test.py --model-cycle` on a fresh Docker install of the release ZIP | **all checks passed** |
 
@@ -159,7 +169,7 @@ The independent data came from sites never used for training or tuning:
 262,936 phishing URLs (Phishing.Database active list and destroylist) and
 82,434 legitimate ones (Common Crawl pages and home pages, and curated GitHub
 lists). A company's real traffic is different, so its false-warning rate may be
-too: check the model's results on the **Models** page before letting it warn.
+too: check the model's results on the **Models** page before letting it block.
 
 ## Round 6 evaluation
 

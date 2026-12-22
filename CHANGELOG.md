@@ -20,6 +20,8 @@ The first release.
 - The server also loads `xgboost_char_stack` models (XGBoost plus a character model
   run with numpy). The Round 8 and Round 9 candidates in that format failed
   their release gates and do not ship.
+- `PhishGuard-Setup.cmd check` checks a text file of links in one go and prints
+  each verdict with its reasons. `sample-links.txt` is included to try it.
 - `phishguard retrain` trains a candidate from a base dataset and approved
   false-positive reports, and shows its metrics before it can be activated.
   Rolling back restores the previous model's thresholds.
@@ -44,9 +46,10 @@ The first release.
   page (the default) or only an alert while the page opens. Verdicts from
   alert-only browsers are marked "alert only".
 - **Rename** on a connected browser puts a person's name in verdict history.
-- On the computer running PhishGuard, the console opens without an account
-  until an administrator is created; after that, sign-in uses a username and
-  password.
+- On the computer running PhishGuard, the console opens from the Start menu
+  without an account until an administrator is created in Settings; after that,
+  sign-in uses a username and password. A desktop install no longer asks for a
+  setup token.
 
 ### Install
 
@@ -71,6 +74,8 @@ The first release.
 - Each Setup folder keeps one fixed port, so protection continues after Docker
   or Windows restarts.
 - A check that times out is sent once more before a page is interrupted.
+- An extension that was removed and added again reconnects when the console is
+  opened, instead of staying disconnected.
 - Setup always shows how to add the extension, and no longer reports it as
   installed when it may not be.
 - The extension shows a browser's new name after it is renamed in the console.

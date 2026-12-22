@@ -6,6 +6,7 @@ PhishGuard Setup for Windows. Start it with PhishGuard-Setup.cmd.
              and open the console. Running it again updates PhishGuard.
   start      Start Docker Desktop and PhishGuard (run at Windows sign-in).
   open       Start, then open the console.
+  check      Check a text file of links, one per line (default: sample-links.txt).
   uninstall  Stop PhishGuard and remove what Setup added. Data is kept.
   review     Start a local review in a separate Chrome profile and Docker project.
   review-stop  Stop only the review from this folder. Data is kept.
@@ -16,7 +17,10 @@ connection code through Chrome policy (only administrators may write policy).
 Chrome itself must be told to load the extension (Developer mode, Load unpacked):
 Chrome allows nothing else for an extension that is not in the Chrome Web Store.
 #>
-param([ValidateSet('install', 'start', 'open', 'uninstall', 'review', 'review-stop')][string]$Action = 'install')
+param(
+    [ValidateSet('install', 'start', 'open', 'check', 'uninstall', 'review', 'review-stop')][string]$Action = 'install',
+    [string]$LinkFile = (Join-Path (Split-Path -Parent $PSScriptRoot) 'sample-links.txt')
+)
 
 # Native programs report through exit codes, which are checked one by one.
 $ErrorActionPreference = 'Continue'
@@ -319,6 +323,7 @@ function Register-Startup {
 
 # ----------------------------------------------------------------- Actions --
 
+$links = (Resolve-Path -LiteralPath $LinkFile -ErrorAction SilentlyContinue).Path  # before the folder changes
 Push-Location $Root
 $reviewLock = $null
 try {
@@ -362,6 +367,14 @@ try {
             $url = Get-ServerUrl
             Wait-Ready $url
             Open-Console $url
+        }
+        'check' {
+            if (-not $links) { Stop-Setup "Could not find the file $LinkFile." }
+            Start-DockerEngine
+            Say "Checking the links in $links"
+            $OutputEncoding = New-Object Text.UTF8Encoding $false
+            Get-Content -LiteralPath $links -Encoding UTF8 | & docker compose @ComposeArgs exec -T backend phishguard check-links
+            if ($LASTEXITCODE -ne 0) { Stop-Setup 'The links could not be checked. Is PhishGuard installed from this folder and running, and does the file have one link per line?' }
         }
         'uninstall' {
             Step 'Removing PhishGuard from this computer (your data is kept)'
