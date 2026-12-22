@@ -68,6 +68,12 @@ The first release.
 - One history record per click, and rapid blocked clicks are all recorded.
 - A DNS failure no longer clears the toolbar alert when Chrome retries the
   address.
+- Each Setup folder keeps one fixed port, so protection continues after Docker
+  or Windows restarts.
+- A check that times out is sent once more before a page is interrupted.
+- Setup always shows how to add the extension, and no longer reports it as
+  installed when it may not be.
+- The extension shows a browser's new name after it is renamed in the console.
 - Clearer wording for the model, the random-looking-name reason, the
   extension's server field, the devices page and the false-positive page.
 

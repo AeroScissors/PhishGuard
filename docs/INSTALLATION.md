@@ -100,8 +100,11 @@ Install Docker Desktop (WSL 2 backend) and Google Chrome, then double-click
 `%LOCALAPPDATA%\PhishGuard\phishguard.log`:
 
 1. Starts Docker Desktop if needed. It uses a project name derived from the
-   extracted folder and a free HTTPS port on `127.0.0.1`. Different folders
-   get different volumes and leave existing Compose projects intact.
+   extracted folder and a fixed HTTPS port on `127.0.0.1` between 20000 and
+   29999, worked out from the folder's path, so a restart never moves it.
+   Different folders get different volumes and leave existing Compose projects
+   intact. If another program already uses that port, Setup stops and names it:
+   close that program, or extract the ZIP to a different folder.
 2. Asks Windows for administrator permission once (choose **Yes**) to:
    - trust the gateway's self-signed certificate in the computer's Trusted Root
      store (skipped when it is already trusted), and

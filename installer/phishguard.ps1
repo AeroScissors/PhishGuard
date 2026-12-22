@@ -30,6 +30,8 @@ $FolderId = -join ($rootHash[0..7] | ForEach-Object { $_.ToString('x2') })
 $IsReview = $Action -in 'review', 'review-stop'
 $Project = "phishguard-desktop-$FolderId"
 if ($IsReview) { $Project = "phishguard-review-$FolderId" }
+# A fixed port per folder, below the range Windows hands out itself, so a restart never moves it.
+$env:PHISHGUARD_LOCAL_PORT = 20000 + ([Convert]::ToInt32($FolderId.Substring(0, 4), 16) % 10000) + $(if ($IsReview) { 10000 } else { 0 })
 $ComposeArgs = @('-p', $Project, '-f', 'docker-compose.yml', '-f', 'docker-compose.desktop.yml')
 $DockerArgs = @()
 $GatewayPort = 8443
@@ -104,7 +106,7 @@ function Start-DockerEngine {
 
 function Invoke-Compose {
     & docker @DockerArgs compose @ComposeArgs @args
-    if ($LASTEXITCODE -ne 0) { Stop-Setup "'docker compose $($args -join ' ')' failed for $Project. See the Docker Desktop logs." }
+    if ($LASTEXITCODE -ne 0) { Stop-Setup "'docker compose $($args -join ' ')' failed for $Project. If port $env:PHISHGUARD_LOCAL_PORT is in use, close the program using it. Otherwise see the Docker Desktop logs." }
 }
 
 function Get-ServerUrl {
@@ -196,15 +198,6 @@ function Update-ChromePolicy {
     # A running Chrome re-reads its policy only every so often; this switch makes it re-read it now.
     $chrome = Find-Chrome
     if ($chrome -and (Get-Process chrome -ErrorAction SilentlyContinue)) { Start-Process -FilePath $chrome -ArgumentList '--refresh-platform-policy' }
-}
-
-function Test-ExtensionInChrome {
-    # Read-only look at Chrome's profile settings: is the PhishGuard extension already added?
-    $userData = Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data'
-    foreach ($f in Get-ChildItem -Path "$userData\*\Preferences", "$userData\*\Secure Preferences" -File -ErrorAction SilentlyContinue) {
-        if (Select-String -LiteralPath $f.FullName -SimpleMatch "`"$ExtensionId`"" -Quiet -ErrorAction SilentlyContinue) { return $true }
-    }
-    return $false
 }
 
 function Get-ExtensionIdFromManifest([string]$Dir) {
@@ -420,17 +413,15 @@ try {
 
             Write-Host ''
             Write-Host 'PhishGuard is installed and running.' -ForegroundColor Green
-            if (Test-ExtensionInChrome) {
-                Say 'The PhishGuard extension is already in Chrome and connects by itself. Chrome uses updated extension files after it restarts.'
-            } else {
-                Set-Clipboard -Value $ExtensionDir
-                Write-Host ''
-                Write-Host 'One step is left: add the extension to Chrome (Chrome requires you to do this yourself).' -ForegroundColor Yellow
-                Write-Host '  1. In Chrome, type chrome://extensions into the address bar and turn on Developer mode (top right).'
-                Write-Host '  2. Click Load unpacked and choose this folder (its path is on your clipboard):'
-                Write-Host "     $ExtensionDir"
-                Write-Host '  The extension then connects to PhishGuard by itself.'
-            }
+            Set-Clipboard -Value $ExtensionDir
+            Write-Host ''
+            # Always shown: Chrome's settings can keep an extension's ID after it is removed, so they cannot prove it is there.
+            Write-Host 'Your browser is protected only while the PhishGuard extension is in Chrome. Chrome requires you to add it yourself:' -ForegroundColor Yellow
+            Write-Host '  1. In Chrome, type chrome://extensions into the address bar and turn on Developer mode (top right).'
+            Write-Host '  2. If PhishGuard is already listed there, click its reload arrow and you are done.'
+            Write-Host '  3. If not, click Load unpacked and choose this folder (its path is on your clipboard):'
+            Write-Host "     $ExtensionDir"
+            Write-Host '  The extension then connects to PhishGuard by itself.'
             Write-Host 'Chrome now shows "Managed by your organisation": that is how Setup gives the extension its settings.'
             Write-Log 'Install finished'
         }

@@ -209,7 +209,8 @@ async function checkUrlUncounted(raw: string, trigger: Trigger, opts: CheckOpts)
   const state = await getState();
   if (!state.apiKey || !state.serverUrl) return null; // not enrolled: protection inactive (shown on the badge)
   // The PhishGuard console itself is not browsing: its pages are not checked or recorded. Manual checks still are.
-  if (trigger !== "manual" && isServerPage(target, state.serverUrl)) return null;
+  // The managed address counts too: after Setup moves PhishGuard, the console opens there before this browser reconnects.
+  if (trigger !== "manual" && (isServerPage(target, state.serverUrl) || isServerPage(target, (await getManaged()).server_url ?? ""))) return null;
   const cfg = await effectiveConfig(state);
   const normalised = normaliseForCache(target);
   const key = await sha256Hex(normalised);
@@ -385,7 +386,8 @@ async function syncBlockingRules(force = false): Promise<void> {
     const conf = await api.config(apiOpts(state, cfg));
     const next: ServerConfig = { offline_behaviour: conf.offline_behaviour, browser_mode: conf.browser_mode, timeout_ms: conf.timeout_ms, cache_ttl_seconds: conf.cache_ttl_seconds, blocking_rules_version: conf.blocking_rules_version, policy_version: conf.policy_version, detection: conf.detection };
     const changedCfg = JSON.stringify(next) !== JSON.stringify(state.config);
-    await setState({ config: next, lastSyncAt: Date.now(), lastError: "" });
+    // An administrator can rename the browser in the console.
+    await setState({ config: next, deviceName: conf.device.name, lastSyncAt: Date.now(), lastError: "" });
     await notePolicyVersion(conf.policy_version);
     if (changedCfg) await clearVerdictCache();
     // The administrator's mode can turn the warning page on or off here; the rules are then rebuilt below.

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useApi } from "../lib/useApi";
 import { post } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { MATCH_LABEL, MODE_LABEL, RISK_LABEL, SOURCE_LABEL, TRIGGER_LABEL, riskOf, score, when } from "../lib/format";
+import { MATCH_LABEL, MODE_LABEL, RISK_LABEL, SCORE_NOTE, SOURCE_LABEL, TRIGGER_LABEL, riskOf, score, when } from "../lib/format";
 import { ShadowResult } from "./ModelSetup";
 import { ALERT_ONLY_NOTE, ActionText, Button, Check, Empty, ErrorNote, Field, Input, Loading, Notice, Page, Pager, Panel, RiskBadge, Select, Table, TextArea, riskBarClass, cx } from "../components/ui";
 
@@ -132,7 +132,7 @@ export function VerdictDetail() {
             <dt className="text-muted">Action</dt><dd><ActionText action={v.action} alertOnly={v.browser_mode === "alert_only"} />{v.user_proceeded ? ", user continued past the warning" : ""}{v.browser_mode === "alert_only" && v.action !== "allow" ? <span className="block text-muted">{ALERT_ONLY_NOTE}</span> : null}{v.action_capped ? <span className="block text-muted">The model would have blocked. Warnings-only mode turned this into a warning.</span> : null}</dd>
             <dt className="text-muted">Decided by</dt><dd>{SOURCE_LABEL[v.decision_source] ?? v.decision_source}</dd>
             <dt className="text-muted">Detection</dt><dd>{MODE_LABEL[v.detection_mode] ?? v.detection_mode}{v.model_version ? `, ${v.model_version}` : ""}</dd>
-            <dt className="text-muted">Score</dt><dd className="num">{score(v.risk_score, v.score_type)}{v.score_type === "heuristic_score" ? <span className="block text-muted">A rule-based risk score, not a probability.</span> : null}</dd>
+            <dt className="text-muted">Score</dt><dd className="num">{score(v.risk_score, v.score_type)}{SCORE_NOTE[v.score_type] ? <span className="block text-muted">{SCORE_NOTE[v.score_type]}</span> : null}</dd>
             <dt className="text-muted">URL</dt><dd className="break-all">{v.url}</dd>
             <dt className="text-muted">Domain</dt><dd>{v.domain ?? "None"}</dd>
             <dt className="text-muted">User or device</dt><dd>{sourceOf(v)}</dd>

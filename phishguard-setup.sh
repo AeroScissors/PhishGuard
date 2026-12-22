@@ -22,6 +22,8 @@ else
   path_hash="$(printf '%s' "$(pwd -P)" | shasum -a 256)"
 fi
 project="phishguard-desktop-${path_hash:0:16}"
+# A fixed port per folder, below the range systems hand out themselves, so a restart never moves it.
+export PHISHGUARD_LOCAL_PORT=$((20000 + 16#${path_hash:0:4} % 10000))
 compose=(docker compose -p "$project" -f docker-compose.yml -f docker-compose.desktop.yml)
 
 cert="$(mktemp)"
@@ -30,7 +32,7 @@ trap 'rm -f "$cert" "$zip"' EXIT
 
 step "1/5 Building and starting PhishGuard (the first run takes several minutes)"
 say "Docker project: $project"
-"${compose[@]}" up -d --build || fail "Docker could not start $project. Check its container logs."
+"${compose[@]}" up -d --build || fail "Docker could not start $project. If port $PHISHGUARD_LOCAL_PORT is in use, close the program using it. Otherwise check the container logs."
 published="$("${compose[@]}" port gateway 8443)"
 [[ "$published" =~ ^127\.0\.0\.1:([0-9]+)$ ]] || fail "Could not find the local HTTPS port for $project."
 url="https://localhost:${BASH_REMATCH[1]}"

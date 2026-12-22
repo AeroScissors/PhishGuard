@@ -22,7 +22,7 @@ export const MODE_LABEL: Record<string, string> = {
 
 export const MATCH_LABEL: Record<string, string> = {
   exact_url: "Exact URL",
-  exact_host: "Exact hostname",
+  exact_host: "Exact hostname, no subdomains",
   host_and_subdomains: "Hostname and its subdomains",
 };
 
@@ -65,6 +65,12 @@ export function ago(iso: string | null | undefined, now = Date.now()): string {
 export function count(n: number | null | undefined): string {
   return (n ?? 0).toLocaleString();
 }
+
+/** Shown beside a score, so a high number on a low-risk link does not look like a contradiction. */
+export const SCORE_NOTE: Record<string, string> = {
+  heuristic_score: "A rule-based risk score, not a probability.",
+  model_probability: "Not a percentage chance: ordinary links can score in the 90s. PhishGuard warns only from the level in Settings (98 after a new install).",
+};
 
 /** A heuristic score is a 0 to 100 risk score, never a probability. */
 export function score(v: number | null | undefined, type?: string): string {

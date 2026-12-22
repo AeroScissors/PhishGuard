@@ -10,7 +10,7 @@ interface Entry { id: string; match_type: string; value: string; reason: string;
 
 const COPY: Record<Kind, { tab: string; add: string; empty: string; hint: string }> = {
   blocklist: { tab: "Block list", add: "Add block rule", empty: "No block rules", hint: "Blocked websites cannot be opened from a protected browser. Hostname rules are also enforced by the browser itself, so they work even before a check finishes." },
-  allowlist: { tab: "Allow list", add: "Add allow rule", empty: "No allow rules", hint: "Allowed websites skip the detector. A block rule still wins if both match, and threat-feed matches win unless you change that in Settings." },
+  allowlist: { tab: "Allow list", add: "Add allow rule", empty: "No allow rules", hint: "Allowed websites skip the detector. They also win over threat-feed matches, unless you change that in Settings. A block rule still wins if both match." },
 };
 
 function AddForm({ kind, onAdded }: { kind: Kind; onAdded: (conflicts: number) => void }) {

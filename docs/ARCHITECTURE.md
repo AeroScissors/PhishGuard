@@ -55,9 +55,10 @@ never visits the link.
 4. **Action.** `allow` opens the link. `warn` and `block` show the extension's
    warning page with the hostname, risk, reasons and source. Continue is offered
    only for `warn`, or for `block` when an administrator allows it.
-5. **No answer.** If the server cannot be reached within the timeout, the link is
-   labelled "not checked" and the offline setting (warn by default) decides. A
-   failed check is never reported as a pass.
+5. **No answer.** A check that times out is sent once more. If there is still no
+   answer, or the server cannot be reached, the link is labelled "not checked"
+   and the offline setting (warn by default) decides. A failed check is never
+   reported as a pass.
 
 ## Risk and action are separate
 

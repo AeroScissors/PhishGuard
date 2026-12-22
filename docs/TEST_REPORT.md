@@ -28,6 +28,32 @@ Docker project with empty data, next to an existing install.
   history showed the time, the name given to the browser, the action and the
   reason.
 
+## Fresh-user test, 22 December 2026
+
+A separate session installed the release ZIP on Windows 11 using only the
+README, with no PhishGuard images, containers or build cache in Docker. The
+extension connected 9 minutes 53 seconds after the ZIP was opened, including
+the time spent waiting for a person. The console, example links, warning page,
+mistake report, renaming, allow rule and block rule all passed. It found these
+problems, which are now fixed:
+
+- **Protection stopped after Docker restarted.** Docker gave the gateway a new
+  port at each start, so the extension kept calling the old one and also
+  stopped the console from opening. Setup now gives each folder a fixed port.
+  Old and new installs were restarted three times side by side: the old one
+  changed port every time, the new one never did and answered again.
+- **One slow check interrupted a normal website.** One of 22 checks took over
+  2.5 seconds; the others took 0.1 seconds or less. The cause of the stall is
+  not known. A check that times out is now sent once more before the "could not
+  check this link" page appears.
+- **Setup said the extension was already in Chrome when it was not.** Setup now
+  always shows the steps for adding it.
+- Wording in the README and console about restarts, allow rules, the console's
+  address, the example links and high scores on low-risk links.
+
+Not repeated since the fixes: restarting Docker Desktop itself with Chrome
+connected, and the full Setup run with its administrator prompt.
+
 ## Reviewer QA retest
 
 - A desktop Compose project started alongside the original `phishguard`
@@ -85,8 +111,8 @@ launcher was invoked from the command line for the test.
 | Python: detection engine, threat intelligence, model pipeline and backend API (real PostgreSQL 16 and Redis 7) | **302 passed**, 1 skipped |
 | Ruff (repository `ruff.toml`) | clean, except 4 style notes in an old training notebook |
 | Admin console: Vitest and TypeScript check | **34 passed**; clean |
-| Extension: Vitest and TypeScript check | **52 passed**; clean |
-| Extension end to end: the built extension in real Chromium, clicking links on local test pages, against a real backend | **29 passed** |
+| Extension: Vitest and TypeScript check | **55 passed**; clean |
+| Extension end to end: the built extension in real Chromium, clicking links on local test pages, against a real backend | **30 passed** |
 | `scripts/smoke_test.py --model-cycle` on a fresh Docker install of the release ZIP | **all checks passed** |
 
 ## Checked by hand on Windows and Chrome
@@ -105,6 +131,11 @@ launcher was invoked from the command line for the test.
 - **`phishguard-setup.sh`** was run under Git Bash on Windows against a
   throwaway install: start, readiness, extension folder, setup link. Its macOS
   Keychain and Linux NSS steps were not run on a real Mac or Linux desktop.
+
+- **Uninstall:** `PhishGuard-Setup.cmd uninstall` was run once on 22 December
+  2026, on an install made by an earlier build. After the administrator prompt
+  it removed the Chrome policy, its certificate, the containers, the sign-in
+  entry, the shortcut and the extension folder, and kept the data.
 
 ## Model results (independent data)
 
@@ -154,5 +185,4 @@ sample were 4.60% and 9.24% respectively. V1 remains the shipped default.
 - Real Gmail, Outlook on the web and Google Search pages (look-alike test pages
   copy their link patterns instead).
 - Live PhishTank and OpenPhish feeds (parsers are tested with fixtures).
-- The administrator-approved part of uninstalling with PhishGuard Setup.
 - Load, soak and multi-worker behaviour; the optional sandbox, which is not shipped.

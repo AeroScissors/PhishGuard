@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { ApiError, post } from "../lib/api";
 import { DEMO_LINKS, DEMO_NOTE } from "../lib/demo";
-import { SOURCE_LABEL, score } from "../lib/format";
+import { SCORE_NOTE, SOURCE_LABEL, score } from "../lib/format";
 import { Button, Field, Input, Notice, Panel, RiskBadge } from "./ui";
 
 interface CheckResult {
@@ -79,6 +79,7 @@ export function UrlChecker({ initialUrl = "", headingLevel: H = "h2" }: { initia
               <span className="font-semibold">{ACTION_TEXT[r.action] ?? r.action}</span>
               <span className="num text-sm text-muted">Score: {score(r.detection?.risk_score, r.detection?.score_type)}</span>
             </div>
+            {r.detection?.score_type === "model_probability" ? <p className="mt-2 text-sm text-muted">{SCORE_NOTE.model_probability}</p> : null}
             <p className="mt-3">{r.summary}</p>
             {r.reasons?.length ? (
               <ul className="mt-3 list-disc pl-5 text-sm text-muted">{r.reasons.map((x, i) => <li key={i}>{x}</li>)}</ul>

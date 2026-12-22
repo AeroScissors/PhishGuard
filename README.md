@@ -69,11 +69,13 @@ Extract the ZIP, open the **PhishGuard** folder, and double-click
 **`PhishGuard-Setup.cmd`**. If you already have a source checkout, run the same
 file from that folder.
 
-- Windows asks *"Do you want to allow this app to make changes?"*. Click **Yes**.
+- Part-way through, Windows asks *"Do you want to allow this app to make
+  changes?"*. Click **Yes**. This one prompt covers both the certificate and the
+  Chrome settings.
 - The first run needs internet access to download dependencies and build PhishGuard.
 - When it is done, Chrome opens the local PhishGuard console. You can use it
-  straight away. Setup gives this folder its own Docker project and a local
-  HTTPS port, so a separate extraction starts with its own data.
+  straight away. Setup gives this folder its own Docker project and its own
+  fixed HTTPS port, so a separate extraction starts with its own data.
 - For a server install or a machine where you manage certificates and enrollment
   yourself, follow [manual installation](docs/INSTALLATION.md#by-hand).
 
@@ -101,7 +103,8 @@ session expires. The manual server install uses the first-admin setup token.
 
 ## Try it
 
-These test links use made-up addresses, so nothing real is opened.
+The suspicious test links use made-up addresses, so nothing real is opened. The
+"Ordinary website" example is Wikipedia's address, which PhishGuard only reads.
 
 - In the console, open **Get started** and check the example URLs. Each result
   explains the signals behind its risk level.
@@ -117,8 +120,9 @@ These test links use made-up addresses, so nothing real is opened.
   (browsers also pick rules up within 10 minutes). Open
   `https://policy-test.phishguard.example/` in Chrome. The warning page should
   say that an administrator's rule blocked the address. You can remove the demo
-  rule in **Allow and block lists**. An allow rule is never overridden by a
-  threat-feed match; only a block rule for the same address wins over it.
+  rule in **Allow and block lists**. An allow rule wins over
+  a threat-feed match unless you change that in **Settings**. A block rule for
+  the same address always wins.
 - In the console, **Dashboard** and **Verdict history** show every check. If
   you set browsers to **Show an alert only**, their warnings and blocks are
   marked **alert only**: the browser opened that page and showed the toolbar
@@ -127,10 +131,10 @@ These test links use made-up addresses, so nothing real is opened.
 ## Everyday use
 
 - **It starts by itself** when you sign in to Windows. The extension
-  reconnects by itself after Chrome, Windows or PhishGuard restarts.
-- **Open the console:** Start menu > **PhishGuard**. It opens the port assigned
-  to this installation.
-- **Update or restart:** run `PhishGuard-Setup.cmd` again.
+  reconnects by itself after Chrome, Windows, Docker or PhishGuard restarts,
+  because this installation keeps the same address.
+- **Open the console:** Start menu > **PhishGuard**.
+- **Update or restart:** run `PhishGuard-Setup.cmd` again from the same folder.
 - **Uninstall:** run `.\PhishGuard-Setup.cmd uninstall` in PowerShell, then
   remove the extension in `chrome://extensions`. Setup keeps this installation's
   Docker data and prints the command for deleting its volumes separately.

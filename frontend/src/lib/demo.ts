@@ -7,7 +7,7 @@ export const DEMO_LINKS: { label: string; url: string }[] = [
   { label: "Look-alike characters (punycode)", url: "https://xn--pple-43d.example/account/verify" },
 ];
 
-export const DEMO_NOTE = "These use reserved example domains and documentation IP addresses that do not exist on the internet, so nothing is opened. The result comes from the real detection engine.";
+export const DEMO_NOTE = "PhishGuard only reads these addresses and never opens them. Apart from Wikipedia, they use reserved example domains and documentation IP addresses that do not exist on the internet. The result comes from the real detection engine.";
 
 // A host that exists only for the controlled policy test in Get started.
 export const POLICY_TEST_HOST = "policy-test.phishguard.example";

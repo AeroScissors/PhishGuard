@@ -7,5 +7,6 @@ services:
     ports: !override
       - target: 8081
         host_ip: 127.0.0.1
+        published: "${PHISHGUARD_LOCAL_PORT:-}"
     volumes:
       - ./deploy/gateway/review.conf:/etc/nginx/conf.d/review.conf:ro

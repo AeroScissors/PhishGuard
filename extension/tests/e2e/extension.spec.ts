@@ -269,6 +269,7 @@ test("an administrator block rule is enforced by the browser itself", async () =
   await page.goto("http://www.blocked-by-admin.test/page").catch(() => {});
   await page.waitForURL((u) => isWarning(u.toString()));
   await expect(page.locator("#source")).toHaveText("Your administrator's block list");
+  await expect(page.locator("#risk")).toHaveText("Blocked by a rule"); // the console may rate the same site low risk
   await expect(page.locator("#host")).toHaveText("www.blocked-by-admin.test");
   await expect(page.locator("#continue")).toBeHidden();
   expect(seen.some((u) => isWarning(u) && u.includes("?rule="))).toBe(true);
@@ -615,4 +616,20 @@ test("with the shipped model active, the warning names the trained model, and ro
   await page.goto(`http://${host}/kyc/confirm.php?id=4`);
   await expect(page.locator("#landing")).toHaveText(`Landing page on ${host}`);
   await page.close();
+});
+
+test("a browser renamed in the console shows its new name in the extension", async () => {
+  const headers = { "X-CSRF-Token": csrf };
+  const { items } = await (await admin.get("/api/v1/devices")).json();
+  const device = items.find((d: any) => d.name === "E2E Chromium" && d.status === "active");
+  const opts = await context.newPage();
+  await opts.goto(`chrome-extension://${extId}/options.html`);
+  try {
+    expect((await admin.patch(`/api/v1/devices/${device.id}`, { data: { name: "Priya Sharma" }, headers })).ok()).toBeTruthy();
+    await opts.click("#sync");
+    await expect(opts.locator("#e-device")).toHaveText("Priya Sharma");
+  } finally {
+    await admin.patch(`/api/v1/devices/${device.id}`, { data: { name: "E2E Chromium" }, headers });
+  }
+  await opts.close();
 });

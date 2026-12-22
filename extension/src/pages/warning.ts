@@ -30,8 +30,10 @@ function render(token: string, v: Verdict, target: string): void {
   $("summary").textContent = v.summary || "PhishGuard found warning signs in this link.";
   $("host").textContent = v.hostname || hostOf(target);
   const risk = $("risk");
-  risk.textContent = RISK_LABELS[v.riskLevel] ?? v.riskLevel;
-  risk.className = `badge ${v.riskLevel}`;
+  // An administrator's rule blocks a site whatever its risk, so the page does not claim one.
+  const byRule = v.decisionSource === "admin_blocklist";
+  risk.textContent = byRule ? "Blocked by a rule" : RISK_LABELS[v.riskLevel] ?? v.riskLevel;
+  risk.className = `badge ${byRule ? "block" : v.riskLevel}`;
   $("source").textContent = SOURCE_LABELS[v.decisionSource] ?? v.decisionSource;
   const list = $("reasons");
   list.replaceChildren(...(v.reasons.length ? v.reasons : [v.summary]).map((r) => {
