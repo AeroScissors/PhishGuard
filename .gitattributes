@@ -15,6 +15,3 @@ Dockerfile  text eol=lf
 # Windows scripts: cmd.exe needs CRLF; Windows PowerShell is happiest with it too.
 *.cmd       text eol=crlf
 *.ps1       text eol=crlf
-
-# Kept out of the release ZIP (git archive).
-/REVIEWER_PROMPT.md  export-ignore
