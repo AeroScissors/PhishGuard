@@ -20,10 +20,18 @@ export interface HandoffSender {
   url?: string;
 }
 
-/** Automatic pairing is available to the top-level HTTPS console on this computer. */
-export function isLocalConsole(sender: HandoffSender): boolean {
-  if (sender.tab?.id === undefined || sender.frameId !== 0) return false;
-  try { return new URL(sender.url ?? "").origin === DEFAULT_LOCAL_SERVER; }
+/** The server if it is an HTTPS console on this computer, on any port (PhishGuard Setup gives each install its own), else null. */
+export function localServer(serverUrl: string): string | null {
+  try {
+    const u = new URL(serverUrl);
+    return u.protocol === "https:" && u.hostname === "localhost" && u.origin === serverUrl ? u.origin : null;
+  } catch { return null; }
+}
+
+/** Automatic pairing is available to the top-level page of this browser's own local console. */
+export function isLocalConsole(sender: HandoffSender, server: string | null): boolean {
+  if (!server || sender.tab?.id === undefined || sender.frameId !== 0) return false;
+  try { return new URL(sender.url ?? "").origin === server; }
   catch { return false; }
 }
 

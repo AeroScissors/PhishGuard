@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { Shell } from "./components/Shell";
 import { Loading, Page } from "./components/ui";
-import { Offline, SignIn, Setup } from "./pages/SignIn";
+import { LocalClosed, Offline, SignIn, Setup } from "./pages/SignIn";
 import { Dashboard } from "./pages/Dashboard";
 import { VerdictDetail, Verdicts } from "./pages/Verdicts";
 import { Lists } from "./pages/Lists";
@@ -21,6 +21,7 @@ function Routed() {
   if (status === "loading") return <Loading label="Opening PhishGuard" />;
   if (status === "offline") return <Offline onRetry={() => void refresh()} />;
   if (status === "setup") return <Setup />;
+  if (status === "local") return <LocalClosed />;
   if (status === "signed_out") return <SignIn />;
   return (
     <Shell>

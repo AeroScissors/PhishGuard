@@ -7,7 +7,7 @@ export interface User { id: string | null; email: string; display_name: string; 
 interface AuthState {
   user: User | null;
   localAccess: boolean;
-  status: "loading" | "signed_out" | "setup" | "signed_in" | "offline";
+  status: "loading" | "signed_out" | "setup" | "local" | "signed_in" | "offline";
   signIn(email: string, password: string): Promise<void>;
   setUp(token: string, email: string, name: string, password: string): Promise<void>;
   createAdministrator(email: string, password: string): Promise<void>;
@@ -46,8 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLocalAccess(false);
       if (e instanceof ApiError && e.status === 0) { setStatus("offline"); return; }
       try {
-        const s = await get<{ setup_required: boolean }>("/api/v1/auth/setup-status");
-        setStatus(s.setup_required ? "setup" : "signed_out");
+        const s = await get<{ setup_required: boolean; local_console?: boolean }>("/api/v1/auth/setup-status");
+        setStatus(!s.setup_required ? "signed_out" : s.local_console ? "local" : "setup");
       } catch {
         setStatus("offline");
       }
@@ -56,7 +56,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refresh();
-    setUnauthorisedHandler(() => { setUser(null); setLocalAccess(false); setStatus("signed_out"); });
+    // Asks the server again: without an administrator there is no account to sign in to.
+    setUnauthorisedHandler(() => { setStatus("loading"); void refresh(); });
     return () => setUnauthorisedHandler(null);
   }, [refresh]);
 
@@ -77,10 +78,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLocalAccess(false);
   };
   const signOut = async () => {
+    setStatus("loading");
     try { await post("/api/v1/auth/logout"); } catch { /* session may already be gone */ }
-    setUser(null);
-    setLocalAccess(false);
-    setStatus("signed_out");
+    await refresh();
   };
   const can = (role: Role) => !!user && RANK[user.role] >= RANK[role];
 

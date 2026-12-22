@@ -17,7 +17,7 @@ import { ApiError, NetworkError, api, validateServerUrl, type ApiOptions } from 
 import { buildRules, matchesEntry, RULE_ID_BASE, type BlockingEntry } from "./shared/dnr";
 import { offlineVerdict, verdictFromServer } from "./shared/decision";
 import { isServerPage, normaliseForCache, parseHttpUrl, sha256Hex, unwrapRedirector } from "./shared/url";
-import { DEFAULT_LOCAL_SERVER, PAIRING_TTL_MS, cleanDeviceName, defaultDeviceName, handoffError, isLocalConsole, newPairingState, pairingUrl, type PendingPairing } from "./shared/pairing";
+import { DEFAULT_LOCAL_SERVER, PAIRING_TTL_MS, cleanDeviceName, defaultDeviceName, handoffError, isLocalConsole, localServer, newPairingState, pairingUrl, type PendingPairing } from "./shared/pairing";
 import { RecentCounts, addVerdict, freshStats, type Stats } from "./shared/stats";
 import { alertMatchesTab, cacheSecondsFor, isBrowserErrorPage, NavigationSequence, OneUse, RecentAllows, SESSION_ALLOW_TTL_MS, sessionAllowDone, type SessionAllow } from "./shared/navpolicy";
 import { DEFAULT_CONFIG, type Disposition, type ExtensionState, type OfflineBehaviour, type ServerConfig, type Trigger, type Verdict } from "./shared/types";
@@ -850,8 +850,9 @@ async function handle(msg: Msg, sender: chrome.runtime.MessageSender, page: bool
     }
     case "startLocalPairing": {
       const tabId = sender.tab?.id;
-      if (!content || tabId === undefined || !isLocalConsole(sender)) return { ok: false };
-      return startLocalPairing(tabId);
+      const server = await localPairingServer();
+      if (!content || tabId === undefined || !server || !isLocalConsole(sender, server)) return { ok: false };
+      return startLocalPairing(tabId, server);
     }
     case "pairingHandoff": {
       if (!content) return { ok: false, error: "Not allowed." };
@@ -1000,24 +1001,29 @@ async function startPairing(serverUrlRaw: string): Promise<unknown> {
 
 let pairingBusy = false;
 
-async function canPairLocally(): Promise<boolean> {
-  const state = await getState();
+/** The local console this browser may pair with: the one policy names, or the default address without a policy. */
+async function localPairingServer(): Promise<string | null> {
   const managedUrl = (await getManaged()).server_url;
-  return !state.apiKey && state.lastError !== REVOKED_MESSAGE &&
-    (!managedUrl || validateServerUrl(managedUrl) === DEFAULT_LOCAL_SERVER);
+  return localServer(managedUrl ? validateServerUrl(managedUrl) ?? "" : DEFAULT_LOCAL_SERVER);
 }
 
-async function startLocalPairing(tabId: number): Promise<unknown> {
+async function canPairLocally(serverUrl: string): Promise<boolean> {
+  const state = await getState();
+  return !state.apiKey && state.lastError !== REVOKED_MESSAGE && (await localPairingServer()) === serverUrl;
+}
+
+async function startLocalPairing(tabId: number, serverUrl: string): Promise<unknown> {
+  await managedAutoEnroll(); // an unused code from policy comes first
   if (pairingBusy || managedBusy) return { ok: false };
   pairingBusy = true;
   try {
-    if (!(await canPairLocally())) return { ok: false };
+    if (!(await canPairLocally(serverUrl))) return { ok: false };
     const { pairing } = await chrome.storage.session.get("pairing") as { pairing?: PendingPairing };
     if (pairing && Date.now() < pairing.expiresAt && (!pairing.automatic || pairing.tabId !== tabId)) return { ok: false };
     const { os } = await chrome.runtime.getPlatformInfo();
     const state = newPairingState();
     const pending: PendingPairing = {
-      serverUrl: DEFAULT_LOCAL_SERVER, origin: DEFAULT_LOCAL_SERVER, tabId, state,
+      serverUrl, origin: serverUrl, tabId, state,
       expiresAt: Date.now() + 30_000, automatic: true,
     };
     await chrome.storage.session.set({ pairing: pending });
@@ -1038,7 +1044,7 @@ async function completePairing(sender: chrome.runtime.MessageSender, msg: { stat
   pairingBusy = true;
   try {
     await chrome.storage.session.remove("pairing"); // one attempt only
-    if (pending.automatic && (managedBusy || !(await canPairLocally()))) {
+    if (pending.automatic && (managedBusy || !(await canPairLocally(pending.serverUrl)))) {
       return { ok: false, error: "This browser already has a connection or is connecting." };
     }
     const { os } = await chrome.runtime.getPlatformInfo();

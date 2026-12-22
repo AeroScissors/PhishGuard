@@ -131,7 +131,7 @@ if (window.top === window) {
     const d = event.data;
     if (event.source !== window || event.origin !== location.origin || d?.source !== "phishguard-console") return;
     if (d.type === "local-pair-request") {
-      if (location.origin !== "https://localhost" || typeof d.state !== "string" || !extensionAlive()) return;
+      if (location.protocol !== "https:" || location.hostname !== "localhost" || typeof d.state !== "string" || !extensionAlive()) return;
       chrome.runtime.sendMessage({ type: "startLocalPairing" }).then((r) => {
         if (r?.ok) window.postMessage({
           source: "phishguard-extension", type: "local-pair-ready", state: d.state,

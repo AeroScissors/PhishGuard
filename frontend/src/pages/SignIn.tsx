@@ -87,6 +87,16 @@ export function Setup() {
   );
 }
 
+/** A desktop install without an administrator has no account to sign in to: Setup's own link opens it. */
+export function LocalClosed() {
+  return (
+    <Frame title="Open PhishGuard from the Start menu" intro="The console opens from there without a password.">
+      <p className="text-sm">On Windows, open the Start menu and choose <strong>PhishGuard</strong>. On a Mac or Linux, or in a review copy, run the PhishGuard setup or review launcher again.</p>
+      <p className="mt-3 text-sm text-muted">To use a username and password instead, open <strong>Settings</strong> in the console and create an administrator.</p>
+    </Frame>
+  );
+}
+
 export function Offline({ onRetry }: { onRetry: () => void }) {
   return (
     <Frame title="The server is not answering" intro="The console could not reach the PhishGuard API.">

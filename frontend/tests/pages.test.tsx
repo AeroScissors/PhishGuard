@@ -24,6 +24,14 @@ describe("sign-in flow", () => {
     expect(screen.getByLabelText("Setup token")).toBeInTheDocument();
   });
 
+  it("points to the Start menu on a desktop install, without a token or password form", async () => {
+    mockApi([{ path: "/api/v1/auth/me", status: 401, body: {} }, { path: "/api/v1/auth/setup-status", body: { setup_required: true, local_console: true } }]);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Open PhishGuard from the Start menu" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("shows the sign-in form when signed out and an error for wrong credentials", async () => {
     mockApi([{ path: "/api/v1/auth/me", status: 401, body: {} }, { path: "/api/v1/auth/setup-status", body: { setup_required: false } },
       { method: "POST", path: "/api/v1/auth/login", status: 401, body: { error: { code: "invalid_credentials", message: "Incorrect username or password." } } }]);

@@ -56,8 +56,11 @@ After that it reconnects by itself: once a minute it retries an unreachable
 server, and after a Chrome or Windows restart it keeps its key. A browser
 revoked in the console is never re-enrolled automatically, even when Setup runs
 again with a new code; an administrator approves it again with **Reconnect** in
-the popup. A code the server refuses is remembered (as a hash) and not retried;
-the popup says so and offers **Connect** with an administrator's approval.
+the popup. A code the server refuses is remembered (as a hash) and not retried.
+This happens when the extension is removed and added again, because Setup's code
+works once. Open **PhishGuard** from the Start menu: the signed-in console on
+this computer connects the browser with a new code. For a server on another
+computer, the popup offers **Connect** with an administrator's approval.
 
 ## Install by hand (one browser)
 

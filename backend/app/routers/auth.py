@@ -85,8 +85,13 @@ def _issue_session(db: Session, user_id: str | None, request: Request, response:
 
 
 @router.get("/setup-status")
-def setup_status(db: Session = Depends(get_db)) -> dict:
-    return {"setup_required": db.execute(select(func.count(User.id))).scalar_one() == 0}
+def setup_status(request: Request, db: Session = Depends(get_db)) -> dict:
+    return {"setup_required": db.execute(select(func.count(User.id))).scalar_one() == 0, "local_console": _is_local_console(request)}
+
+
+def _is_local_console(request: Request) -> bool:
+    """A desktop install opened on its own computer: PhishGuard Setup's link opens it without an account."""
+    return get_settings().local_console_access and request.url.hostname == "localhost"
 
 
 @router.post("/setup")
@@ -107,7 +112,7 @@ def _pending_setup(db: Session) -> SettingRow | None:
 
 @router.post("/local-access")
 def local_access(body: LocalAccessRequest, request: Request, response: Response, db: Session = Depends(get_db)) -> dict:
-    if not get_settings().local_console_access or request.url.hostname != "localhost":
+    if not _is_local_console(request):
         raise APIError(403, "local_access_disabled", "Open the local console from PhishGuard Setup.")
     rate_limit(f"local-access:{client_ip(request)}", 20)
     setup = _pending_setup(db)

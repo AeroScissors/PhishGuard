@@ -7,6 +7,9 @@ import { Button, Field, Input, Notice, Page, Panel } from "../components/ui";
 const PAIR_TIMEOUT_MS = 15_000;
 const NO_ANSWER = "The PhishGuard extension did not answer. Make sure it is installed in this browser and that you opened this page from its Connect button.";
 
+/** PhishGuard Setup gives each install its own port, so any port counts. The extension checks that it is its own server. */
+const isLocalConsole = () => window.location.protocol === "https:" && window.location.hostname === "localhost";
+
 interface PairResult { ok?: boolean; error?: string; pairingState?: string; deviceName?: string }
 
 /** Wait for the extension's answer to this pairing request. Resolves null on timeout. */
@@ -48,7 +51,7 @@ export function AutoConnectBrowser() {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const origin = window.location.origin;
-    if (user?.role !== "admin" || origin !== "https://localhost" ||
+    if (user?.role !== "admin" || !isLocalConsole() ||
         manualRoute || attempted.current) return;
     attempted.current = true;
     void (async () => {
@@ -74,7 +77,7 @@ export function Connect() {
   const { can } = useAuth();
   const { hash } = useLocation();
   const navigate = useNavigate();
-  const local = window.location.origin === "https://localhost";
+  const local = isLocalConsole();
   // Read once: the hash is dropped from the address bar after a successful connection.
   const [params] = useState(() => new URLSearchParams(hash.replace(/^#/, "")));
   const state = params.get("state") ?? "";

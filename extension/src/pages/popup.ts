@@ -1,4 +1,4 @@
-import { DEFAULT_LOCAL_SERVER } from "../shared/pairing";
+import { DEFAULT_LOCAL_SERVER, localServer } from "../shared/pairing";
 import type { Verdict } from "../shared/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -67,7 +67,9 @@ async function load(): Promise<void> {
     if (s?.managed) {
       const host = s.managedServerUrl ? new URL(s.managedServerUrl).host : "the PhishGuard server";
       if (s.autoConnectRefused) {
-        if (s.managedServerUrl === DEFAULT_LOCAL_SERVER) showLocalSignIn();
+        const local = localServer(s.managedServerUrl ?? "");
+        if (local) setStatus("warn", "Not connected", "Open the PhishGuard console to connect this browser. If it does not open there, use PhishGuard in the Start menu.",
+          { label: "Open console", run: () => void chrome.tabs.create({ url: local }) });
         else setStatus("bad", "Not connected", `${s.lastError} Run PhishGuard Setup again, or connect with an administrator's approval.`,
           s.managedServerUrl ? { label: "Connect", run: () => void pair(s.managedServerUrl) } : undefined);
       } else {

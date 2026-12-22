@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanDeviceName, defaultDeviceName, handoffError, isLocalConsole, newPairingState, pairingUrl, type PendingPairing } from "../../src/shared/pairing";
+import { cleanDeviceName, defaultDeviceName, handoffError, isLocalConsole, localServer, newPairingState, pairingUrl, type PendingPairing } from "../../src/shared/pairing";
 
 const NOW = 1_000_000;
 const pending: PendingPairing = { serverUrl: "https://localhost", origin: "https://localhost", state: "a".repeat(32), tabId: 7, expiresAt: NOW + 60_000 };
@@ -45,11 +45,27 @@ describe("handoffError", () => {
 
 describe("pairing helpers", () => {
   it("offers automatic enrolment only to the local HTTPS console's top frame", () => {
-    expect(isLocalConsole(sender)).toBe(true);
-    expect(isLocalConsole({ ...sender, frameId: 1 })).toBe(false);
-    expect(isLocalConsole({ ...sender, tab: {} })).toBe(false);
+    const server = "https://localhost";
+    expect(isLocalConsole(sender, server)).toBe(true);
+    expect(isLocalConsole({ ...sender, frameId: 1 }, server)).toBe(false);
+    expect(isLocalConsole({ ...sender, tab: {} }, server)).toBe(false);
+    expect(isLocalConsole(sender, null)).toBe(false);
     for (const url of ["http://localhost/", "https://localhost:8443/", "https://localhost.example.test/"]) {
-      expect(isLocalConsole({ ...sender, url })).toBe(false);
+      expect(isLocalConsole({ ...sender, url }, server)).toBe(false);
+    }
+  });
+  it("accepts the console on the port PhishGuard Setup chose, and no other port", () => {
+    const server = localServer("https://localhost:24652");
+    expect(server).toBe("https://localhost:24652");
+    expect(isLocalConsole({ ...sender, url: "https://localhost:24652/start" }, server)).toBe(true);
+    for (const url of ["https://localhost/", "https://localhost:24653/", "http://localhost:24652/"]) {
+      expect(isLocalConsole({ ...sender, url }, server)).toBe(false);
+    }
+  });
+  it("treats only a plain HTTPS localhost address as local", () => {
+    expect(localServer("https://localhost")).toBe("https://localhost");
+    for (const url of ["", "http://localhost:8099", "https://phishguard.example.com", "https://localhost.example.test", "https://localhost:24652/other"]) {
+      expect(localServer(url)).toBeNull();
     }
   });
 

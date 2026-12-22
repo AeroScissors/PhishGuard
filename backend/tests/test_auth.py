@@ -12,7 +12,7 @@ from .conftest import PASSWORD, login, make_user
 
 
 def test_initial_setup_with_one_time_token(client, db):
-    assert client.get("/api/v1/auth/setup-status").json() == {"setup_required": True}
+    assert client.get("/api/v1/auth/setup-status").json() == {"setup_required": True, "local_console": False}
     ensure_setup_token(db)
     from app.config import get_settings
 
@@ -62,6 +62,9 @@ def test_desktop_access_before_first_admin_and_revocation(client, db, monkeypatc
     assert client.post(endpoint, json={"setup_token": token}).status_code == 403
     monkeypatch.setattr(settings, "local_console_access", True)
     assert client.post("/api/v1/auth/local-access", json={"setup_token": token}).status_code == 403
+    assert client.get("/api/v1/auth/setup-status").json()["local_console"] is False
+    assert client.get("https://localhost/api/v1/auth/setup-status").json() == {"setup_required": True, "local_console": True}
+    assert client.get("https://localhost/api/v1/analytics").status_code == 401  # knowing the address opens nothing
     assert client.post(endpoint, json={"setup_token": "z" * 24}).status_code == 403
     assert client.post(endpoint, json={"setup_token": token}).status_code == 200
     info = client.get("https://localhost/api/v1/auth/me")
