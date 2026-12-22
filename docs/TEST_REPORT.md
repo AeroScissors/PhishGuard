@@ -1,13 +1,32 @@
 # Test report
 
-Final runs on 14 December 2026, on Windows 11 with Docker Desktop and Google
-Chrome, on the code in this branch. Every number below comes from a run, not an
+The [automated tests](#automated-tests) and the
+[release check](#release-check-22-december-2026) ran on 22 December 2026 on the
+code of version 0.1.0, on Windows 11 with Docker Desktop. The checks by hand are
+from 14 to 21 December 2026, before the trained model started warning by
+default. Every number below comes from a run, not an
 estimate. The longer reports of earlier test rounds were removed to keep the
 repository small; they are in the git history before this file was shortened.
 
 All test data uses reserved or synthetic names (`.test`, `.example`,
 `192.0.2.0/24`). No test contacts a real phishing site or a real threat feed.
 How to run every suite: [Developer guide](DEVELOPER_GUIDE.md#development-and-tests).
+
+## Release check, 22 December 2026
+
+The release ZIP was unpacked into an empty folder and installed as its own
+Docker project with empty data, next to an existing install.
+
+- It was ready 97 seconds after `docker compose up -d --build`. Some Docker
+  layers were already on this computer, so a new computer takes longer.
+- The trained model was active in warnings-only mode, warning from 98.
+- `scripts/smoke_test.py --model-cycle` passed all its checks and left the
+  model as it found it.
+- The README's test link gave a warning with 5 reasons, decided by the trained
+  model. After an allow rule for its domain, the same link was allowed.
+- A false-positive report reached the console's queue as pending, and verdict
+  history showed the time, the name given to the browser, the action and the
+  reason.
 
 ## Reviewer QA retest
 
@@ -63,12 +82,12 @@ launcher was invoked from the command line for the test.
 
 | Suite | Result |
 |---|---|
-| Python: detection engine, threat intelligence, model pipeline and backend API (real PostgreSQL 16 and Redis 7) | **270 passed**, 1 skipped |
-| Ruff (repository `ruff.toml`) | clean |
-| Admin console: Vitest and TypeScript check | **33 passed**; clean |
-| Extension: Vitest and TypeScript check | **48 passed**; clean |
-| Extension end to end: the built extension in real Chromium, clicking links on local test pages, against a real backend | **27 passed** |
-| `scripts/smoke_test.py --model-cycle` on a fresh Docker install made by `phishguard-setup.sh` | **all checks passed** |
+| Python: detection engine, threat intelligence, model pipeline and backend API (real PostgreSQL 16 and Redis 7) | **302 passed**, 1 skipped |
+| Ruff (repository `ruff.toml`) | clean, except 4 style notes in an old training notebook |
+| Admin console: Vitest and TypeScript check | **34 passed**; clean |
+| Extension: Vitest and TypeScript check | **52 passed**; clean |
+| Extension end to end: the built extension in real Chromium, clicking links on local test pages, against a real backend | **29 passed** |
+| `scripts/smoke_test.py --model-cycle` on a fresh Docker install of the release ZIP | **all checks passed** |
 
 ## Checked by hand on Windows and Chrome
 
@@ -80,8 +99,8 @@ launcher was invoked from the command line for the test.
   simulated Windows sign-in started everything again. A revoked browser stayed
   revoked when Setup ran again; reconnecting it needed an administrator's
   approval.
-- **Trained model at install:** a fresh install reported "Trained model active:
-  xgb-multisource-v1@1.0.0 (monitoring only: heuristic rules decide)". Turning
+- **Trained model at install:** a fresh install reports "Trained model active:
+  xgb-multisource-v1@1.0.0 (warnings only: never blocks)". Turning
   the model off, then restarting or reinstalling, keeps it off (backend test).
 - **`phishguard-setup.sh`** was run under Git Bash on Windows against a
   throwaway install: start, readiness, extension folder, setup link. Its macOS
@@ -100,7 +119,8 @@ launcher was invoked from the command line for the test.
 | `lr-baseline-v1`, threshold 0.5 | 95.8% | 85.5% |
 
 The project targets (over 90% caught, under 1% legitimate warned) were not met,
-which is why the model starts in monitoring-only mode. `lr-baseline-v1` warns on
+which is why the model starts in warnings-only mode at a stricter threshold
+([results at that threshold](MODEL_CARD.md#the-threshold-used-at-install)). `lr-baseline-v1` warns on
 nearly every legitimate link with a path or query, because the legitimate URLs
 it was trained on are mostly home pages; it is kept only for comparison.
 
