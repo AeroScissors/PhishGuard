@@ -25,12 +25,25 @@ no published port.
 
 ## Review on a Windows PC
 
-Follow [Try PhishGuard on Windows](../README.md#try-phishguard-on-windows) to
-open a review alongside an existing installation. The reviewer launcher uses
-the local Docker Desktop Linux engine, version 28 or later, and gives the
-review its own Chrome profile and Docker volumes. The review console listens
-on `localhost` only. Use the full desktop setup for integration with your
-regular Chrome profile.
+Use this to try PhishGuard next to an installation you already have. It needs
+Chrome and Docker Desktop with Docker Engine 28 or later. Windows does not ask
+for permission, and your normal Chrome profile, its policy and the trusted
+certificates stay as they are.
+
+1. Extract the ZIP into a new folder and double-click `PhishGuard-Review.cmd`.
+   The dashboard opens in its own Chrome window.
+2. Keep the launcher window open. It shows the **Review console** address and the
+   **Review extension folder**.
+3. In the new Chrome window, open `chrome://extensions`, turn on **Developer
+   mode**, choose **Load unpacked** and pick that extension folder.
+4. The extension's settings open. Under **Connect to a different server**, paste
+   the **Review console** address, then choose **Connect with approval** and
+   **Approve and connect**. The popup shows **Protection active**.
+
+Each extracted folder has its own Docker data, Chrome profile and extension copy.
+The review console uses HTTP on `localhost`, for this PC only. Run the launcher
+again to reopen the review, or run `.\PhishGuard-Review.cmd stop` to stop it and
+keep its data.
 
 ## Install on macOS or Linux
 
@@ -172,9 +185,9 @@ then it warns before opening sites, because no server can check them.
    certificate is already there.
 3. `db` and `redis` start with those passwords.
 4. `backend` applies database migrations (`alembic upgrade head`), creates the
-   one-time setup token, installs and registers both shipped models
-   `lr-baseline-v1` and the recommended `xgb-multisource-v1` (neither activated;
-   see "Trained models" in the [Developer guide](DEVELOPER_GUIDE.md#trained-models)), then
+   one-time setup token, installs and registers both shipped models,
+   `lr-baseline-v1` and `xgb-multisource-v1`, turns on `xgb-multisource-v1` in
+   warnings-only mode (see "Trained models" in the [Developer guide](DEVELOPER_GUIDE.md#trained-models)), then
    starts the API.
 5. `gateway` starts once the backend reports ready.
 
