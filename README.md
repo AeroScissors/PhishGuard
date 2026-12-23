@@ -1,5 +1,7 @@
 # PhishGuard
 
+![PhishGuard reads a fake PayPal address, marks why it is risky and warns. It then allows wikipedia.org.](docs/images/phishguard.svg)
+
 PhishGuard warns you about **phishing**: fake websites that try to steal your
 password or money.
 

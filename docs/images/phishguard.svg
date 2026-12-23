@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" role="img" aria-labelledby="t">
+  <title id="t">PhishGuard reads the address secure-login.paypal.com.verify-account.example, marks why it is risky, and warns. It then allows www.wikipedia.org.</title>
+  <!-- Without animation (or with reduced motion) this shows the finished warning. One loop lasts 12 seconds. -->
+  <style>
+    text { font-family: "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif; fill: #1c2b30 }
+    .url text { font: 600 35px ui-monospace, Consolas, Menlo, "DejaVu Sans Mono", monospace }
+    .tag { font-size: 21px; font-weight: 600; text-anchor: middle }
+    .say { font-size: 31px; font-weight: 600; fill: #edf0ea }
+    .verdict { font-size: 46px; font-weight: 800; letter-spacing: 3px; text-anchor: middle }
+    .safe, .scan, .ring { opacity: 0 }
+    .mark { transform-box: fill-box; transform-origin: left }
+    .cover { transform-box: fill-box; transform-origin: right; transform: scaleX(0) }
+    .warn { transform: rotate(-3deg) }
+    .hit, .ring, .shield { transform-box: fill-box; transform-origin: center }
+    @media (prefers-reduced-motion: no-preference) {
+      * { animation-duration: 12s; animation-iteration-count: infinite }
+      .fake { animation-name: fake } .safe { animation-name: safe }
+      .open1 { animation-name: open1; animation-timing-function: steps(46) } .open2 { animation-name: open2; animation-timing-function: linear }
+      .scan { animation-name: scan }
+      .m1 { animation-name: m1 } .m2 { animation-name: m2 } .m3 { animation-name: m3 }
+      .l1 { animation-name: l1 } .l2 { animation-name: l2 } .l3 { animation-name: l3 }
+      .warn { animation-name: warn } .allow { animation-name: allow }
+      .ring { animation-name: ring } .card { animation-name: shake } .shield { animation-name: shield }
+      .say1 { animation-name: say1 } .say2 { animation-name: say2 }
+    }
+    @keyframes fake { 0%, 60% { opacity: 1 } 62%, 99.9% { opacity: 0 } 100% { opacity: 1 } }
+    @keyframes safe { 0%, 62% { opacity: 0 } 63%, 97% { opacity: 1 } 99%, 100% { opacity: 0 } }
+    @keyframes open1 { 0% { transform: none } 8%, 100% { transform: scaleX(0) } }
+    @keyframes open2 { 0%, 63% { transform: none } 69%, 100% { transform: scaleX(0) } }
+    @keyframes scan {
+      0%, 9% { opacity: 0; transform: none } 9.5% { opacity: 1; transform: none } 20% { opacity: 1; transform: translateX(1064px) }
+      20.5%, 69% { opacity: 0; transform: translateX(1064px) } 69.1% { opacity: 0; transform: none } 69.5% { opacity: 1; transform: none }
+      76% { opacity: 1; transform: translateX(1064px) } 76.5%, 100% { opacity: 0; transform: translateX(1064px) }
+    }
+    @keyframes m1 { 0%, 10% { transform: scaleX(0) } 12.6%, 100% { transform: none } }
+    @keyframes m2 { 0%, 12.8% { transform: scaleX(0) } 15%, 100% { transform: none } }
+    @keyframes m3 { 0%, 15.2% { transform: scaleX(0) } 20%, 100% { transform: none } }
+    @keyframes l1 { 0%, 12% { opacity: 0; transform: translateY(14px) } 14%, 100% { opacity: 1; transform: none } }
+    @keyframes l2 { 0%, 14.5% { opacity: 0; transform: translateY(14px) } 16.5%, 100% { opacity: 1; transform: none } }
+    @keyframes l3 { 0%, 19% { opacity: 0; transform: translateY(14px) } 21%, 100% { opacity: 1; transform: none } }
+    @keyframes warn {
+      0%, 23% { opacity: 0; transform: scale(3.4) rotate(7deg); animation-timing-function: cubic-bezier(.7, 0, 1, .6) }
+      25% { opacity: 1; transform: scale(.92) rotate(-5deg) } 26.5% { transform: scale(1.05) rotate(-3deg) } 28%, 100% { opacity: 1; transform: rotate(-3deg) }
+    }
+    @keyframes ring { 0%, 25% { opacity: 0; transform: scale(.7) } 25.1% { opacity: .9; transform: scale(.9) } 32%, 100% { opacity: 0; transform: scale(2.1) } }
+    @keyframes shake {
+      0%, 25% { transform: none } 25.5% { transform: translate(-9px, 5px) } 26.2% { transform: translate(8px, -4px) }
+      27% { transform: translate(-5px, 2px) } 27.8% { transform: translate(3px, 0) } 28.6%, 100% { transform: none }
+    }
+    @keyframes shield { 0%, 25% { transform: none } 26.5% { transform: scale(1.22) } 30%, 77% { transform: none } 78.5% { transform: scale(1.12) } 81%, 100% { transform: none } }
+    @keyframes allow { 0%, 77% { opacity: 0; transform: scale(.6) } 79% { opacity: 1; transform: scale(1.06) } 80.5%, 100% { opacity: 1; transform: none } }
+    @keyframes say1 { 0%, 26% { opacity: 0; transform: translateX(-24px) } 29%, 100% { opacity: 1; transform: none } }
+    @keyframes say2 { 0%, 78% { opacity: 0; transform: translateX(-24px) } 81%, 100% { opacity: 1; transform: none } }
+  </style>
+
+  <rect width="1200" height="440" rx="18" fill="#16262c"/>
+  <g transform="translate(40 34) scale(2.25)">
+    <g class="shield">
+      <path d="M16 2 4 7v8c0 7.2 5 12.9 12 15 7-2.1 12-7.8 12-15V7z" fill="#3d8fb5"/>
+      <path d="m10.5 16.2 3.8 3.8 7.4-7.6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+  <text x="124" y="87" font-size="46" font-weight="700" style="fill:#fff">PhishGuard</text>
+  <text x="1160" y="84" font-size="24" text-anchor="end" style="fill:#b9c9c8">Reads the link. Tells you why it looks risky.</text>
+
+  <g class="card">
+    <rect x="40" y="130" width="1120" height="164" rx="12" fill="#edf0ea"/>
+    <g class="fake">
+      <rect class="mark m1" x="90" y="166" width="272" height="52" rx="6" fill="#f0d9ae"/>
+      <rect class="mark m2" x="376" y="166" width="228" height="52" rx="6" fill="#efc3b9"/>
+      <rect class="mark m3" x="618" y="166" width="492" height="52" rx="6" fill="#c4dbe6"/>
+      <g class="url">
+        <text x="94" y="204" textLength="264" lengthAdjust="spacingAndGlyphs">secure-login</text>
+        <text x="358" y="204">.</text>
+        <text x="380" y="204" textLength="220" lengthAdjust="spacingAndGlyphs">paypal.com</text>
+        <text x="600" y="204">.</text>
+        <text x="622" y="204" textLength="484" lengthAdjust="spacingAndGlyphs">verify-account.example</text>
+      </g>
+      <rect class="cover open1" x="84" y="160" width="1032" height="64" fill="#edf0ea"/>
+      <text class="tag l1" x="226" y="256" style="fill:#7d4f08">Common phishing words</text>
+      <text class="tag l2" x="490" y="256" style="fill:#a8321f">Brand used as bait</text>
+      <text class="tag l3" x="864" y="256" style="fill:#164660">The real website</text>
+    </g>
+    <g class="safe">
+      <g class="url">
+        <text x="94" y="204" textLength="374" lengthAdjust="spacingAndGlyphs">www.wikipedia.org</text>
+      </g>
+      <rect class="cover open2" x="84" y="160" width="1032" height="64" fill="#edf0ea"/>
+    </g>
+    <rect class="scan" x="64" y="146" width="7" height="92" rx="3.5" fill="#1e5b78"/>
+  </g>
+
+  <g class="fake">
+    <text class="say say1" x="40" y="376">It says PayPal. It is not PayPal.</text>
+    <rect class="ring" x="902" y="318" width="238" height="88" rx="12" fill="none" stroke="#f2a93b" stroke-width="5"/>
+    <g class="hit warn">
+      <rect x="902" y="318" width="238" height="88" rx="12" fill="#f2a93b"/>
+      <text class="verdict" x="1022" y="378">WARN</text>
+    </g>
+  </g>
+  <g class="safe">
+    <text class="say say2" x="40" y="376">No strong phishing signs. The page opens.</text>
+    <g class="hit allow">
+      <rect x="902" y="318" width="238" height="88" rx="12" fill="#8fd0a8"/>
+      <text class="verdict" x="1022" y="378">ALLOW</text>
+    </g>
+  </g>
+</svg>
